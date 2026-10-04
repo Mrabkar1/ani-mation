@@ -1,0 +1,6 @@
+{
+  "name": "Kinetix Animation Studio",
+  "description": "Professional 2D/3D & Motion Design Animation Production Suite with timeline, keyframing, graph editor, character rigging, and AI agent integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

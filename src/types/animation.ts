@@ -1,0 +1,309 @@
+export type ToolType =
+  | 'select'
+  | 'move'
+  | 'rotate'
+  | 'scale'
+  | 'transform'
+  | 'anchor'
+  | 'pen'
+  | 'brush'
+  | 'pencil'
+  | 'eraser'
+  | 'shape'
+  | 'text'
+  | 'gradient'
+  | 'fill'
+  | 'stroke'
+  | 'mask'
+  | 'crop'
+  | 'camera'
+  | 'bone'
+  | 'puppet'
+  | 'hand'
+  | 'zoom';
+
+export type ShapeSubtype = 'rect' | 'circle' | 'polygon' | 'star';
+
+export type ViewMode =
+  | 'design'
+  | 'animation'
+  | 'camera'
+  | 'wireframe'
+  | 'outline'
+  | 'render';
+
+export type WorkspacePreset =
+  | 'decoupage'
+  | 'animation'
+  | 'character'
+  | 'motion'
+  | 'storyboard'
+  | 'graph'
+  | 'render';
+
+export type InterpolationType =
+  | 'linear'
+  | 'easeIn'
+  | 'easeOut'
+  | 'easeInOut'
+  | 'bezier'
+  | 'hold';
+
+export type LayerType =
+  | 'vector'
+  | 'raster'
+  | 'shape'
+  | 'text'
+  | 'character'
+  | 'camera'
+  | 'light'
+  | 'audio'
+  | 'video'
+  | 'null'
+  | 'adjustment';
+
+export type BlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'add'
+  | 'soft-light';
+
+export interface BezierHandles {
+  inX: number; // 0 to 1 relative to keyframe distance
+  inY: number;
+  outX: number;
+  outY: number;
+}
+
+export interface Keyframe {
+  id: string;
+  frame: number;
+  value: number;
+  interpolation: InterpolationType;
+  bezierHandles?: BezierHandles;
+}
+
+export interface LayerTransform {
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  rotation: number; // degrees
+  anchorX: number;  // 0-1 or pixel offset
+  anchorY: number;
+  opacity: number;  // 0-1
+}
+
+export interface Bone {
+  id: string;
+  name: string;
+  parentId: string | null;
+  length: number;
+  restAngle: number;
+  currentAngle: number;
+  color: string;
+}
+
+export interface Joint {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+}
+
+export interface CharacterRig {
+  bones: Bone[];
+  joints: Joint[];
+  activePose: string;
+  currentPhoneme: 'Rest' | 'A' | 'E' | 'O' | 'M';
+}
+
+export interface LayerEffect {
+  id: string;
+  name: string;
+  type: 'blur' | 'dropShadow' | 'glow' | 'glitch' | 'colorAdjust';
+  enabled: boolean;
+  intensity: number;
+}
+
+export interface Layer {
+  id: string;
+  name: string;
+  type: LayerType;
+  visible: boolean;
+  locked: boolean;
+  solo: boolean;
+  opacity: number;
+  blendMode: BlendMode;
+  parentId: string | null;
+  colorTag: string;
+  expandedInTimeline?: boolean;
+
+  // Base transform at current static state
+  transform: LayerTransform;
+
+  // Visual appearance properties
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  shapeSubtype?: ShapeSubtype;
+  width?: number;
+  height?: number;
+  borderRadius?: number;
+  text?: string;
+  fontSize?: number;
+  fontFamily?: string;
+  fontWeight?: string;
+  svgPath?: string;
+  imageSrc?: string;
+
+  // Character specific
+  rig?: CharacterRig;
+
+  // Effects stack
+  effects: LayerEffect[];
+
+  // Animated Keyframes per property
+  keyframes: {
+    x?: Keyframe[];
+    y?: Keyframe[];
+    scaleX?: Keyframe[];
+    scaleY?: Keyframe[];
+    rotation?: Keyframe[];
+    opacity?: Keyframe[];
+    [key: string]: Keyframe[] | undefined;
+  };
+}
+
+export interface AudioTrack {
+  id: string;
+  name: string;
+  volume: number; // 0-1
+  muted: boolean;
+  solo: boolean;
+  waveforms: number[]; // pre-computed normalized peaks 0-1 for waveform rendering
+  durationFrames: number;
+  offsetFrame: number;
+}
+
+export interface CameraSetup {
+  angleName: string;
+  focalLength: number; // 18, 24, 35, 50, 85, 135
+  aperture: number;
+  movementType: 'static' | 'pan' | 'tilt' | 'dolly-in' | 'dolly-out' | 'crane-up' | 'crane-down' | 'tracking' | 'whip-pan' | 'handheld';
+  framingRule: 'rule-of-thirds' | 'center' | 'golden-ratio' | 'dutch-angle' | 'lead-room';
+  cameraCoords: { x: number; y: number; z: number };
+  targetCoords: { x: number; y: number; z: number };
+  fov: number; // field of view in degrees (e.g. 60, 45, 25)
+}
+
+export interface DecoupageNotes {
+  visualIntent: string;
+  transition: 'cut' | 'whip-pan' | 'dissolve' | 'match-cut' | 'fade-to-black';
+  lightingScheme: string;
+  soundCue: string;
+  characterBlocking: string;
+}
+
+export interface Shot {
+  id: string;
+  shotNumber: number;
+  title: string;
+  shotType: 'Wide' | 'Medium' | 'Close-Up' | 'Extreme Close-Up' | 'Over-the-Shoulder' | 'Crane';
+  duration: number; // in frames
+  action: string;
+  dialogue?: string;
+  cameraMove: string;
+  thumbnailColor: string;
+  thumbnailGraphic?: string;
+  characters: string[];
+  cameraSetup?: CameraSetup;
+  decoupageNotes?: DecoupageNotes;
+}
+
+export interface SceneAtmosphere {
+  lighting: 'neon-cyberpunk' | 'noir-contrast' | 'golden-hour' | 'foggy-night' | 'daylight-highkey';
+  ambientColor: string;
+  fogDensity: number; // 0-1
+  vignette: number;   // 0-1
+}
+
+export interface SceneLens {
+  focalLength: 24 | 35 | 50 | 85;
+  aperture: number;
+  depthOfField: boolean;
+}
+
+export interface Scene {
+  id: string;
+  name: string;
+  shots: Shot[];
+  layers: Layer[];
+  audioTracks: AudioTrack[];
+  atmosphere?: SceneAtmosphere;
+  lens?: SceneLens;
+  directorialNotes?: string;
+  directorStyle?: string;
+}
+
+export interface Asset {
+  id: string;
+  name: string;
+  type: 'character' | 'background' | 'prop' | 'image' | 'video' | 'audio' | 'preset' | '3d';
+  category: string;
+  thumbnail: string;
+  dataUrl?: string;
+  tags: string[];
+  dimensions?: { width: number; height: number };
+}
+
+export interface CameraData {
+  zoom: number;
+  panX: number;
+  panY: number;
+  roll: number;
+}
+
+export interface RenderSettings {
+  resolution: '4K' | '1080p' | '720p' | 'Square' | 'Story';
+  width: number;
+  height: number;
+  fps: 24 | 30 | 60;
+  format: 'mp4' | 'webm' | 'gif' | 'png-seq' | 'json';
+  quality: number; // 1-100
+  transparent: boolean;
+  frameRange: [number, number];
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  fps: number;
+  totalFrames: number;
+  width: number;
+  height: number;
+  currentFrame: number;
+  isPlaying: boolean;
+  loop: boolean;
+  snapping: boolean;
+  workArea: {
+    start: number;
+    end: number;
+  };
+  activeSceneId: string;
+  scenes: Scene[];
+  assets: Asset[];
+  camera: CameraData;
+  settings: RenderSettings;
+  lastSaved: string;
+}
+
+export interface Command {
+  id: string;
+  name: string;
+  timestamp: number;
+  execute: () => void;
+  undo: () => void;
+}

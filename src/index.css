@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-workspace: #0c0d12;
+    --bg-panel: #13141b;
+    --bg-panel-elevated: #1a1c26;
+    --bg-toolbar: #161822;
+    --border-subtle: #232634;
+    --border-strong: #32364a;
+    --accent-purple: #8b5cf6;
+    --accent-violet: #7c3aed;
+    --accent-blue: #3b82f6;
+    --accent-cyan: #06b6d4;
+    --accent-magenta: #ec4899;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #e4e4e7;
+    background-color: #0c0d12;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Custom high-density creative software scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0f1016;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #272a38;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3c4056;
+  }
+
+  /* Font Mono for timecodes and numbers */
+  .font-mono-numbers {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom dark creative software utilities */
+.studio-grid-bg {
+  background-size: 24px 24px;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+}
+
+.studio-grid-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0);
+  background-size: 20px 20px;
+}

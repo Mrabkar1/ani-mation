@@ -1,0 +1,25 @@
+# Production-like stack: PostgreSQL + Redis (shared rate limits) + Django API. The UI (server.ts) proxies /api here.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kinetix
+      POSTGRES_USER: kinetix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U kinetix"], interval: 5s, retries: 10}
+  redis:
+    image: redis:7-alpine
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://kinetix:${POSTGRES_PASSWORD}@db:5432/kinetix
+      REDIS_URL: redis://redis:6379/0
+      TRUSTED_PROXY_IPS: 127.0.0.1,::1,172.16.0.0/12
+    ports: ["127.0.0.1:6110:6110"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+volumes:
+  pgdata:

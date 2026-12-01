@@ -19,17 +19,22 @@ import {
   Volume2,
   Activity,
   Image as ImageIcon,
+  AlertTriangle,
 } from 'lucide-react';
+import { AiApplyResult, describeSkipped } from '../../engine/aiCommands';
+import { errorMessage, postJson } from '../../lib/api';
+import { buildAiContext } from '../../lib/aiContext';
 
 interface AiStudioHubModalProps {
   project: Project;
   activeLayer: Layer | null;
   currentFrame: number;
   onClose: () => void;
-  onExecuteCommands: (commands: any[], summary: string) => void;
+  onExecuteCommands: (commands: any[], summary: string) => AiApplyResult;
   onImportStoryboardShots: (shots: Shot[]) => void;
   onAddGeneratedLayer: (layer: Layer) => void;
-  onApplyLipSyncKeyframes: (phonemeKeyframes: { frame: number; phoneme: any }[]) => void;
+  /** Returns a user-facing result message. */
+  onApplyLipSyncKeyframes: (phonemeKeyframes: { frame: number; phoneme: any }[]) => string;
 }
 
 export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
@@ -50,6 +55,14 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
   const [prompt, setPrompt] = useState('');
   const [isAgentLoading, setIsAgentLoading] = useState(false);
   const [agentFeedback, setAgentFeedback] = useState<string | null>(null);
+  const [hubError, setHubError] = useState<string | null>(null);
+  const activeScene = project.scenes.find((s) => s.id === project.activeSceneId) || project.scenes[0];
+
+  const resultText = (r: AiApplyResult, what: string) => {
+    const skipped = describeSkipped(r.skipped);
+    if (r.applied === 0) return `Nothing applied. ${skipped}`.trim();
+    return `${what}: ${r.applied} change(s) applied.${skipped ? ' ' + skipped : ''}`;
+  };
 
   // Motion Cycle State
   const [motionType, setMotionType] = useState<'walk' | 'run' | 'jump' | 'combat' | 'idle'>('walk');
@@ -62,6 +75,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
   const [generatedPhonemes, setGeneratedPhonemes] = useState<
     { frame: number; phoneme: string }[] | null
   >(null);
+  const [lipSyncMethod, setLipSyncMethod] = useState<string | null>(null);
 
   // Storyboard Generator State
   const [storyPremise, setStoryPremise] = useState(
@@ -84,26 +98,21 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
 
     setIsAgentLoading(true);
     setAgentFeedback(null);
+    setHubError(null);
 
     try {
-      const res = await fetch('/api/ai/agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: q,
-          activeLayerId: activeLayer?.id || 'layer-hero',
-          currentFrame,
-        }),
+      const data = await postJson('/api/ai/agent', {
+        prompt: q,
+        activeLayerId: activeLayer?.id || null,
+        currentFrame,
+        projectContext: buildAiContext(project, activeScene),
       });
-
-      const data = await res.json();
-      if (data.commands && data.commands.length > 0) {
-        onExecuteCommands(data.commands, data.summary || 'AI Animation Action Applied');
-        setAgentFeedback(data.summary + ' — ' + (data.explanation || ''));
-        setPrompt('');
-      }
-    } catch (err: any) {
-      setAgentFeedback('Error generating animation: ' + err?.message);
+      const result = onExecuteCommands(data.commands || [], data.summary || 'AI Animation Action Applied');
+      const rejected = data.droppedCommands ? ` ${data.droppedCommands} invalid command(s) were rejected by the server.` : '';
+      setAgentFeedback(`${data.summary} — ${resultText(result, 'Agent')}${rejected}${data.explanation ? ' ' + data.explanation : ''}`);
+      if (result.applied > 0) setPrompt('');
+    } catch (err) {
+      setHubError('AI agent failed: ' + errorMessage(err));
     } finally {
       setIsAgentLoading(false);
     }
@@ -197,35 +206,39 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
       });
     }
 
-    onExecuteCommands(
+    setHubError(null);
+    if (commands.length === 0) {
+      setAgentFeedback(`The ${motionType} cycle has no keyframe recipe yet; nothing was applied.`);
+      return;
+    }
+    const result = onExecuteCommands(
       commands,
       `Generated AI Character ${motionType.toUpperCase()} Sequence (${motionDuration} frames)`
     );
-    setAgentFeedback(`Successfully generated ${commands.length} keyframes for ${activeLayer.name}`);
+    setAgentFeedback(resultText(result, `${motionType} cycle on ${activeLayer.name}`));
   };
 
   // 3. Generate Speech Lip-Sync Keyframes
   const handleGenerateLipSync = async () => {
     if (!dialogueText.trim()) return;
     setIsLipSyncLoading(true);
+    setHubError(null);
+    setGeneratedPhonemes(null);
 
     try {
-      const res = await fetch('/api/ai/lip-sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: dialogueText,
-          fps: project.fps,
-          startFrame: currentFrame,
-        }),
+      const data = await postJson('/api/ai/lip-sync', {
+        text: dialogueText,
+        fps: project.fps,
+        startFrame: currentFrame,
       });
-
-      const data = await res.json();
-      if (data.phonemeKeyframes) {
-        setGeneratedPhonemes(data.phonemeKeyframes);
-      }
-    } catch (err: any) {
-      console.error(err);
+      setGeneratedPhonemes(data.phonemeKeyframes || []);
+      setLipSyncMethod(
+        data.method === 'model'
+          ? `AI model (${data.provider}:${data.model})`
+          : 'rule-based letter-to-mouth-shape mapping (no AI model configured on the server)'
+      );
+    } catch (err) {
+      setHubError('Lip-sync failed: ' + errorMessage(err));
     } finally {
       setIsLipSyncLoading(false);
     }
@@ -233,75 +246,21 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
 
   const handleApplyLipSync = () => {
     if (!generatedPhonemes) return;
-    onApplyLipSyncKeyframes(generatedPhonemes as any);
-    setAgentFeedback(`Applied ${generatedPhonemes.length} phoneme lip-sync markers starting at Frame ${currentFrame}`);
+    setAgentFeedback(onApplyLipSyncKeyframes(generatedPhonemes as any));
   };
 
   // 4. Generate Cinematic Storyboard Sequence
   const handleGenerateStoryboard = async () => {
     setIsStoryLoading(true);
+    setHubError(null);
     try {
-      const res = await fetch('/api/ai/agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: `Generate a 4-shot storyboard sequence for: ${storyPremise}`,
-          activeLayerId: activeLayer?.id || 'layer-hero',
-          currentFrame,
-        }),
+      const data = await postJson('/api/ai/decoupage', {
+        scriptPrompt: storyPremise,
+        fps: project.fps,
       });
-      const data = await res.json();
-
-      const shotsFromAi: Shot[] = [
-        {
-          id: `shot-ai-1-${Date.now()}`,
-          shotNumber: 1,
-          title: 'Establishing The Abyss',
-          shotType: 'Wide',
-          duration: 48,
-          action: 'Hero looks over sprawling neon skyscrapers as toxic rain falls on solar arrays.',
-          cameraMove: 'Slow Crane Down (-15° tilt)',
-          thumbnailColor: '#1e1b4b',
-          characters: ['Hero Runner'],
-        },
-        {
-          id: `shot-ai-2-${Date.now()}`,
-          shotNumber: 2,
-          title: 'Security Drone Detection',
-          shotType: 'Over-the-Shoulder',
-          duration: 36,
-          action: 'Twin surveillance drones sweep red lasers across the catwalk.',
-          cameraMove: 'Tracking Push-In',
-          thumbnailColor: '#3b0764',
-          characters: ['Hero Runner', 'Recon Drone'],
-        },
-        {
-          id: `shot-ai-3-${Date.now()}`,
-          shotNumber: 3,
-          title: 'Grapple Cable Launch',
-          shotType: 'Close-Up',
-          duration: 24,
-          action: 'Hero fires wrist-mounted magnetic grapple towards ventilation spire.',
-          cameraMove: 'Dutch Angle Whip Pan',
-          thumbnailColor: '#0c2e3b',
-          characters: ['Hero Runner'],
-        },
-        {
-          id: `shot-ai-4-${Date.now()}`,
-          shotNumber: 4,
-          title: 'Mid-Air Descent',
-          shotType: 'Extreme Close-Up',
-          duration: 40,
-          action: 'Hero swings through holographic billboard, landing in server vault.',
-          cameraMove: 'Fast Follow Tracking',
-          thumbnailColor: '#172554',
-          characters: ['Hero Runner'],
-        },
-      ];
-
-      setStoryResult(shotsFromAi);
+      setStoryResult(data.shots as Shot[]);
     } catch (err) {
-      console.error(err);
+      setHubError('Storyboard generation failed: ' + errorMessage(err));
     } finally {
       setIsStoryLoading(false);
     }
@@ -310,13 +269,9 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
   // 5. Generate Procedural Background
   const handleGenerateBackground = async () => {
     setIsBgLoading(true);
+    setHubError(null);
     try {
-      const res = await fetch('/api/ai/background', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: bgPrompt }),
-      });
-      const data = await res.json();
+      const data = await postJson('/api/ai/background', { prompt: bgPrompt });
 
       const newBgLayer: Layer = {
         id: `layer-bg-${Date.now()}`,
@@ -329,6 +284,10 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
         blendMode: 'normal',
         parentId: null,
         colorTag: '#6366f1',
+        width: data.width || 960,
+        height: data.height || 540,
+        vectorShapes: data.shapes,
+        gradientStops: data.gradient,
         transform: {
           x: project.width / 2,
           y: project.height / 2,
@@ -349,9 +308,12 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
       };
 
       onAddGeneratedLayer(newBgLayer);
-      setAgentFeedback('Added generated AI background layer to the scene with subtle parallax keyframes!');
-    } catch (err: any) {
-      console.error(err);
+      setAgentFeedback(
+        `Added background layer "${newBgLayer.name}" (${data.shapes.length} shapes) with a slow parallax drift.` +
+          (data.droppedShapes ? ` ${data.droppedShapes} invalid shape(s) were discarded.` : '')
+      );
+    } catch (err) {
+      setHubError('Background generation failed: ' + errorMessage(err));
     } finally {
       setIsBgLoading(false);
     }
@@ -362,24 +324,33 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
     const commands: any[] = [];
     const base = currentFrame;
 
+    setHubError(null);
+    if (!activeLayer) {
+      setHubError('Select a layer first: camera moves are applied to the selected layer (the viewport has no separate camera).');
+      return;
+    }
+    const sx = activeLayer.transform.scaleX;
+    const sy = activeLayer.transform.scaleY;
+    const r0 = activeLayer.transform.rotation;
     if (cameraPreset === 'dolly') {
+      // Push-in simulated on the selected layer: 1.5x scale with a slight roll over 36 frames.
       commands.push({
-        type: 'SET_CAMERA_KEYFRAME',
-        payload: { frame: base, zoom: 1.0, panX: 0, panY: 0, roll: 0 },
+        type: 'SET_TRANSFORM',
+        payload: { layerId: activeLayer.id, frame: base, scaleX: sx, scaleY: sy, rotation: r0, interpolation: 'easeInOut' },
       });
       commands.push({
-        type: 'SET_CAMERA_KEYFRAME',
-        payload: { frame: base + 36, zoom: 1.5, panX: -40, panY: -20, roll: 2 },
+        type: 'SET_TRANSFORM',
+        payload: { layerId: activeLayer.id, frame: base + 36, scaleX: sx * 1.5, scaleY: sy * 1.5, rotation: r0 + 2, interpolation: 'easeInOut' },
       });
     } else if (cameraPreset === 'shake') {
       commands.push({
         type: 'APPLY_PRESET',
-        payload: { layerId: activeLayer?.id || 'layer-hero', presetName: 'cameraShake', startFrame: base },
+        payload: { layerId: activeLayer.id, presetName: 'cameraShake', startFrame: base },
       });
     }
 
-    onExecuteCommands(commands, `Applied AI Camera Choreography (${cameraPreset.toUpperCase()})`);
-    setAgentFeedback(`Applied ${cameraPreset} camera moves to the scene.`);
+    const result = onExecuteCommands(commands, `Applied AI Camera Choreography (${cameraPreset.toUpperCase()})`);
+    setAgentFeedback(resultText(result, `${cameraPreset} move on layer ${activeLayer.name}`));
   };
 
   return (
@@ -446,6 +417,13 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
               <div className="p-3 rounded-lg bg-violet-950/40 border border-violet-500/40 flex items-start gap-2 text-violet-200">
                 <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
                 <span className="text-xs leading-relaxed">{agentFeedback}</span>
+              </div>
+            )}
+
+            {hubError && (
+              <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-500/40 flex items-start gap-2 text-red-200">
+                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <span className="text-xs leading-relaxed">{hubError}</span>
               </div>
             )}
 
@@ -617,6 +595,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     <span className="font-semibold text-zinc-300 text-xs">
                       Phoneme Sequence ({generatedPhonemes.length} keyframes generated):
                     </span>
+                    {lipSyncMethod && <span className="text-[10px] text-zinc-500">Method: {lipSyncMethod}</span>}
                     <div className="flex items-center gap-1.5 overflow-x-auto py-2">
                       {generatedPhonemes.map((ph, idx) => (
                         <div

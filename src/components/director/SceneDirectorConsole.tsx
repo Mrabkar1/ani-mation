@@ -21,7 +21,9 @@ import {
   Layers,
   CheckCircle2,
   X,
+  AlertTriangle,
 } from 'lucide-react';
+import { errorMessage, postJson } from '../../lib/api';
 
 interface SceneDirectorConsoleProps {
   project: Project;
@@ -52,6 +54,8 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
   const [isCompilingPrompt, setIsCompilingPrompt] = useState(false);
   const [engineeredPrompt, setEngineeredPrompt] = useState<string | null>(null);
   const [generationFeedback, setGenerationFeedback] = useState<string | null>(null);
+  const [compileError, setCompileError] = useState<string | null>(null);
+  const [compiled, setCompiled] = useState<{ atmosphere: SceneAtmosphere; focalLength?: number; aperture?: number } | null>(null);
 
   // Manual Directing State for active scene
   const atmosphere: SceneAtmosphere = activeScene.atmosphere || {
@@ -123,35 +127,38 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
 
     setIsCompilingPrompt(true);
     setGenerationFeedback(null);
+    setCompileError(null);
 
-    // Call server AI endpoint or heuristic compiler
     try {
-      const res = await fetch('/api/ai/agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: `Direct and engineer a complete animation scene:
-Director Style: ${directorStyle}
-Director Concept: "${rawPrompt}"
-Generate structured directorial parameters for scene lighting, camera lens, and shots.`,
-          currentFrame: 0,
-        }),
+      const data = await postJson('/api/ai/decoupage', {
+        scriptPrompt: rawPrompt,
+        directorStyle,
+        fps: project.fps,
       });
-      const data = await res.json();
-
-      const compiled = `[DIRECTOR SPECIFICATION - ${directorStyle.toUpperCase()}]
-• SCENE CONCEPT: "${rawPrompt}"
-• ATMOSPHERE: Atmospheric volumetric density 45%, Tint: ${atmosphere.ambientColor}, Lens: 35mm Anamorphic f/2.0
-• BLOCKING: Hero positioned at rule-of-thirds axis with dynamic foreground silhouette.
-• LIGHTING: Key light neon rim 4500K with 65% contrast ratio.
-• SHOT CHOREOGRAPHY:
-  1. Wide establishing pan (48f) -> 2. Steadicam follow tracking (36f) -> 3. Dutch angle close-up grapple lock (24f).`;
-
-      setEngineeredPrompt(compiled);
-    } catch {
-      setEngineeredPrompt(`[DIRECTED SCENE: ${rawPrompt}]
-Style: ${directorStyle}
-Atmosphere: Volumetric Fog 40%, Vignette 30%, Cinematic Anamorphic Lens.`);
+      const shots: Shot[] = data.shots || [];
+      const first = shots[0]?.cameraSetup;
+      const atm = data.atmosphere as SceneAtmosphere;
+      const lines = [
+        `[DIRECTOR SPECIFICATION - ${directorStyle.toUpperCase()}]`,
+        `• SCENE: ${data.sceneTitle}`,
+        `• CONCEPT: "${rawPrompt}"`,
+        `• VISION: ${data.directorVision}`,
+        `• ATMOSPHERE: ${atm.lighting}, fog ${Math.round(atm.fogDensity * 100)}%, vignette ${Math.round(atm.vignette * 100)}%, tint ${atm.ambientColor}` +
+          (first ? `, lens ${first.focalLength}mm f/${first.aperture}` : ''),
+        '• SHOT CHOREOGRAPHY:',
+        ...shots.map(
+          (s, i) =>
+            `  ${i + 1}. ${s.shotType} — ${s.title} (${s.duration}f, ${s.cameraMove})` +
+            (s.decoupageNotes?.characterBlocking ? `\n     Blocking: ${s.decoupageNotes.characterBlocking}` : '') +
+            (s.decoupageNotes?.lightingScheme ? `\n     Lighting: ${s.decoupageNotes.lightingScheme}` : '')
+        ),
+      ];
+      setEngineeredPrompt(lines.join('\n'));
+      setCompiled({ atmosphere: atm, focalLength: first?.focalLength, aperture: first?.aperture });
+    } catch (err) {
+      setEngineeredPrompt(null);
+      setCompiled(null);
+      setCompileError('Could not compile the direction: ' + errorMessage(err));
     } finally {
       setIsCompilingPrompt(false);
     }
@@ -165,15 +172,16 @@ Atmosphere: Volumetric Fog 40%, Vignette 30%, Cinematic Anamorphic Lens.`);
     onUpdateScene(activeScene.id, {
       directorStyle,
       directorialNotes: engineeredPrompt || rawPrompt,
-      atmosphere: {
+      atmosphere: compiled?.atmosphere || {
         lighting: matchedStyle?.lighting || 'neon-cyberpunk',
         ambientColor: matchedStyle?.color || '#8b5cf6',
         fogDensity: 0.45,
         vignette: 0.45,
       },
       lens: {
-        focalLength: matchedStyle?.lens || 35,
-        aperture: 2.0,
+        // SceneLens supports 24/35/50/85 mm
+        focalLength: ([24, 35, 50, 85] as const).find((f) => f === compiled?.focalLength) || matchedStyle?.lens || 35,
+        aperture: compiled?.aperture || 2.0,
         depthOfField: true,
       },
     });
@@ -409,6 +417,13 @@ Atmosphere: Volumetric Fog 40%, Vignette 30%, Cinematic Anamorphic Lens.`);
                     </button>
                   </div>
                 </div>
+
+                {compileError && (
+                  <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-500/40 flex items-start gap-2 text-red-200 text-xs">
+                    <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                    <span>{compileError}</span>
+                  </div>
+                )}
 
                 {/* Engineered Output Specification Preview */}
                 {engineeredPrompt && (

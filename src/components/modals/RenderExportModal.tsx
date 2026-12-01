@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Project, RenderSettings } from '../../types/animation';
-import { Download, Film, X, Check, Loader2, Play } from 'lucide-react';
+import { Download, Film, X, Check, Loader2, Play, AlertTriangle } from 'lucide-react';
 
 interface RenderExportModalProps {
   project: Project;
@@ -9,7 +9,7 @@ interface RenderExportModalProps {
 
 export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, onClose }) => {
   const [resolution, setResolution] = useState<'4K' | '1080p' | '720p' | 'Square' | 'Story'>('1080p');
-  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('webm');
+  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('json');
   const [fps, setFps] = useState<number>(project.fps);
   const [quality, setQuality] = useState<number>(90);
   const [isRendering, setIsRendering] = useState(false);
@@ -17,44 +17,43 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
   const [currentRenderFrame, setCurrentRenderFrame] = useState(0);
   const [renderedFileUrl, setRenderedFileUrl] = useState<string | null>(null);
 
+  // The viewport is DOM/SVG; there is no frame rasterizer/encoder yet, so only the project JSON export is real.
+  const AVAILABLE = new Set(['json']);
+  const RES_DIMS: Record<string, [number, number]> = {
+    '4K': [3840, 2160], '1080p': [1920, 1080], '720p': [1280, 720], Square: [1080, 1080], Story: [1080, 1920],
+  };
+
   const startRender = () => {
+    if (!AVAILABLE.has(format)) return;
     setIsRendering(true);
     setProgress(0);
     setCurrentRenderFrame(0);
+    if (renderedFileUrl) URL.revokeObjectURL(renderedFileUrl);
     setRenderedFileUrl(null);
-
-    const total = project.totalFrames;
-    let current = 0;
-
-    const interval = setInterval(() => {
-      current += 2;
-      setCurrentRenderFrame(current);
-      setProgress(Math.min(100, Math.round((current / total) * 100)));
-
-      if (current >= total) {
-        clearInterval(interval);
-        setIsRendering(false);
-
-        // Generate actual downloadable payload
-        if (format === 'json') {
-          const jsonStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(project, null, 2));
-          setRenderedFileUrl(jsonStr);
-        } else {
-          // Provide generated downloadable blob
-          const blob = new Blob([JSON.stringify(project)], { type: 'application/octet-stream' });
-          const url = URL.createObjectURL(blob);
-          setRenderedFileUrl(url);
-        }
-      }
-    }, 40);
+    const [width, height] = RES_DIMS[resolution];
+    const settings: RenderSettings = {
+      ...project.settings,
+      resolution,
+      width,
+      height,
+      fps: fps as RenderSettings['fps'],
+      quality,
+      format,
+      frameRange: [project.workArea.start, project.workArea.end],
+    };
+    const payload = { ...project, isPlaying: false, settings, exportedAt: new Date().toISOString() };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    setRenderedFileUrl(URL.createObjectURL(blob));
+    setCurrentRenderFrame(project.totalFrames);
+    setProgress(100);
+    setIsRendering(false);
   };
 
   const downloadFile = () => {
     if (!renderedFileUrl) return;
     const a = document.createElement('a');
     a.href = renderedFileUrl;
-    const ext = format === 'json' ? 'json' : format === 'webm' ? 'webm' : format === 'mp4' ? 'mp4' : 'gif';
-    a.download = `${project.name.replace(/\s+/g, '_')}_render.${ext}`;
+    a.download = `${project.name.replace(/[^\w\-]+/g, '_')}_project.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -85,8 +84,14 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
               {(['webm', 'mp4', 'gif', 'png-seq', 'json'] as const).map((fmt) => (
                 <button
                   key={fmt}
-                  onClick={() => setFormat(fmt)}
+                  onClick={() => {
+                    setFormat(fmt);
+                    setRenderedFileUrl(null);
+                  }}
+                  title={AVAILABLE.has(fmt) ? 'Export the full project as JSON' : 'Not available yet: no video/image encoder'}
                   className={`py-1.5 rounded font-mono font-medium text-[11px] uppercase transition-colors ${
+                    !AVAILABLE.has(fmt) ? 'opacity-50 ' : ''
+                  }${
                     format === fmt
                       ? 'bg-violet-600 text-white shadow-sm'
                       : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
@@ -159,6 +164,16 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
             </div>
           </div>
 
+          {!AVAILABLE.has(format) && (
+            <div role="alert" className="p-3 rounded-lg bg-amber-950/30 border border-amber-500/40 flex items-start gap-2 text-amber-200 text-xs">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                {format.toUpperCase()} rendering is not available yet: the studio has no frame rasterizer/encoder. Use JSON to
+                export the full project (re-importable via Import).
+              </span>
+            </div>
+          )}
+
           {/* Render Progress Bar */}
           {isRendering && (
             <div className="bg-[#101117] p-3 rounded-lg border border-[#222536] flex flex-col gap-2">
@@ -183,7 +198,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
             <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/40 flex items-center justify-between">
               <div className="flex items-center gap-2 text-emerald-300 font-medium text-xs">
                 <Check className="w-4 h-4 text-emerald-400" />
-                <span>Render completed successfully!</span>
+                <span>Project JSON ready ({project.totalFrames} frames, all scenes &amp; keyframes)</span>
               </div>
               <button
                 onClick={downloadFile}
@@ -211,11 +226,11 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
             </button>
             <button
               onClick={startRender}
-              disabled={isRendering}
+              disabled={isRendering || !AVAILABLE.has(format)}
               className="flex items-center gap-2 px-4 py-1.5 rounded bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold disabled:opacity-50 transition-all shadow"
             >
               <Download className="w-4 h-4" />
-              <span>{isRendering ? 'Rendering...' : 'Start Render Queue'}</span>
+              <span>{isRendering ? 'Rendering...' : format === 'json' ? 'Export Project JSON' : 'Start Render Queue'}</span>
             </button>
           </div>
         </div>

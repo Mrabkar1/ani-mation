@@ -689,6 +689,30 @@ function renderLayerGraphic(
           </svg>
         );
       }
+      if (layer.vectorShapes && layer.vectorShapes.length > 0) {
+        // Generated vector artwork (AI environment synthesizer)
+        const vw = layer.width || 960;
+        const vh = layer.height || 540;
+        const gradId = `vgrad-${layer.id.replace(/[^A-Za-z0-9_-]/g, '')}`;
+        return (
+          <svg width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} className="pointer-events-none">
+            {layer.gradientStops && (
+              <>
+                <defs>
+                  <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={layer.gradientStops[0]} />
+                    <stop offset="100%" stopColor={layer.gradientStops[1]} />
+                  </linearGradient>
+                </defs>
+                <rect width={vw} height={vh} fill={`url(#${gradId})`} />
+              </>
+            )}
+            {layer.vectorShapes.map((s, i) => (
+              <path key={i} d={s.d} fill={s.fill} opacity={s.opacity} />
+            ))}
+          </svg>
+        );
+      }
       return null;
 
     default:

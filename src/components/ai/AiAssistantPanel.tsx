@@ -6,6 +6,7 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Wand2,
   Zap,
   ArrowRight,
@@ -14,11 +15,15 @@ import {
   Play,
   RotateCw,
 } from 'lucide-react';
+import { AiApplyResult, describeSkipped } from '../../engine/aiCommands';
+import { errorMessage, postJson } from '../../lib/api';
+import { AiProjectContext } from '../../lib/aiContext';
 
 interface AiAssistantPanelProps {
   activeLayer: Layer | null;
   currentFrame: number;
-  onExecuteCommands: (commands: any[], summary: string) => void;
+  onExecuteCommands: (commands: any[], summary: string) => AiApplyResult;
+  projectContext?: AiProjectContext;
   onClose: () => void;
 }
 
@@ -26,20 +31,14 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
   activeLayer,
   currentFrame,
   onExecuteCommands,
+  projectContext,
   onClose,
 }) => {
   const [prompt, setPrompt] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [history, setHistory] = useState<
-    { prompt: string; summary: string; explanation: string; time: string }[]
-  >([
-    {
-      prompt: 'Move active layer 240px right with smooth Ease-Out deceleration',
-      summary: 'Generated 3 keyframes with cubic bezier deceleration',
-      explanation: 'Simulated momentum and weight transfer following Disney animation principles.',
-      time: 'Ready',
-    },
-  ]);
+    { prompt: string; summary: string; explanation: string; time: string; status: 'ok' | 'warn' | 'error' }[]
+  >([]);
 
   const quickPrompts = [
     {
@@ -64,33 +63,34 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
     if (!userPrompt.trim() || isLoading) return;
 
     setIsLoading(true);
+    const time = new Date().toLocaleTimeString();
     try {
-      const res = await fetch('/api/ai/agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: userPrompt,
-          activeLayerId: activeLayer?.id || 'layer-hero',
-          currentFrame,
-        }),
+      const data = await postJson('/api/ai/agent', {
+        prompt: userPrompt,
+        activeLayerId: activeLayer?.id || null,
+        currentFrame,
+        projectContext,
       });
-
-      const data = await res.json();
-      if (data.commands && data.commands.length > 0) {
-        onExecuteCommands(data.commands, data.summary || 'AI Animation Action Executed');
-        setHistory((prev) => [
-          {
-            prompt: userPrompt,
-            summary: data.summary || 'Applied keyframes & motion transformation',
-            explanation: data.explanation || 'Calculated spatial easing tangents.',
-            time: 'Just now',
-          },
-          ...prev,
-        ]);
-        setPrompt('');
-      }
-    } catch (err: any) {
-      console.error('AI assistant error:', err);
+      const result = onExecuteCommands(data.commands || [], data.summary || 'AI Animation Action');
+      const notes = [describeSkipped(result.skipped), data.droppedCommands ? `${data.droppedCommands} invalid command(s) rejected by the server` : '']
+        .filter(Boolean)
+        .join(' · ');
+      setHistory((prev) => [
+        {
+          prompt: userPrompt,
+          summary: result.applied > 0 ? `${data.summary} (${result.applied} applied)` : `Nothing applied: ${data.summary}`,
+          explanation: [data.explanation, notes].filter(Boolean).join(' — '),
+          time,
+          status: result.applied > 0 && !notes ? 'ok' : 'warn',
+        },
+        ...prev,
+      ]);
+      if (result.applied > 0) setPrompt('');
+    } catch (err) {
+      setHistory((prev) => [
+        { prompt: userPrompt, summary: 'AI request failed', explanation: errorMessage(err), time, status: 'error' },
+        ...prev,
+      ]);
     } finally {
       setIsLoading(false);
     }
@@ -150,14 +150,23 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
           Executed Actions
         </span>
 
+        {history.length === 0 && (
+          <p className="text-zinc-500 text-[11px]">No actions yet. Describe an animation below.</p>
+        )}
+
         {history.map((item, idx) => (
           <div
             key={idx}
             className="p-2.5 rounded bg-[#161823] border border-[#242738] flex flex-col gap-1.5 text-[11px]"
           >
             <div className="flex items-center gap-1.5 text-zinc-300 font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              {item.status === 'ok' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${item.status === 'error' ? 'text-red-400' : 'text-amber-400'}`} />
+              )}
               <span>{item.summary}</span>
+              <span className="ml-auto text-[9px] text-zinc-600 font-mono shrink-0">{item.time}</span>
             </div>
             <p className="text-zinc-400 text-[10px] leading-relaxed pl-5">
               {item.explanation}
@@ -198,7 +207,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
         </div>
         <div className="text-[9px] text-zinc-500 mt-1 flex items-center justify-between">
           <span>Supports English & فارسی instructions</span>
-          <span className="font-mono">GEMINI AGENT</span>
+          <span className="font-mono">AI AGENT</span>
         </div>
       </div>
     </div>

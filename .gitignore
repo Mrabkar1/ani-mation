@@ -6,3 +6,23 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# local secrets and generated files (kept out of git)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+.venv/
+backend/.venv/
+venv/
+backend/venv/
+db.sqlite3
+backend/db.sqlite3
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/staticfiles/
+backend/logs/

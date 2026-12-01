@@ -20,6 +20,11 @@ import {
 } from './types/animation';
 import { INITIAL_PROJECT, INITIAL_LAYERS, INITIAL_AUDIO_TRACKS } from './data/initialProject';
 import { commandManager, ICommand } from './engine/commandManager';
+import { AiApplyResult, applyAiCommands } from './engine/aiCommands';
+import { applyPresetToLayer } from './engine/motionPresets';
+import { ApiError, errorMessage } from './lib/api';
+import { buildAiContext } from './lib/aiContext';
+import { forgetSavedRef, loadSavedProject, saveProject } from './lib/projectStore';
 import { audioEngine } from './engine/audioEngine';
 
 // Components
@@ -73,7 +78,92 @@ export default function App() {
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
-  const [lastSavedText, setLastSavedText] = useState<string>('Auto-saved');
+  // Persistence (Django /api/projects): status shown in the top bar
+  const [saveStatus, setSaveStatus] = useState<
+    { state: 'idle' | 'loading' | 'saving' | 'saved' | 'error'; text?: string; at?: string }
+  >({ state: 'idle' });
+  const [isDirty, setIsDirty] = useState(false);
+  const suppressDirtyRef = useRef(true); // the initial / loaded project is not a user change
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const saveInFlightRef = useRef(false);
+  const lastSavedText =
+    saveStatus.state === 'loading'
+      ? 'Loading saved project…'
+      : saveStatus.state === 'saving'
+      ? 'Saving…'
+      : saveStatus.state === 'error'
+      ? saveStatus.text || 'Save failed'
+      : isDirty
+      ? 'Unsaved changes'
+      : saveStatus.state === 'saved'
+      ? `Saved ${saveStatus.at}`
+      : 'Not saved yet';
+
+  // Edits (not playback / scrubbing) mark the project dirty.
+  useEffect(() => {
+    if (suppressDirtyRef.current) {
+      suppressDirtyRef.current = false;
+      return;
+    }
+    setIsDirty(true);
+  }, [project.scenes, project.assets, project.name, project.settings, project.fps, project.totalFrames, project.width, project.height]);
+
+  const handleSave = useCallback(async () => {
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
+    setSaveStatus({ state: 'saving' });
+    const snapshot = projectRef.current;
+    try {
+      const { updatedAt } = await saveProject(snapshot);
+      if (projectRef.current === snapshot) setIsDirty(false);
+      setSaveStatus({ state: 'saved', at: new Date(updatedAt).toLocaleTimeString() });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'version_conflict') {
+        const keepMine = window.confirm(
+          'This project was saved from another tab or device after you opened it.\n\n' +
+            'OK: save your version as a new copy.\nCancel: keep editing without saving.'
+        );
+        if (keepMine) {
+          forgetSavedRef();
+          saveInFlightRef.current = false;
+          return handleSave();
+        }
+        setSaveStatus({ state: 'error', text: 'Not saved (newer copy exists)' });
+      } else {
+        setSaveStatus({ state: 'error', text: `Save failed: ${errorMessage(err)}` });
+      }
+    } finally {
+      saveInFlightRef.current = false;
+    }
+  }, []);
+  const saveRef = useRef(handleSave);
+  saveRef.current = handleSave;
+
+  // Restore the last project saved from this browser.
+  useEffect(() => {
+    let cancelled = false;
+    setSaveStatus({ state: 'loading' });
+    loadSavedProject()
+      .then((res) => {
+        if (cancelled) return;
+        if (res) {
+          suppressDirtyRef.current = true;
+          setProject(res.project);
+          const firstScene = res.project.scenes.find((s) => s.id === res.project.activeSceneId) || res.project.scenes[0];
+          setSelectedLayerId(firstScene?.layers[0]?.id || null);
+          setSaveStatus({ state: 'saved', at: new Date(res.updatedAt).toLocaleTimeString() });
+        } else {
+          setSaveStatus({ state: 'idle' });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setSaveStatus({ state: 'error', text: `Could not load saved project: ${errorMessage(err)}` });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Undo/Redo stack counter to force re-render on changes
   const [, setCommandCounter] = useState(0);
@@ -119,7 +209,6 @@ export default function App() {
         undo: undoFn,
       };
       commandManager.execute(cmd);
-      setLastSavedText('Saved');
     },
     []
   );
@@ -149,7 +238,7 @@ export default function App() {
 
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
         e.preventDefault();
-        setLastSavedText('Saved');
+        saveRef.current();
         return;
       }
 
@@ -551,33 +640,7 @@ export default function App() {
             if (s.id !== prev.activeSceneId) return s;
             return {
               ...s,
-              layers: s.layers.map((l) => {
-                if (l.id !== layerId) return l;
-
-                const newKf = { ...l.keyframes };
-                if (presetName === 'bounceIn') {
-                  newKf.scaleX = [
-                    { id: `b1-${Date.now()}`, frame: startFrame, value: 0.2, interpolation: 'easeOut' },
-                    { id: `b2-${Date.now()}`, frame: startFrame + 12, value: 1.25, interpolation: 'easeInOut' },
-                    { id: `b3-${Date.now()}`, frame: startFrame + 20, value: 0.9, interpolation: 'easeInOut' },
-                    { id: `b4-${Date.now()}`, frame: startFrame + 28, value: 1.0, interpolation: 'easeOut' },
-                  ];
-                  newKf.scaleY = [
-                    { id: `by1-${Date.now()}`, frame: startFrame, value: 0.2, interpolation: 'easeOut' },
-                    { id: `by2-${Date.now()}`, frame: startFrame + 12, value: 1.25, interpolation: 'easeInOut' },
-                    { id: `by3-${Date.now()}`, frame: startFrame + 20, value: 0.9, interpolation: 'easeInOut' },
-                    { id: `by4-${Date.now()}`, frame: startFrame + 28, value: 1.0, interpolation: 'easeOut' },
-                  ];
-                } else if (presetName === 'glitch') {
-                  newKf.rotation = [
-                    { id: `g1-${Date.now()}`, frame: startFrame, value: 0, interpolation: 'hold' },
-                    { id: `g2-${Date.now()}`, frame: startFrame + 4, value: -12, interpolation: 'hold' },
-                    { id: `g3-${Date.now()}`, frame: startFrame + 8, value: 14, interpolation: 'hold' },
-                    { id: `g4-${Date.now()}`, frame: startFrame + 14, value: 0, interpolation: 'hold' },
-                  ];
-                }
-                return { ...l, keyframes: newKf };
-              }),
+              layers: s.layers.map((l) => (l.id === layerId ? applyPresetToLayer(l, presetName, startFrame) || l : l)),
             };
           }),
         }));
@@ -693,21 +756,24 @@ export default function App() {
     );
   };
 
-  // AI Lip-Sync Phonemes Callback
+  // AI Lip-Sync Phonemes Callback: stores the viseme track on the selected character's rig.
   const handleApplyLipSyncKeyframes = (
     phonemeKeyframes: { frame: number; phoneme: 'Rest' | 'A' | 'E' | 'O' | 'M' }[]
-  ) => {
-    if (!selectedLayerId) return;
+  ): string => {
+    if (!activeLayer || !activeLayer.rig) {
+      return 'Select a character layer with a rig first; the lip-sync track was not applied.';
+    }
+    if (phonemeKeyframes.length === 0) return 'No phonemes to apply.';
+    const atFrame =
+      [...phonemeKeyframes].reverse().find((k) => k.frame <= project.currentFrame) || phonemeKeyframes[0];
     executeCommand(
       `Apply AI Lip-Sync (${phonemeKeyframes.length} phonemes)`,
-      () => {
-        // Automatically animate active character phoneme to first keyframe
-        if (phonemeKeyframes.length > 0) {
-          updateRig({ currentPhoneme: phonemeKeyframes[0].phoneme });
-        }
-      },
+      () => updateRig({ lipSyncTrack: phonemeKeyframes, currentPhoneme: atFrame.phoneme }),
       () => {}
     );
+    return `Stored ${phonemeKeyframes.length} phoneme keys (frames ${phonemeKeyframes[0].frame}-${
+      phonemeKeyframes[phonemeKeyframes.length - 1].frame
+    }) on ${activeLayer.name}'s rig; current mouth shape set to ${atFrame.phoneme}.`;
   };
 
   // Scene Management Handlers
@@ -843,51 +909,22 @@ export default function App() {
     );
   };
 
-  // AI Structured Command Execution
-  const executeAiCommands = (commands: any[], summary: string) => {
-    executeCommand(
-      summary,
-      () => {
-        setProject((prev) => {
-          let updated = { ...prev };
-          commands.forEach((cmd) => {
-            if (cmd.type === 'ADD_KEYFRAME') {
-              const { layerId, property, frame, value, interpolation } = cmd.payload;
-              updated.scenes = updated.scenes.map((s) => {
-                if (s.id !== updated.activeSceneId) return s;
-                return {
-                  ...s,
-                  layers: s.layers.map((l) => {
-                    if (l.id !== (layerId || selectedLayerId)) return l;
-                    const existing = l.keyframes[property] || [];
-                    const filtered = existing.filter((k) => k.frame !== frame);
-                    return {
-                      ...l,
-                      keyframes: {
-                        ...l.keyframes,
-                        [property]: [
-                          ...filtered,
-                          {
-                            id: `ai-kf-${Date.now()}-${Math.random()}`,
-                            frame,
-                            value,
-                            interpolation: interpolation || 'easeOut',
-                          },
-                        ].sort((a, b) => a.frame - b.frame),
-                      },
-                    };
-                  }),
-                };
-              });
-            } else if (cmd.type === 'APPLY_PRESET') {
-              applyPreset(cmd.payload.layerId || selectedLayerId, cmd.payload.presetName, cmd.payload.startFrame || 0);
-            }
-          });
-          return updated;
-        });
-      },
-      () => {}
-    );
+  // AI Structured Command Execution (agent + hub tools). Returns what was applied / skipped for the panels.
+  const executeAiCommands = (commands: any[], summary: string): AiApplyResult => {
+    const ctx = {
+      fallbackLayerId: selectedLayerId,
+      currentFrame: project.currentFrame,
+      defaults: { fill: fillColor, stroke: strokeColor, strokeWidth },
+    };
+    const result = applyAiCommands(project, commands, ctx);
+    if (result.applied > 0) {
+      executeCommand(
+        summary,
+        () => setProject((prev) => applyAiCommands(prev, commands, ctx).project),
+        () => {}
+      );
+    }
+    return result;
   };
 
   return (
@@ -902,7 +939,7 @@ export default function App() {
         canRedo={commandManager.canRedo()}
         onUndo={() => commandManager.undo()}
         onRedo={() => commandManager.redo()}
-        onSave={() => setLastSavedText('Saved')}
+        onSave={handleSave}
         lastSavedText={lastSavedText}
         isPlaying={project.isPlaying}
         onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
@@ -1063,6 +1100,7 @@ export default function App() {
             activeLayer={activeLayer}
             currentFrame={project.currentFrame}
             onExecuteCommands={executeAiCommands}
+            projectContext={buildAiContext(project, activeScene)}
             onClose={() => setIsAiPanelOpen(false)}
           />
         )}

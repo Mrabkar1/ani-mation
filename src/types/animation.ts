@@ -118,6 +118,8 @@ export interface CharacterRig {
   joints: Joint[];
   activePose: string;
   currentPhoneme: 'Rest' | 'A' | 'E' | 'O' | 'M';
+  // Viseme track from the AI lip-sync tool (stored with the project)
+  lipSyncTrack?: { frame: number; phoneme: 'Rest' | 'A' | 'E' | 'O' | 'M' }[];
 }
 
 export interface LayerEffect {
@@ -158,6 +160,9 @@ export interface Layer {
   fontWeight?: string;
   svgPath?: string;
   imageSrc?: string;
+  // Generated vector artwork (AI background): validated path data, drawn in a viewBox of width x height
+  vectorShapes?: { d: string; fill: string; opacity: number }[];
+  gradientStops?: [string, string];
 
   // Character specific
   rig?: CharacterRig;

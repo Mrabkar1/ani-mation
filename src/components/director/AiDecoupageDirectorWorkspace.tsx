@@ -20,7 +20,9 @@ import {
   Sun,
   ShieldAlert,
   Compass,
+  AlertTriangle,
 } from 'lucide-react';
+import { errorMessage, postJson } from '../../lib/api';
 
 interface AiDecoupageDirectorWorkspaceProps {
   project: Project;
@@ -47,6 +49,8 @@ export const AiDecoupageDirectorWorkspace: React.FC<AiDecoupageDirectorWorkspace
   const [pacing, setPacing] = useState<'kinetic' | 'suspense' | 'dramatic'>('kinetic');
   const [isLoading, setIsLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedbackIsError, setFeedbackIsError] = useState(false);
+  const [aiAtmosphere, setAiAtmosphere] = useState<Scene['atmosphere'] | null>(null);
 
   // Active shots for decoupage view
   const [decoupageShots, setDecoupageShots] = useState<Shot[]>(activeScene.shots || []);
@@ -66,27 +70,24 @@ export const AiDecoupageDirectorWorkspace: React.FC<AiDecoupageDirectorWorkspace
     setFeedback(null);
 
     try {
-      const res = await fetch('/api/ai/decoupage', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scriptPrompt,
-          directorStyle,
-          fps,
-        }),
+      const data = await postJson('/api/ai/decoupage', {
+        scriptPrompt,
+        directorStyle: `${directorStyle}, ${pacing} pacing`,
+        fps,
       });
-
-      const data = await res.json();
       if (data.shots && data.shots.length > 0) {
         setDecoupageShots(data.shots);
         setSelectedShotIndex(0);
         setDirectorVision(data.directorVision || data.visualTheme);
+        setAiAtmosphere(data.atmosphere || null);
+        setFeedbackIsError(false);
         setFeedback(
           `دکوپاژ هوشمند سینمایی با ${data.shots.length} شات و جای‌گذاری دقیق دوربین‌ها با موفقیت ایجاد شد!`
         );
       }
-    } catch (err: any) {
-      setFeedback('خطا در تولید دکوپاژ: ' + err?.message);
+    } catch (err) {
+      setFeedbackIsError(true);
+      setFeedback('خطا در تولید دکوپاژ: ' + errorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -99,7 +100,7 @@ export const AiDecoupageDirectorWorkspace: React.FC<AiDecoupageDirectorWorkspace
     onApplyDecoupageToScene(
       `Decoupage: ${scriptPrompt.slice(0, 24)}`,
       decoupageShots,
-      {
+      aiAtmosphere || {
         lighting: 'neon-cyberpunk',
         ambientColor: '#8b5cf6',
         fogDensity: 0.45,
@@ -169,7 +170,13 @@ export const AiDecoupageDirectorWorkspace: React.FC<AiDecoupageDirectorWorkspace
       </div>
 
       {/* Notification banner */}
-      {feedback && (
+      {feedback && feedbackIsError && (
+        <div role="alert" className="bg-red-950/40 border-b border-red-500/40 px-4 py-1.5 flex items-center gap-2 text-red-200 text-[11px]">
+          <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+          <span>{feedback}</span>
+        </div>
+      )}
+      {feedback && !feedbackIsError && (
         <div className="bg-violet-950/40 border-b border-violet-500/40 px-4 py-1.5 flex items-center justify-between text-violet-200 text-[11px]">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-3.5 h-3.5 text-violet-400 shrink-0" />

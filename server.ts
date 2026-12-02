@@ -15,7 +15,7 @@ import http from 'node:http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { mountDjangoProxy } from './server/djangoProxy';
+import { mountStudioApi } from './server/studioApi.ts';
 
 dotenv.config();
 
@@ -27,8 +27,7 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const httpServer = http.createServer(app);
 app.disable('x-powered-by');
 
-// Before any body parser, so request bodies stream straight through to Django.
-mountDjangoProxy(app);
+mountStudioApi(app);
 
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
@@ -49,9 +48,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(
-      `Kinetix Animation Studio server running on port ${PORT} (API -> ${process.env.DJANGO_API_URL || 'http://127.0.0.1:6110'})`
-    );
+    console.log(`Kinetix Animation Studio server running on port ${PORT}`);
   });
 }
 

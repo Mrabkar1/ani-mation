@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
-import { Layer, Keyframe, InterpolationType } from '../../types/animation';
-import { Sliders, Activity, CornerUpRight, RotateCcw, X } from 'lucide-react';
+import { Layer, InterpolationType } from '../../types/animation';
+import { Sliders, Activity, X } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface GraphEditorProps {
   layer: Layer | null;
@@ -17,15 +18,16 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
   onClose,
   onUpdateKeyframe,
 }) => {
+  const { t } = useI18n();
   const [selectedProperty, setSelectedProperty] = useState<string>('x');
   const [graphType, setGraphType] = useState<'value' | 'speed'>('value');
   const svgRef = useRef<SVGSVGElement>(null);
 
   if (!layer) {
     return (
-      <div className="h-64 bg-[#111219] border-t border-[#222533] p-6 flex flex-col items-center justify-center text-zinc-500">
+      <div className="h-64 bg-[#0f1118] border-t border-[#1f2230] p-6 flex flex-col items-center justify-center text-zinc-500">
         <Sliders className="w-8 h-8 mb-2 opacity-40 text-violet-400" />
-        <p className="text-xs">Select a layer to view and edit animation curves in the Graph Editor.</p>
+        <p className="text-xs">{t('graphSelectLayer')}</p>
       </div>
     );
   }
@@ -79,48 +81,48 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
   }
 
   return (
-    <div className="h-64 bg-[#111219] border-t border-[#222533] flex flex-col select-none relative z-20 shrink-0 text-xs">
+    <div className="h-64 bg-[#0f1118] border-t border-[#1f2230] flex flex-col select-none relative z-20 shrink-0 text-xs">
       {/* Top Toolbar */}
-      <div className="h-8 px-3 bg-[#151722] border-b border-[#232635] flex items-center justify-between">
+      <div className="h-8 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 font-semibold text-zinc-200">
             <Activity className="w-3.5 h-3.5 text-violet-400" />
-            <span>Graph Editor: {layer.name}</span>
+            <span>{t('graphTitle', { name: layer.name })}</span>
           </div>
 
           {/* Property Selector */}
-          <div className="flex items-center gap-1 ml-3 text-[11px] text-zinc-400">
-            <span>Property:</span>
+          <div className="flex items-center gap-1 ms-3 text-[11px] text-zinc-400">
+            <span>{t('propertyLabel')}</span>
             <select
               value={selectedProperty}
               onChange={(e) => setSelectedProperty(e.target.value)}
-              className="bg-[#1e202e] text-zinc-200 border border-[#2b2e40] rounded px-2 py-0.5 outline-none font-mono"
+              className="bg-[#090a0f] text-zinc-200 border border-[#1f2230] rounded px-2 py-0.5 outline-none font-mono"
             >
-              <option value="x">Position X</option>
-              <option value="y">Position Y</option>
-              <option value="scaleX">Scale</option>
-              <option value="rotation">Rotation</option>
-              <option value="opacity">Opacity</option>
+              <option value="x">{t('propPosX')}</option>
+              <option value="y">{t('propPosY')}</option>
+              <option value="scaleX">{t('propScale')}</option>
+              <option value="rotation">{t('propRotation')}</option>
+              <option value="opacity">{t('propOpacity')}</option>
             </select>
           </div>
 
           {/* Graph Type: Value vs Speed */}
-          <div className="flex items-center gap-1 bg-[#1a1c26] p-0.5 rounded border border-[#272a3b] text-[10px]">
+          <div className="flex items-center gap-1 bg-[#090a0f] p-0.5 rounded border border-[#1f2230] text-[10px]">
             <button
               onClick={() => setGraphType('value')}
-              className={`px-2 py-0.5 rounded ${
+              className={`px-2 py-0.5 rounded transition-colors ${
                 graphType === 'value' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Value Graph
+              {t('valueGraph')}
             </button>
             <button
               onClick={() => setGraphType('speed')}
-              className={`px-2 py-0.5 rounded ${
+              className={`px-2 py-0.5 rounded transition-colors ${
                 graphType === 'speed' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Speed Graph
+              {t('speedGraph')}
             </button>
           </div>
         </div>
@@ -128,18 +130,18 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#202230]"
-          title="Close Graph Editor"
+          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#1f2230] transition-colors"
+          title={t('closeGraphEditor')}
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {/* SVG Canvas Curve Display */}
-      <div className="flex-1 bg-[#0b0c12] relative overflow-hidden flex items-center justify-center">
+      <div dir="ltr" className="flex-1 bg-[#090a0f] relative overflow-hidden flex items-center justify-center">
         {sortedKeyframes.length < 2 ? (
-          <div className="text-zinc-500 text-center">
-            <p>Add at least 2 keyframes to property "{selectedProperty}" to view curves.</p>
+          <div dir="auto" className="text-zinc-500 text-center">
+            <p>{t('graphMinKeyframes', { prop: selectedProperty })}</p>
           </div>
         ) : (
           <svg

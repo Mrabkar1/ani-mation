@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Upload, X, FileCode, Music, Image as ImageIcon, Check } from 'lucide-react';
+import { Upload, X, AlertTriangle } from 'lucide-react';
 import { Asset } from '../../types/animation';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface ImportMediaModalProps {
   onClose: () => void;
@@ -13,11 +14,13 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
   onImportAsset,
   onLoadProjectJson,
 }) => {
+  const { t } = useI18n();
   const [assetName, setAssetName] = useState('');
   const [assetCategory, setAssetCategory] = useState<'Characters' | 'Backgrounds' | 'Props' | 'Audio'>('Props');
   const [assetIcon, setAssetIcon] = useState('💎');
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
-  const handleCreateMockAsset = () => {
+  const handleCreateCustomAsset = () => {
     if (!assetName.trim()) return;
 
     const newAsset: Asset = {
@@ -36,6 +39,7 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadError(null);
 
     if (file.name.endsWith('.json')) {
       const reader = new FileReader();
@@ -45,12 +49,11 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
           onLoadProjectJson(parsed);
           onClose();
         } catch {
-          alert('Invalid project JSON file');
+          setUploadError(t('invalidJsonAlert'));
         }
       };
       reader.readAsText(file);
     } else {
-      // Import as media asset
       const newAsset: Asset = {
         id: `asset-file-${Date.now()}`,
         name: file.name,
@@ -70,7 +73,7 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
         <div className="h-12 px-5 bg-[#181a24] border-b border-[#252838] flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-white text-sm">
             <Upload className="w-4 h-4 text-violet-400" />
-            <span>Import Media & Animation Assets</span>
+            <span>{t('importModalTitle')}</span>
           </div>
           <button onClick={onClose} className="p-1 rounded text-zinc-400 hover:text-white">
             <X className="w-4 h-4" />
@@ -78,11 +81,18 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
         </div>
 
         <div className="p-5 flex flex-col gap-4">
+          {uploadError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-red-950/40 border border-red-500/40 flex items-center gap-2 text-red-200 text-xs">
+              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+              <span>{uploadError}</span>
+            </div>
+          )}
+
           {/* File Dropzone */}
           <label className="border-2 border-dashed border-[#2d3145] hover:border-violet-500 rounded-xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-[#101118] transition-colors group">
             <Upload className="w-8 h-8 text-zinc-500 group-hover:text-violet-400 transition-colors" />
-            <div className="font-semibold text-zinc-200 text-xs">Choose file or drag & drop</div>
-            <div className="text-[10px] text-zinc-500">Supports SVG, PNG, JPG, MP3, WAV, Kinetix JSON</div>
+            <div className="font-semibold text-zinc-200 text-xs">{t('dropzoneTitle')}</div>
+            <div className="text-[10px] text-zinc-500">{t('dropzoneSub')}</div>
             <input
               type="file"
               onChange={handleFileUpload}
@@ -93,17 +103,17 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
 
           <div className="flex items-center gap-2">
             <div className="h-px bg-[#262939] flex-1"></div>
-            <span className="text-[10px] text-zinc-500 uppercase font-mono">Or Create Custom Asset</span>
+            <span className="text-[10px] text-zinc-500 uppercase font-mono">{t('orCreateAsset')}</span>
             <div className="h-px bg-[#262939] flex-1"></div>
           </div>
 
           {/* Quick Create Asset Form */}
           <div className="flex flex-col gap-2.5">
             <div>
-              <label className="text-[11px] text-zinc-400 font-medium block mb-1">Asset Name</label>
+              <label className="text-[11px] text-zinc-400 font-medium block mb-1">{t('assetNameLabel')}</label>
               <input
                 type="text"
-                placeholder="e.g. Laser Rifle, Neon Sign..."
+                placeholder={t('assetNamePlaceholder')}
                 value={assetName}
                 onChange={(e) => setAssetName(e.target.value)}
                 className="w-full bg-[#181a25] border border-[#272a3b] rounded p-2 outline-none text-zinc-200 text-xs focus:border-violet-500"
@@ -112,21 +122,21 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[11px] text-zinc-400 font-medium block mb-1">Category</label>
+                <label className="text-[11px] text-zinc-400 font-medium block mb-1">{t('categoryLabel')}</label>
                 <select
                   value={assetCategory}
                   onChange={(e) => setAssetCategory(e.target.value as any)}
                   className="w-full bg-[#181a25] border border-[#272a3b] rounded p-2 outline-none text-zinc-200 text-xs"
                 >
-                  <option value="Props">Props</option>
-                  <option value="Characters">Characters</option>
-                  <option value="Backgrounds">Backgrounds</option>
-                  <option value="Audio">Audio</option>
+                  <option value="Props">{t('catProps')}</option>
+                  <option value="Characters">{t('catCharacters')}</option>
+                  <option value="Backgrounds">{t('catBackgrounds')}</option>
+                  <option value="Audio">{t('catAudio')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="text-[11px] text-zinc-400 font-medium block mb-1">Emoji / Icon</label>
+                <label className="text-[11px] text-zinc-400 font-medium block mb-1">{t('emojiIconLabel')}</label>
                 <input
                   type="text"
                   value={assetIcon}
@@ -143,14 +153,14 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
             onClick={onClose}
             className="px-3 py-1.5 rounded text-zinc-400 hover:text-white hover:bg-[#232635]"
           >
-            Cancel
+            {t('cancel')}
           </button>
           <button
-            onClick={handleCreateMockAsset}
+            onClick={handleCreateCustomAsset}
             disabled={!assetName.trim()}
             className="px-4 py-1.5 rounded bg-violet-600 hover:bg-violet-500 text-white font-bold disabled:opacity-40"
           >
-            Add to Library
+            {t('addToLibrary')}
           </button>
         </div>
       </div>

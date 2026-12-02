@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Play,
-  Pause,
   RotateCcw,
   RotateCw,
   Save,
@@ -9,17 +7,12 @@ import {
   Upload,
   Settings,
   Search,
-  Bell,
-  Sliders,
-  CheckCircle2,
-  FolderOpen,
-  Film,
   Sparkles,
-  User,
-  LayoutGrid,
   Clapperboard,
+  Languages,
 } from 'lucide-react';
 import { WorkspacePreset } from '../../types/animation';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface TopNavigationProps {
   projectName: string;
@@ -56,8 +49,6 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onRedo,
   onSave,
   lastSavedText,
-  isPlaying,
-  onTogglePlay,
   onOpenRenderModal,
   onOpenImportModal,
   onOpenSettingsModal,
@@ -68,18 +59,18 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onOpenDirectorConsole,
   activeSceneName,
 }) => {
+  const { lang, setLang, t } = useI18n();
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState(projectName);
-  const [showNotifications, setShowNotifications] = useState(false);
 
   const workspaces: { id: WorkspacePreset; label: string }[] = [
-    { id: 'decoupage', label: '🎬 AI Decoupage' },
-    { id: 'animation', label: 'Animation' },
-    { id: 'character', label: 'Rigging' },
-    { id: 'motion', label: 'Motion' },
-    { id: 'graph', label: 'Graph' },
-    { id: 'storyboard', label: 'Storyboard' },
-    { id: 'render', label: 'Render' },
+    { id: 'decoupage', label: t('wsDecoupage') },
+    { id: 'animation', label: t('wsAnimation') },
+    { id: 'character', label: t('wsCharacter') },
+    { id: 'motion', label: t('wsMotion') },
+    { id: 'graph', label: t('wsGraph') },
+    { id: 'storyboard', label: t('wsStoryboard') },
+    { id: 'render', label: t('wsRender') },
   ];
 
   const handleTitleSubmit = () => {
@@ -90,19 +81,21 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   };
 
   return (
-    <header className="h-12 bg-[#12131a] border-b border-[#222533] px-3 flex items-center justify-between z-30 select-none text-xs">
-      {/* Left: Brand, Project Title, Save & History */}
-      <div className="flex items-center gap-3">
-        {/* Studio Logo */}
-        <div className="flex items-center gap-2 pr-2 border-r border-[#242738]">
-          <div className="w-6 h-6 rounded bg-gradient-to-tr from-violet-600 to-pink-500 flex items-center justify-center font-black text-white text-xs shadow-sm">
+    <header className="h-12 bg-[#0f1118] border-b border-[#1f2230] px-3 flex items-center justify-between gap-3 z-30 select-none text-xs shrink-0">
+      {/* Left Zone: Brand, Project Title, Save State, Undo/Redo, Scene Trigger */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        {/* Studio Wordmark */}
+        <div className="flex items-center gap-2 pe-2.5 border-e border-[#222536] shrink-0">
+          <div className="w-6 h-6 rounded-md bg-gradient-to-tr from-violet-600 to-indigo-500 flex items-center justify-center font-black text-white text-xs shadow-sm">
             K
           </div>
-          <span className="font-bold text-zinc-100 tracking-tight hidden sm:inline">KINETIX</span>
+          <span className="font-bold text-zinc-100 tracking-tight hidden sm:inline whitespace-nowrap">
+            {t('brandName')}
+          </span>
         </div>
 
-        {/* Editable Project Title */}
-        <div className="flex items-center gap-2">
+        {/* Editable Project Title + Quiet Save Status */}
+        <div className="flex items-center gap-2 min-w-0">
           {isEditingTitle ? (
             <input
               type="text"
@@ -114,7 +107,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 if (e.key === 'Escape') setIsEditingTitle(false);
               }}
               autoFocus
-              className="bg-[#1b1e2b] text-zinc-100 px-2 py-1 rounded border border-violet-500 outline-none text-xs font-medium w-52"
+              className="bg-[#181b26] text-zinc-100 px-2 py-1 rounded-md border border-violet-500 outline-none text-xs font-medium w-48"
             />
           ) : (
             <button
@@ -122,28 +115,26 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 setTitleInput(projectName);
                 setIsEditingTitle(true);
               }}
-              title="Click to rename project"
-              className="font-medium text-zinc-200 hover:text-white px-2 py-1 rounded hover:bg-[#1a1c26] transition-colors truncate max-w-[200px]"
+              title={t('clickToRename')}
+              className="font-semibold text-zinc-200 hover:text-white px-2 py-1 rounded-md hover:bg-[#191c28] transition-colors truncate max-w-[175px]"
             >
               {projectName}
             </button>
           )}
 
-          {/* Auto-save status */}
-          <span className="text-[11px] text-zinc-500 flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span className="hidden xl:inline text-[11px] text-zinc-500 font-mono-numbers whitespace-nowrap truncate max-w-[140px]">
             {lastSavedText}
           </span>
         </div>
 
-        {/* History: Undo / Redo */}
-        <div className="flex items-center gap-0.5 ml-2 bg-[#171923] p-0.5 rounded border border-[#262939]">
+        {/* History Controls */}
+        <div className="flex items-center bg-[#151822] p-0.5 rounded-md border border-[#232738] shrink-0">
           <button
             onClick={onUndo}
             disabled={!canUndo}
-            title="Undo (Ctrl+Z)"
+            title={t('undoTitle')}
             className={`p-1 rounded transition-colors ${
-              canUndo ? 'text-zinc-300 hover:text-white hover:bg-[#252839]' : 'text-zinc-600 cursor-not-allowed'
+              canUndo ? 'text-zinc-300 hover:text-white hover:bg-[#23273a]' : 'text-zinc-600 cursor-not-allowed'
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -151,113 +142,137 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           <button
             onClick={onRedo}
             disabled={!canRedo}
-            title="Redo (Ctrl+Shift+Z)"
+            title={t('redoTitle')}
             className={`p-1 rounded transition-colors ${
-              canRedo ? 'text-zinc-300 hover:text-white hover:bg-[#252839]' : 'text-zinc-600 cursor-not-allowed'
+              canRedo ? 'text-zinc-300 hover:text-white hover:bg-[#23273a]' : 'text-zinc-600 cursor-not-allowed'
             }`}
           >
             <RotateCw className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Scene Director & Prompt Engineering Trigger */}
+        {/* Active Scene Quick Console */}
         <button
           onClick={onOpenDirectorConsole}
-          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#171923] hover:bg-[#202334] border border-[#272b3c] text-zinc-300 hover:text-white transition-colors"
-          title="Open Scene Director & Prompt Engineering Console"
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#151822] hover:bg-[#1e2230] border border-[#232738] text-zinc-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+          title={t('openDirectorConsole')}
         >
-          <Clapperboard className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="font-semibold text-[11px] truncate max-w-32">{activeSceneName}</span>
+          <Clapperboard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span className="font-medium text-[11px] truncate max-w-[130px]">{activeSceneName}</span>
         </button>
       </div>
 
-      {/* Center: Workspace Presets Switcher */}
-      <div className="hidden md:flex items-center gap-1 bg-[#171923] p-1 rounded-md border border-[#252838]">
+      {/* Center Zone: Unified Workspace Switcher */}
+      <nav className="hidden md:flex items-center gap-0.5 bg-[#151822] p-0.5 rounded-lg border border-[#232738] overflow-x-auto">
         {workspaces.map((ws) => (
           <button
             key={ws.id}
             onClick={() => onSelectWorkspace(ws.id)}
-            className={`px-3 py-1 rounded text-[11px] font-medium transition-all ${
+            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
               activeWorkspace === ws.id
                 ? 'bg-violet-600 text-white shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#222535]'
+                : 'text-zinc-400 hover:text-zinc-100 hover:bg-[#1e2230]'
             }`}
           >
-            {ws.label}
+            {ws.id === 'decoupage' && <Clapperboard className="w-3 h-3 shrink-0" />}
+            <span>{ws.label}</span>
           </button>
         ))}
-      </div>
+      </nav>
 
-      {/* Right: Quick Tools, Search (Cmd+K), AI Panel, Export */}
-      <div className="flex items-center gap-2">
-        {/* Command Search */}
-        <button
-          onClick={onOpenCommandPalette}
-          className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#171923] hover:bg-[#222535] border border-[#252838] text-zinc-400 hover:text-zinc-200 transition-colors"
-          title="Command Palette (Cmd+K / Ctrl+K)"
+      {/* Right Zone: Language, Search/Tools Dock, AI Hub & Primary Render CTA */}
+      <div className="flex items-center gap-2 shrink-0">
+        {/* Bilingual Switcher */}
+        <div
+          className="flex items-center bg-[#151822] p-0.5 rounded-md border border-[#232738] shrink-0"
+          title={t('switchLangTitle')}
         >
-          <Search className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline text-[11px]">Search...</span>
-          <kbd className="hidden lg:inline text-[9px] bg-[#222538] text-zinc-400 px-1 py-0.5 rounded font-mono">⌘K</kbd>
-        </button>
+          <Languages className="w-3.5 h-3.5 text-zinc-500 mx-1 hidden 2xl:block" />
+          <button
+            onClick={() => setLang('fa')}
+            className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors whitespace-nowrap ${
+              lang === 'fa' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            فارسی
+          </button>
+          <button
+            onClick={() => setLang('en')}
+            className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors whitespace-nowrap ${
+              lang === 'en' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            EN
+          </button>
+        </div>
 
-        {/* AI Studio Hub Button */}
+        {/* Grouped Utility Actions */}
+        <div className="flex items-center bg-[#151822] p-0.5 rounded-md border border-[#232738] shrink-0">
+          <button
+            onClick={onOpenCommandPalette}
+            className="flex items-center gap-1.5 px-2 py-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-[#202434] transition-colors whitespace-nowrap"
+            title={t('commandPaletteTitle')}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <kbd className="hidden xl:inline text-[9px] text-zinc-500 font-mono">⌘K</kbd>
+          </button>
+
+          <button
+            onClick={onToggleAiPanel}
+            className={`p-1 rounded transition-colors ${
+              isAiPanelOpen
+                ? 'bg-violet-600 text-white'
+                : 'text-zinc-400 hover:text-zinc-100 hover:bg-[#202434]'
+            }`}
+            title={t('toggleAiPanelTitle')}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+          </button>
+
+          <span className="w-px h-3.5 bg-[#262a3d] mx-0.5" />
+
+          <button
+            onClick={onOpenImportModal}
+            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-[#202434] transition-colors"
+            title={t('importMediaTitle')}
+          >
+            <Upload className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={onOpenSettingsModal}
+            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-[#202434] transition-colors"
+            title={t('settingsTitle')}
+          >
+            <Settings className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={onSave}
+            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-[#202434] transition-colors"
+            title={t('saveProjectTitle')}
+          >
+            <Save className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* AI Studio Hub */}
         <button
           onClick={onOpenAiHubModal}
-          className="flex items-center gap-1.5 px-3 py-1 rounded font-medium transition-all bg-gradient-to-r from-violet-600/30 to-pink-600/30 border border-violet-500/60 hover:border-violet-400 text-violet-200 hover:text-white shadow-[0_0_12px_rgba(139,92,246,0.3)]"
-          title="Open AI Animation Production Studio Hub"
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition-colors bg-[#1a1829] border border-violet-500/45 hover:border-violet-400 text-violet-200 hover:text-white whitespace-nowrap shrink-0"
+          title={t('openAiHubTitle')}
         >
-          <Sparkles className="w-3.5 h-3.5 text-pink-400 animate-pulse" />
-          <span className="text-[11px] font-bold">AI Studio Hub</span>
+          <Sparkles className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+          <span className="text-[11px] font-semibold">{t('aiStudioHub')}</span>
         </button>
 
-        {/* AI Quick Assistant Toggle */}
-        <button
-          onClick={onToggleAiPanel}
-          className={`p-1.5 rounded transition-all border ${
-            isAiPanelOpen
-              ? 'bg-violet-600 text-white border-violet-400'
-              : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230] border-[#252838]'
-          }`}
-          title="Toggle Quick AI Assistant Panel"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Import Assets */}
-        <button
-          onClick={onOpenImportModal}
-          className="p-1.5 rounded text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230] transition-colors"
-          title="Import Media (Image, Audio, SVG, Lottie)"
-        >
-          <Upload className="w-4 h-4" />
-        </button>
-
-        {/* Settings */}
-        <button
-          onClick={onOpenSettingsModal}
-          className="p-1.5 rounded text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230] transition-colors"
-          title="Project & Studio Settings"
-        >
-          <Settings className="w-4 h-4" />
-        </button>
-
-        {/* Save button */}
-        <button
-          onClick={onSave}
-          className="p-1.5 rounded text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230] transition-colors"
-          title="Save Project (Ctrl+S)"
-        >
-          <Save className="w-4 h-4" />
-        </button>
-
-        {/* Render / Export Button */}
+        {/* Primary Export / Render CTA */}
         <button
           onClick={onOpenRenderModal}
-          className="flex items-center gap-1.5 px-3 py-1 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold rounded shadow-sm hover:shadow transition-all"
+          className="flex items-center gap-1.5 px-3 py-1 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-md shadow-sm transition-colors whitespace-nowrap shrink-0"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Render</span>
+          <span>{t('render')}</span>
         </button>
       </div>
     </header>

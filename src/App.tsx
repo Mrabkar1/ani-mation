@@ -22,10 +22,12 @@ import { INITIAL_PROJECT, INITIAL_LAYERS, INITIAL_AUDIO_TRACKS } from './data/in
 import { commandManager, ICommand } from './engine/commandManager';
 import { AiApplyResult, applyAiCommands } from './engine/aiCommands';
 import { applyPresetToLayer } from './engine/motionPresets';
+import { getInterpolatedLayerTransform } from './engine/animationEngine';
 import { ApiError, errorMessage } from './lib/api';
 import { buildAiContext } from './lib/aiContext';
 import { forgetSavedRef, loadSavedProject, saveProject } from './lib/projectStore';
 import { audioEngine } from './engine/audioEngine';
+import { useI18n } from './i18n/LanguageContext';
 
 // Components
 import { TopNavigation } from './components/layout/TopNavigation';
@@ -78,7 +80,8 @@ export default function App() {
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
-  // Persistence (Django /api/projects): status shown in the top bar
+  const { t } = useI18n();
+  // Persistence (/api/projects): status shown in the top bar
   const [saveStatus, setSaveStatus] = useState<
     { state: 'idle' | 'loading' | 'saving' | 'saved' | 'error'; text?: string; at?: string }
   >({ state: 'idle' });
@@ -89,16 +92,16 @@ export default function App() {
   const saveInFlightRef = useRef(false);
   const lastSavedText =
     saveStatus.state === 'loading'
-      ? 'Loading saved project…'
+      ? t('loadingProject')
       : saveStatus.state === 'saving'
-      ? 'Saving…'
+      ? t('saving')
       : saveStatus.state === 'error'
-      ? saveStatus.text || 'Save failed'
+      ? saveStatus.text || t('saveFailed', { msg: '' })
       : isDirty
-      ? 'Unsaved changes'
+      ? t('unsavedChanges')
       : saveStatus.state === 'saved'
-      ? `Saved ${saveStatus.at}`
-      : 'Not saved yet';
+      ? t('savedAt', { time: saveStatus.at || '' })
+      : t('notSavedYet');
 
   // Edits (not playback / scrubbing) mark the project dirty.
   useEffect(() => {
@@ -120,23 +123,20 @@ export default function App() {
       setSaveStatus({ state: 'saved', at: new Date(updatedAt).toLocaleTimeString() });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'version_conflict') {
-        const keepMine = window.confirm(
-          'This project was saved from another tab or device after you opened it.\n\n' +
-            'OK: save your version as a new copy.\nCancel: keep editing without saving.'
-        );
+        const keepMine = window.confirm(t('versionConflictConfirm'));
         if (keepMine) {
           forgetSavedRef();
           saveInFlightRef.current = false;
           return handleSave();
         }
-        setSaveStatus({ state: 'error', text: 'Not saved (newer copy exists)' });
+        setSaveStatus({ state: 'error', text: t('newerCopyExists') });
       } else {
-        setSaveStatus({ state: 'error', text: `Save failed: ${errorMessage(err)}` });
+        setSaveStatus({ state: 'error', text: t('saveFailed', { msg: errorMessage(err) }) });
       }
     } finally {
       saveInFlightRef.current = false;
     }
-  }, []);
+  }, [t]);
   const saveRef = useRef(handleSave);
   saveRef.current = handleSave;
 
@@ -158,12 +158,12 @@ export default function App() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setSaveStatus({ state: 'error', text: `Could not load saved project: ${errorMessage(err)}` });
+        if (!cancelled) setSaveStatus({ state: 'error', text: t('couldNotLoad', { msg: errorMessage(err) }) });
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   // Undo/Redo stack counter to force re-render on changes
   const [, setCommandCounter] = useState(0);
@@ -649,18 +649,37 @@ export default function App() {
     );
   };
 
-  // Storyboard handlers
+  // Storyboard & Directing Shot handlers
   const addShot = () => {
+    const idx = activeScene.shots.length;
     const newShot: Shot = {
       id: `shot-${Date.now()}`,
-      shotNumber: activeScene.shots.length + 1,
-      title: `Shot Beat ${activeScene.shots.length + 1}`,
+      shotNumber: idx + 1,
+      title: `Shot Beat ${idx + 1}`,
       shotType: 'Medium',
       duration: 36,
       action: 'Action sequence starts here.',
+      dialogue: '',
       cameraMove: 'Static',
       thumbnailColor: '#1e1b4b',
       characters: ['Hero Runner'],
+      cameraSetup: {
+        angleName: `Angle ${idx + 1}`,
+        focalLength: 35,
+        aperture: 2.8,
+        movementType: 'static',
+        framingRule: 'rule-of-thirds',
+        cameraCoords: { x: 480 + ((idx % 3) - 1) * 140, y: 270, z: -200 },
+        targetCoords: { x: 480, y: 270, z: 0 },
+        fov: 54,
+      },
+      decoupageNotes: {
+        visualIntent: '',
+        transition: 'cut',
+        lightingScheme: '',
+        soundCue: '',
+        characterBlocking: '',
+      },
     };
     setProject((prev) => ({
       ...prev,
@@ -689,10 +708,10 @@ export default function App() {
       ...prev,
       scenes: prev.scenes.map((s) => {
         if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          shots: s.shots.filter((sh) => sh.id !== shotId),
-        };
+        const remaining = s.shots
+          .filter((sh) => sh.id !== shotId)
+          .map((sh, i) => ({ ...sh, shotNumber: i + 1 }));
+        return { ...s, shots: remaining };
       }),
     }));
   };
@@ -713,6 +732,148 @@ export default function App() {
         return { ...s, shots: [...s.shots, dup] };
       }),
     }));
+  };
+
+  const reorderShot = (shotId: string, direction: 'up' | 'down') => {
+    setProject((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((s) => {
+        if (s.id !== prev.activeSceneId) return s;
+        const idx = s.shots.findIndex((sh) => sh.id === shotId);
+        if (idx === -1) return s;
+        const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+        if (targetIdx < 0 || targetIdx >= s.shots.length) return s;
+        const nextShots = [...s.shots];
+        const [moved] = nextShots.splice(idx, 1);
+        nextShots.splice(targetIdx, 0, moved);
+        return {
+          ...s,
+          shots: nextShots.map((sh, i) => ({ ...sh, shotNumber: i + 1 })),
+        };
+      }),
+    }));
+  };
+
+  const syncTimelineToShots = (): number => {
+    const total = Math.max(
+      24,
+      activeScene.shots.reduce((acc, s) => acc + Math.max(1, s.duration), 0)
+    );
+    setProject((prev) => ({
+      ...prev,
+      totalFrames: total,
+      workArea: { start: 0, end: total },
+      currentFrame: Math.min(prev.currentFrame, total),
+    }));
+    return total;
+  };
+
+  const bakeShotCameraMove = (shot: Shot, startFrame: number): string | null => {
+    const targetLayer =
+      activeLayer ||
+      activeScene.layers.find((l) => l.visible && !l.locked) ||
+      activeScene.layers[0];
+    if (!targetLayer) return null;
+
+    const endFrame = startFrame + Math.max(6, shot.duration);
+    const midFrame = Math.round((startFrame + endFrame) / 2);
+    const baseT = getInterpolatedLayerTransform(targetLayer, startFrame);
+    const movement = shot.cameraSetup?.movementType || 'static';
+    const stamp = Date.now();
+
+    const makeKfs = (
+      existing: { id: string; frame: number; value: number; interpolation: InterpolationType }[] | undefined,
+      additions: { frame: number; value: number; interpolation: InterpolationType }[]
+    ) => {
+      const replaceFrames = new Set(additions.map((a) => a.frame));
+      const kept = (existing || []).filter((k) => !replaceFrames.has(k.frame));
+      const added = additions.map((a, i) => ({
+        id: `kf-cam-${stamp}-${i}-${a.frame}`,
+        frame: a.frame,
+        value: Number(a.value.toFixed(2)),
+        interpolation: a.interpolation,
+      }));
+      return [...kept, ...added].sort((a, b) => a.frame - b.frame);
+    };
+
+    const previousKeyframes = JSON.parse(JSON.stringify(targetLayer.keyframes));
+    const nextKeyframes = { ...targetLayer.keyframes };
+
+    switch (movement) {
+      case 'dolly-in':
+        nextKeyframes.scaleX = makeKfs(nextKeyframes.scaleX, [
+          { frame: startFrame, value: baseT.scaleX, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.scaleX * 1.28, interpolation: 'easeOut' },
+        ]);
+        nextKeyframes.scaleY = makeKfs(nextKeyframes.scaleY, [
+          { frame: startFrame, value: baseT.scaleY, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.scaleY * 1.28, interpolation: 'easeOut' },
+        ]);
+        break;
+      case 'dolly-out':
+        nextKeyframes.scaleX = makeKfs(nextKeyframes.scaleX, [
+          { frame: startFrame, value: baseT.scaleX * 1.25, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.scaleX, interpolation: 'easeOut' },
+        ]);
+        nextKeyframes.scaleY = makeKfs(nextKeyframes.scaleY, [
+          { frame: startFrame, value: baseT.scaleY * 1.25, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.scaleY, interpolation: 'easeOut' },
+        ]);
+        break;
+      case 'pan':
+      case 'tracking':
+        nextKeyframes.x = makeKfs(nextKeyframes.x, [
+          { frame: startFrame, value: baseT.x - 90, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.x + 90, interpolation: 'easeOut' },
+        ]);
+        break;
+      case 'whip-pan':
+        nextKeyframes.x = makeKfs(nextKeyframes.x, [
+          { frame: startFrame, value: baseT.x, interpolation: 'easeIn' },
+          { frame: Math.max(startFrame + 2, endFrame - 6), value: baseT.x + 220, interpolation: 'easeOut' },
+          { frame: endFrame, value: baseT.x, interpolation: 'easeOut' },
+        ]);
+        break;
+      case 'tilt':
+      case 'crane-up':
+        nextKeyframes.y = makeKfs(nextKeyframes.y, [
+          { frame: startFrame, value: baseT.y + 45, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.y - 55, interpolation: 'easeOut' },
+        ]);
+        break;
+      case 'crane-down':
+        nextKeyframes.y = makeKfs(nextKeyframes.y, [
+          { frame: startFrame, value: baseT.y - 55, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.y + 45, interpolation: 'easeOut' },
+        ]);
+        break;
+      case 'handheld':
+        nextKeyframes.x = makeKfs(nextKeyframes.x, [
+          { frame: startFrame, value: baseT.x, interpolation: 'easeInOut' },
+          { frame: midFrame, value: baseT.x + 12, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.x - 8, interpolation: 'easeInOut' },
+        ]);
+        nextKeyframes.rotation = makeKfs(nextKeyframes.rotation, [
+          { frame: startFrame, value: baseT.rotation, interpolation: 'easeInOut' },
+          { frame: midFrame, value: baseT.rotation - 2.5, interpolation: 'easeInOut' },
+          { frame: endFrame, value: baseT.rotation + 2, interpolation: 'easeInOut' },
+        ]);
+        break;
+      default:
+        nextKeyframes.x = makeKfs(nextKeyframes.x, [
+          { frame: startFrame, value: baseT.x, interpolation: 'hold' },
+          { frame: endFrame, value: baseT.x, interpolation: 'hold' },
+        ]);
+        break;
+    }
+
+    executeCommand(
+      `Bake Camera Move (${movement})`,
+      () => updateLayer(targetLayer.id, { keyframes: nextKeyframes }),
+      () => updateLayer(targetLayer.id, { keyframes: previousKeyframes })
+    );
+
+    return targetLayer.name;
   };
 
   // Add asset from library to scene
@@ -977,6 +1138,27 @@ export default function App() {
               project={project}
               activeScene={activeScene}
               fps={project.fps}
+              currentFrame={project.currentFrame}
+              isPlaying={project.isPlaying}
+              selectedLayerName={activeLayer?.name || null}
+              onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
+              onSeekFrame={(frame) =>
+                setProject((p) => ({
+                  ...p,
+                  currentFrame: Math.max(0, Math.min(p.totalFrames, frame)),
+                }))
+              }
+              onSelectScene={selectScene}
+              onAddScene={addScene}
+              onUpdateScene={updateScene}
+              onAddShot={addShot}
+              onUpdateShot={updateShot}
+              onDeleteShot={deleteShot}
+              onDuplicateShot={duplicateShot}
+              onReorderShot={reorderShot}
+              onSyncTimelineToShots={syncTimelineToShots}
+              onBakeShotCameraMove={bakeShotCameraMove}
+              onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
               onApplyDecoupageToScene={handleApplyDecoupageToScene}
             />
           ) : activeWorkspace === 'storyboard' ? (
@@ -1031,6 +1213,7 @@ export default function App() {
           ) : (
             <TimelinePanel
               layers={activeScene.layers}
+              shots={activeScene.shots}
               selectedLayerId={selectedLayerId}
               onSelectLayer={setSelectedLayerId}
               currentFrame={project.currentFrame}

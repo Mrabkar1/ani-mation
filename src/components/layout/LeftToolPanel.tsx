@@ -17,14 +17,10 @@ import {
   GitBranch,
   Hand,
   ZoomIn,
-  Sparkles,
-  Layers,
-  Activity,
-  SlidersHorizontal,
-  ChevronRight,
   Disc,
 } from 'lucide-react';
 import { ToolType, ShapeSubtype } from '../../types/animation';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface LeftToolPanelProps {
   activeTool: ToolType;
@@ -39,6 +35,8 @@ interface LeftToolPanelProps {
   onChangeStrokeWidth: (width: number) => void;
 }
 
+const STROKE_PRESETS = [1, 2, 4, 6, 8];
+
 export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
   activeTool,
   onSelectTool,
@@ -51,129 +49,166 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
   onChangeStrokeColor,
   onChangeStrokeWidth,
 }) => {
+  const { t } = useI18n();
   const [showShapeMenu, setShowShapeMenu] = useState(false);
 
-  const tools: {
-    id: ToolType;
-    label: string;
-    shortcut: string;
-    icon: React.ReactNode;
-    hasSubmenu?: boolean;
+  const toolGroups: {
+    group: string;
+    items: {
+      id: ToolType;
+      label: string;
+      shortcut: string;
+      icon: React.ReactNode;
+      hasSubmenu?: boolean;
+    }[];
   }[] = [
-    { id: 'select', label: 'Select Tool', shortcut: 'V', icon: <MousePointer className="w-4 h-4" /> },
-    { id: 'move', label: 'Move / Position', shortcut: 'W', icon: <Move className="w-4 h-4" /> },
-    { id: 'rotate', label: 'Rotate Tool', shortcut: 'R', icon: <RotateCw className="w-4 h-4" /> },
-    { id: 'scale', label: 'Scale Tool', shortcut: 'S', icon: <Maximize2 className="w-4 h-4" /> },
-    { id: 'anchor', label: 'Pan Behind / Anchor Point', shortcut: 'Y', icon: <Anchor className="w-4 h-4" /> },
-    { id: 'pen', label: 'Pen Tool', shortcut: 'P', icon: <PenTool className="w-4 h-4" /> },
-    { id: 'brush', label: 'Brush Tool', shortcut: 'B', icon: <Paintbrush className="w-4 h-4" /> },
-    { id: 'pencil', label: 'Pencil Tool', shortcut: 'N', icon: <Pencil className="w-4 h-4" /> },
-    { id: 'eraser', label: 'Eraser Tool', shortcut: 'E', icon: <Eraser className="w-4 h-4" /> },
     {
-      id: 'shape',
-      label: 'Shape Tool (Rectangle, Circle, Star)',
-      shortcut: 'U',
-      icon: activeShapeSubtype === 'circle' ? <Circle className="w-4 h-4" /> : <Square className="w-4 h-4" />,
-      hasSubmenu: true,
+      group: 'transform',
+      items: [
+        { id: 'select', label: t('toolSelect'), shortcut: 'V', icon: <MousePointer className="w-4 h-4" /> },
+        { id: 'move', label: t('toolMove'), shortcut: 'W', icon: <Move className="w-4 h-4" /> },
+        { id: 'rotate', label: t('toolRotate'), shortcut: 'R', icon: <RotateCw className="w-4 h-4" /> },
+        { id: 'scale', label: t('toolScale'), shortcut: 'S', icon: <Maximize2 className="w-4 h-4" /> },
+        { id: 'anchor', label: t('toolAnchor'), shortcut: 'Y', icon: <Anchor className="w-4 h-4" /> },
+      ],
     },
-    { id: 'text', label: 'Horizontal Type Tool', shortcut: 'T', icon: <Type className="w-4 h-4" /> },
-    { id: 'mask', label: 'Mask & Crop Tool', shortcut: 'M', icon: <Scissors className="w-4 h-4" /> },
-    { id: 'bone', label: 'Bone / Rigging Tool', shortcut: 'K', icon: <GitBranch className="w-4 h-4" /> },
-    { id: 'camera', label: 'Unified Camera Tool', shortcut: 'C', icon: <Camera className="w-4 h-4" /> },
-    { id: 'hand', label: 'Hand Tool (Pan Viewport)', shortcut: 'H', icon: <Hand className="w-4 h-4" /> },
-    { id: 'zoom', label: 'Zoom Tool', shortcut: 'Z', icon: <ZoomIn className="w-4 h-4" /> },
+    {
+      group: 'draw',
+      items: [
+        { id: 'pen', label: t('toolPen'), shortcut: 'P', icon: <PenTool className="w-4 h-4" /> },
+        { id: 'brush', label: t('toolBrush'), shortcut: 'B', icon: <Paintbrush className="w-4 h-4" /> },
+        { id: 'pencil', label: t('toolPencil'), shortcut: 'N', icon: <Pencil className="w-4 h-4" /> },
+        { id: 'eraser', label: t('toolEraser'), shortcut: 'E', icon: <Eraser className="w-4 h-4" /> },
+        {
+          id: 'shape',
+          label: t('toolShape'),
+          shortcut: 'U',
+          icon: activeShapeSubtype === 'circle' ? <Circle className="w-4 h-4" /> : <Square className="w-4 h-4" />,
+          hasSubmenu: true,
+        },
+        { id: 'text', label: t('toolText'), shortcut: 'T', icon: <Type className="w-4 h-4" /> },
+        { id: 'mask', label: t('toolMask'), shortcut: 'M', icon: <Scissors className="w-4 h-4" /> },
+      ],
+    },
+    {
+      group: 'stage',
+      items: [
+        { id: 'bone', label: t('toolBone'), shortcut: 'K', icon: <GitBranch className="w-4 h-4" /> },
+        { id: 'camera', label: t('toolCamera'), shortcut: 'C', icon: <Camera className="w-4 h-4" /> },
+        { id: 'hand', label: t('toolHand'), shortcut: 'H', icon: <Hand className="w-4 h-4" /> },
+        { id: 'zoom', label: t('toolZoom'), shortcut: 'Z', icon: <ZoomIn className="w-4 h-4" /> },
+      ],
+    },
   ];
 
-  return (
-    <aside className="w-12 bg-[#12131a] border-r border-[#222533] flex flex-col items-center py-2 select-none z-20 justify-between">
-      {/* Primary Tool Icons */}
-      <div className="flex flex-col items-center gap-1 w-full px-1">
-        {tools.map((t) => {
-          const isActive = activeTool === t.id;
-          return (
-            <div key={t.id} className="relative group w-full flex justify-center">
-              <button
-                onClick={() => {
-                  onSelectTool(t.id);
-                  if (t.id === 'shape') {
-                    setShowShapeMenu(!showShapeMenu);
-                  } else {
-                    setShowShapeMenu(false);
-                  }
-                }}
-                className={`w-9 h-9 rounded flex items-center justify-center transition-all ${
-                  isActive
-                    ? 'bg-violet-600 text-white shadow-sm'
-                    : 'text-zinc-400 hover:text-zinc-100 hover:bg-[#1f2230]'
-                }`}
-                title={`${t.label} (${t.shortcut})`}
-              >
-                {t.icon}
-                {t.hasSubmenu && (
-                  <span className="absolute bottom-1 right-1 w-1 h-1 bg-zinc-400 rounded-full"></span>
-                )}
-              </button>
+  const cycleStrokeWidth = () => {
+    const idx = STROKE_PRESETS.indexOf(strokeWidth);
+    const next = STROKE_PRESETS[(idx + 1) % STROKE_PRESETS.length];
+    onChangeStrokeWidth(next);
+  };
 
-              {/* Submenu for Shape Tool */}
-              {t.id === 'shape' && showShapeMenu && (
-                <div
-                  className="absolute left-11 top-0 bg-[#191b26] border border-[#2b2e40] rounded shadow-xl p-1 z-50 flex flex-col gap-1 w-28"
-                  onMouseLeave={() => setShowShapeMenu(false)}
-                >
-                  <button
-                    onClick={() => {
-                      onSelectShapeSubtype('rect');
-                      onSelectTool('shape');
-                      setShowShapeMenu(false);
-                    }}
-                    className={`flex items-center gap-2 px-2 py-1 rounded text-xs ${
-                      activeShapeSubtype === 'rect' ? 'bg-violet-600 text-white' : 'text-zinc-300 hover:bg-[#252839]'
-                    }`}
-                  >
-                    <Square className="w-3.5 h-3.5" />
-                    <span>Rectangle</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      onSelectShapeSubtype('circle');
-                      onSelectTool('shape');
-                      setShowShapeMenu(false);
-                    }}
-                    className={`flex items-center gap-2 px-2 py-1 rounded text-xs ${
-                      activeShapeSubtype === 'circle' ? 'bg-violet-600 text-white' : 'text-zinc-300 hover:bg-[#252839]'
-                    }`}
-                  >
-                    <Circle className="w-3.5 h-3.5" />
-                    <span>Circle</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      onSelectShapeSubtype('polygon');
-                      onSelectTool('shape');
-                      setShowShapeMenu(false);
-                    }}
-                    className={`flex items-center gap-2 px-2 py-1 rounded text-xs ${
-                      activeShapeSubtype === 'polygon' ? 'bg-violet-600 text-white' : 'text-zinc-300 hover:bg-[#252839]'
-                    }`}
-                  >
-                    <Disc className="w-3.5 h-3.5" />
-                    <span>Polygon</span>
-                  </button>
-                </div>
-              )}
+  return (
+    <aside className="w-12 bg-[#0f1118] border-e border-[#1f2230] flex flex-col items-center py-2 select-none z-20 justify-between shrink-0">
+      {/* Grouped Tool Icons */}
+      <div className="flex flex-col items-center gap-1.5 w-full px-1 overflow-y-auto">
+        {toolGroups.map((grp, gIdx) => (
+          <React.Fragment key={grp.group}>
+            {gIdx > 0 && <div className="w-6 h-px bg-[#222536] my-0.5 shrink-0" />}
+            <div className="flex flex-col items-center gap-0.5 w-full">
+              {grp.items.map((tool) => {
+                const isActive = activeTool === tool.id;
+                return (
+                  <div key={tool.id} className="relative group w-full flex justify-center">
+                    <button
+                      onClick={() => {
+                        onSelectTool(tool.id);
+                        if (tool.id === 'shape') {
+                          setShowShapeMenu(!showShapeMenu);
+                        } else {
+                          setShowShapeMenu(false);
+                        }
+                      }}
+                      className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors ${
+                        isActive
+                          ? 'bg-violet-600 text-white shadow-sm'
+                          : 'text-zinc-400 hover:text-zinc-100 hover:bg-[#1b1e2b]'
+                      }`}
+                      title={`${tool.label} (${tool.shortcut})`}
+                    >
+                      {tool.icon}
+                      {tool.hasSubmenu && (
+                        <span className="absolute bottom-1 end-1 w-1 h-1 bg-zinc-400 rounded-full" />
+                      )}
+                    </button>
+
+                    {/* Submenu for Shape Tool */}
+                    {tool.id === 'shape' && showShapeMenu && (
+                      <div
+                        className="absolute start-11 top-0 bg-[#171925] border border-[#2a2e42] rounded-lg shadow-2xl p-1 z-50 flex flex-col gap-0.5 w-32"
+                        onMouseLeave={() => setShowShapeMenu(false)}
+                      >
+                        <button
+                          onClick={() => {
+                            onSelectShapeSubtype('rect');
+                            onSelectTool('shape');
+                            setShowShapeMenu(false);
+                          }}
+                          className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors ${
+                            activeShapeSubtype === 'rect'
+                              ? 'bg-violet-600 text-white'
+                              : 'text-zinc-300 hover:bg-[#232739]'
+                          }`}
+                        >
+                          <Square className="w-3.5 h-3.5" />
+                          <span>{t('shapeRect')}</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            onSelectShapeSubtype('circle');
+                            onSelectTool('shape');
+                            setShowShapeMenu(false);
+                          }}
+                          className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors ${
+                            activeShapeSubtype === 'circle'
+                              ? 'bg-violet-600 text-white'
+                              : 'text-zinc-300 hover:bg-[#232739]'
+                          }`}
+                        >
+                          <Circle className="w-3.5 h-3.5" />
+                          <span>{t('shapeCircle')}</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            onSelectShapeSubtype('polygon');
+                            onSelectTool('shape');
+                            setShowShapeMenu(false);
+                          }}
+                          className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors ${
+                            activeShapeSubtype === 'polygon'
+                              ? 'bg-violet-600 text-white'
+                              : 'text-zinc-300 hover:bg-[#232739]'
+                          }`}
+                        >
+                          <Disc className="w-3.5 h-3.5" />
+                          <span>{t('shapePolygon')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+          </React.Fragment>
+        ))}
       </div>
 
-      {/* Bottom: Color Fill / Stroke Swatches */}
-      <div className="flex flex-col items-center gap-2 pt-2 border-t border-[#222533] w-full px-2">
+      {/* Bottom: Color Fill / Stroke Swatches & Interactive Stroke Width */}
+      <div className="flex flex-col items-center gap-2 pt-2 border-t border-[#1f2230] w-full px-2 shrink-0">
         <div className="relative w-8 h-8">
-          {/* Fill Color Swatch */}
           <label
-            className="absolute top-0 left-0 w-5 h-5 rounded border border-zinc-500 shadow cursor-pointer z-10 hover:scale-105 transition-transform"
+            className="absolute top-0 left-0 w-5 h-5 rounded border border-zinc-400/70 shadow cursor-pointer z-10 hover:scale-105 transition-transform"
             style={{ backgroundColor: fillColor }}
-            title="Fill Color"
+            title={t('fillColor')}
           >
             <input
               type="color"
@@ -183,11 +218,10 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
             />
           </label>
 
-          {/* Stroke Color Swatch */}
           <label
             className="absolute bottom-0 right-0 w-5 h-5 rounded border-2 border-zinc-400 bg-transparent shadow cursor-pointer hover:scale-105 transition-transform"
             style={{ borderColor: strokeColor }}
-            title="Stroke Color"
+            title={t('strokeColor')}
           >
             <input
               type="color"
@@ -198,10 +232,13 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
           </label>
         </div>
 
-        {/* Stroke Width Indicator */}
-        <span className="text-[10px] text-zinc-500 font-mono" title="Stroke Width">
+        <button
+          onClick={cycleStrokeWidth}
+          className="px-1.5 py-0.5 rounded bg-[#161822] hover:bg-[#202434] border border-[#25293b] text-[10px] text-zinc-300 font-mono-numbers transition-colors"
+          title={t('strokeWidth')}
+        >
           {strokeWidth}px
-        </span>
+        </button>
       </div>
     </aside>
   );

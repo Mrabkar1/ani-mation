@@ -412,10 +412,17 @@ export function mountStudioApi(app: Express) {
     const layers = Array.isArray(ctx.layers) ? ctx.layers.slice(0, 200) : [];
     const knownLayers = new Set<string>(layers.map((l: any) => String(l?.id || '')).filter(Boolean));
 
+    const language = req.body?.language === 'fa' ? 'fa' : 'en';
+    const languageNote =
+      language === 'fa'
+        ? '\nWrite summary, explanation, and any shot titles/actions/cameraMove or layer names in natural Persian (فارسی), while keeping all command types, property names, interpolation values, presetName, layerType, shapeSubtype, and shotType enum literals strictly in English.'
+        : '\nWrite summary and explanation in clear English.';
+
     const payload = {
       request: prompt,
       activeLayerId,
       currentFrame,
+      responseLanguage: language,
       canvas: {
         fps: ctx.fps,
         totalFrames: ctx.totalFrames,
@@ -425,7 +432,7 @@ export function mountStudioApi(app: Express) {
       layers,
     };
 
-    const result = await runStructuredGemini(AGENT_PROMPT, payload, {
+    const result = await runStructuredGemini(AGENT_PROMPT + languageNote, payload, {
       type: Type.OBJECT,
       properties: {
         summary: { type: Type.STRING },
@@ -583,9 +590,15 @@ export function mountStudioApi(app: Express) {
       return res.status(400).json(errorBody(`prompt is longer than ${PROMPT_MAX_CHARS} characters`, 'validation_error'));
     }
 
+    const language = req.body?.language === 'fa' ? 'fa' : 'en';
+    const bgLangNote =
+      language === 'fa'
+        ? '\nWrite layerName and theme in natural Persian (فارسی), while keeping hex colors and SVG path d strictly valid.'
+        : '';
+
     const result = await runStructuredGemini(
-      BACKGROUND_PROMPT,
-      { prompt },
+      BACKGROUND_PROMPT + bgLangNote,
+      { prompt, responseLanguage: language },
       {
         type: Type.OBJECT,
         properties: {
@@ -672,10 +685,15 @@ export function mountStudioApi(app: Express) {
     }
     const directorStyle = String(req.body?.directorStyle || 'Cinematic Standard').slice(0, 120);
     const fps = Math.round(clamp(numOr(req.body?.fps, 24), 1, 120));
+    const language = req.body?.language === 'fa' ? 'fa' : 'en';
+    const decoupageLangNote =
+      language === 'fa'
+        ? '\nWrite descriptive fields (sceneTitle, visualTheme, directorVision, shot title, action, dialogue, cameraMove, decoupageNotes.visualIntent, lightingScheme, soundCue, characterBlocking) in natural Persian (فارسی), while keeping enum fields (atmosphere.lighting, shotType, cameraSetup.movementType, cameraSetup.framingRule, decoupageNotes.transition) strictly in English.'
+        : '\nWrite descriptive fields in clear cinematic English.';
 
     const result = await runStructuredGemini(
-      DECOUPAGE_PROMPT,
-      { premise: scriptPrompt, directorStyle, fps },
+      DECOUPAGE_PROMPT + decoupageLangNote,
+      { premise: scriptPrompt, directorStyle, fps, responseLanguage: language },
       {
         type: Type.OBJECT,
         properties: {

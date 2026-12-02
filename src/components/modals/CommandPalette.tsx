@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Sparkles, Film, Sliders, Layers, Eye, Download, Play, X } from 'lucide-react';
+import { Search, Sparkles, Film, Sliders, Layers, Eye, Download, Play } from 'lucide-react';
 import { WorkspacePreset, ToolType } from '../../types/animation';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface CommandPaletteProps {
   onClose: () => void;
@@ -21,25 +22,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenRenderModal,
   onToggleAiPanel,
 }) => {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
 
   const commands = [
-    { label: 'Play / Pause Animation', category: 'Playback', action: onTogglePlay, icon: <Play className="w-4 h-4 text-emerald-400" /> },
-    { label: 'Open Render Queue & Export', category: 'Export', action: onOpenRenderModal, icon: <Download className="w-4 h-4 text-violet-400" /> },
-    { label: 'Toggle AI Animation Engine', category: 'AI', action: onToggleAiPanel, icon: <Sparkles className="w-4 h-4 text-pink-400" /> },
-    { label: 'Toggle Onion Skinning Ghost Frames', category: 'View', action: onToggleOnionSkin, icon: <Eye className="w-4 h-4 text-cyan-400" /> },
-    { label: 'Switch to Rigging Workspace', category: 'Workspace', action: () => onSelectWorkspace('character'), icon: <Layers className="w-4 h-4 text-amber-400" /> },
-    { label: 'Switch to Motion Design Workspace', category: 'Workspace', action: () => onSelectWorkspace('motion'), icon: <Sliders className="w-4 h-4 text-violet-400" /> },
-    { label: 'Switch to Storyboard Workspace', category: 'Workspace', action: () => onSelectWorkspace('storyboard'), icon: <Film className="w-4 h-4 text-blue-400" /> },
-    { label: 'Switch to Graph Editor Workspace', category: 'Workspace', action: () => onSelectWorkspace('graph'), icon: <Sliders className="w-4 h-4 text-emerald-400" /> },
-    { label: 'Activate Pen Tool (P)', category: 'Tool', action: () => onSelectTool('pen'), icon: <Search className="w-4 h-4 text-zinc-400" /> },
-    { label: 'Activate Bone Rigging Tool (K)', category: 'Tool', action: () => onSelectTool('bone'), icon: <Search className="w-4 h-4 text-zinc-400" /> },
-    { label: 'Activate Type Tool (T)', category: 'Tool', action: () => onSelectTool('text'), icon: <Search className="w-4 h-4 text-zinc-400" /> },
+    { label: t('cmdPlayPause'), category: t('cmdCatPlayback'), action: onTogglePlay, icon: <Play className="w-4 h-4 text-emerald-400" /> },
+    { label: t('cmdOpenRender'), category: t('cmdCatExport'), action: onOpenRenderModal, icon: <Download className="w-4 h-4 text-violet-400" /> },
+    { label: t('cmdToggleAi'), category: t('cmdCatAi'), action: onToggleAiPanel, icon: <Sparkles className="w-4 h-4 text-pink-400" /> },
+    { label: t('cmdToggleOnion'), category: t('cmdCatView'), action: onToggleOnionSkin, icon: <Eye className="w-4 h-4 text-cyan-400" /> },
+    { label: t('cmdWsRigging'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('character'), icon: <Layers className="w-4 h-4 text-amber-400" /> },
+    { label: t('cmdWsMotion'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('motion'), icon: <Sliders className="w-4 h-4 text-violet-400" /> },
+    { label: t('cmdWsStoryboard'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('storyboard'), icon: <Film className="w-4 h-4 text-blue-400" /> },
+    { label: t('cmdWsGraph'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('graph'), icon: <Sliders className="w-4 h-4 text-emerald-400" /> },
+    { label: t('cmdToolPen'), category: t('cmdCatTool'), action: () => onSelectTool('pen'), icon: <Search className="w-4 h-4 text-zinc-400" /> },
+    { label: t('cmdToolBone'), category: t('cmdCatTool'), action: () => onSelectTool('bone'), icon: <Search className="w-4 h-4 text-zinc-400" /> },
+    { label: t('cmdToolText'), category: t('cmdCatTool'), action: () => onSelectTool('text'), icon: <Search className="w-4 h-4 text-zinc-400" /> },
   ];
 
-  const filtered = commands.filter((c) =>
-    c.label.toLowerCase().includes(query.toLowerCase()) ||
-    c.category.toLowerCase().includes(query.toLowerCase())
+  const filtered = commands.filter(
+    (c) =>
+      c.label.toLowerCase().includes(query.toLowerCase()) ||
+      c.category.toLowerCase().includes(query.toLowerCase())
   );
 
   useEffect(() => {
@@ -58,7 +61,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <Search className="w-4 h-4 text-zinc-400" />
           <input
             type="text"
-            placeholder="Search commands, tools, workspaces, presets..."
+            placeholder={t('searchCommandsPlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoFocus
@@ -70,7 +73,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         {/* Command List */}
         <div className="max-h-80 overflow-y-auto p-2 flex flex-col gap-1">
           {filtered.length === 0 ? (
-            <div className="p-6 text-center text-zinc-500">No matching commands found.</div>
+            <div className="p-6 text-center text-zinc-500">{t('noMatchingCommands')}</div>
           ) : (
             filtered.map((cmd, i) => (
               <button
@@ -79,7 +82,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   cmd.action();
                   onClose();
                 }}
-                className="p-2.5 rounded-lg hover:bg-violet-600 hover:text-white flex items-center justify-between text-left transition-colors group"
+                className="p-2.5 rounded-lg hover:bg-violet-600 hover:text-white flex items-center justify-between text-start transition-colors group"
               >
                 <div className="flex items-center gap-2.5">
                   {cmd.icon}

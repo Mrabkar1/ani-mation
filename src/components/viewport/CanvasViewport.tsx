@@ -28,6 +28,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface CanvasViewportProps {
   layers: Layer[];
@@ -82,6 +83,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   atmosphere,
   lens,
 }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -216,17 +218,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       <div className="absolute top-2 left-3 right-3 flex items-center justify-between z-30 pointer-events-none">
         {/* Left: View Mode Selector */}
         <div className="flex items-center gap-1 bg-[#13141b]/90 backdrop-blur border border-[#232635] p-1 rounded-md pointer-events-auto text-[11px] shadow-lg">
-          {(['design', 'animation', 'camera', 'wireframe', 'render'] as ViewMode[]).map((mode) => (
+          {([
+            { id: 'design', label: t('viewModeDesign') },
+            { id: 'animation', label: t('viewModeAnimation') },
+            { id: 'camera', label: t('viewModeCamera') },
+            { id: 'wireframe', label: t('viewModeWireframe') },
+            { id: 'render', label: t('viewModeRender') },
+          ] as { id: ViewMode; label: string }[]).map((mode) => (
             <button
-              key={mode}
-              onClick={() => onChangeViewMode(mode)}
+              key={mode.id}
+              onClick={() => onChangeViewMode(mode.id)}
               className={`px-2 py-0.5 rounded capitalize font-medium transition-colors ${
-                viewMode === mode
+                viewMode === mode.id
                   ? 'bg-violet-600 text-white'
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1e202e]'
               }`}
             >
-              {mode}
+              {mode.label}
             </button>
           ))}
         </div>
@@ -236,7 +244,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {/* Onion Skin */}
           <button
             onClick={onToggleOnionSkin}
-            title="Toggle Onion Skinning (Ghosting frames)"
+            title={t('onionSkinTitle')}
             className={`px-2 py-0.5 rounded flex items-center gap-1 text-[11px] font-medium transition-colors ${
               onionSkinEnabled
                 ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
@@ -244,13 +252,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Onion</span>
+            <span>{t('onionSkin')}</span>
           </button>
 
           {/* Grid Toggle */}
           <button
             onClick={onToggleGrid}
-            title="Toggle Pixel Grid & Alignment Lines"
+            title={t('gridTitle')}
             className={`p-1 rounded transition-colors ${
               showGrid ? 'bg-violet-600/30 text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
             }`}
@@ -261,7 +269,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {/* Safe Areas */}
           <button
             onClick={onToggleSafeAreas}
-            title="Broadcast Safe Title (90%) and Action (80%) Frames"
+            title={t('safeAreasTitle')}
             className={`p-1 rounded transition-colors ${
               showSafeAreas ? 'bg-violet-600/30 text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
             }`}
@@ -272,7 +280,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {/* Motion Path */}
           <button
             onClick={onToggleMotionPath}
-            title="Toggle Motion Trajectory Path & Spline"
+            title={t('motionPathTitle')}
             className={`p-1 rounded transition-colors ${
               showMotionPath ? 'bg-violet-600/30 text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
             }`}
@@ -286,7 +294,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <button
             onClick={() => setZoom((z) => Math.max(0.2, z - 0.1))}
             className="p-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230]"
-            title="Zoom Out (Ctrl -)"
+            title={t('zoomOutTitle')}
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
@@ -298,7 +306,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <button
             onClick={() => setZoom((z) => Math.min(3, z + 0.1))}
             className="p-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230]"
-            title="Zoom In (Ctrl +)"
+            title={t('zoomInTitle')}
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -309,15 +317,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               setPan({ x: 0, y: 0 });
             }}
             className="px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-white rounded hover:bg-[#1e202e]"
-            title="Fit Canvas to Viewport"
+            title={t('fitTitle')}
           >
-            Fit
+            {t('fit')}
           </button>
         </div>
       </div>
 
-      {/* Main Transformable Canvas Container */}
+      {/* Main Transformable Canvas Container (always LTR for stage coordinates) */}
       <div
+        dir="ltr"
         style={{
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           transformOrigin: 'center center',
@@ -367,7 +376,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               }}
             >
               <span className="absolute top-1 left-2 text-[9px] text-cyan-500/50 font-mono">
-                TITLE SAFE 90%
+                {t('titleSafe')}
               </span>
             </div>
             {/* Action Safe 80% */}
@@ -381,7 +390,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               }}
             >
               <span className="absolute top-1 left-2 text-[9px] text-amber-500/50 font-mono">
-                ACTION SAFE 80%
+                {t('actionSafe')}
               </span>
             </div>
             {/* Center Crosshair */}
@@ -526,10 +535,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       </div>
 
       {/* Viewport Footer Status: Frame info, resolution */}
-      <div className="absolute bottom-2 left-3 flex items-center gap-3 text-[11px] text-zinc-500 font-mono select-none bg-[#12131a]/80 px-2 py-0.5 rounded border border-[#232635]">
-        <span>{canvasWidth} × {canvasHeight}</span>
+      <div className="absolute bottom-2 start-3 flex items-center gap-3 text-[11px] text-zinc-500 font-mono select-none bg-[#12131a]/80 px-2 py-0.5 rounded border border-[#232635]">
+        <span dir="ltr">{canvasWidth} × {canvasHeight}</span>
         <span>·</span>
-        <span>Frame {currentFrame} / {totalFrames}</span>
+        <span>{t('frameWord')} {currentFrame} / {totalFrames}</span>
         {selectedLayer && (
           <>
             <span>·</span>
@@ -616,7 +625,7 @@ function renderLayerGraphic(
           <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-violet-500 shadow-md flex items-center justify-center">
             {/* Cyber Visor */}
             <div className="w-9 h-3.5 bg-cyan-400 rounded-sm shadow-[0_0_8px_#06b6d4] flex items-center justify-between px-1">
-              <span className="w-1 h-1 bg-white rounded-full animate-ping"></span>
+              <span className="w-1 h-1 bg-white rounded-full" />
               <span className="text-[7px] text-zinc-900 font-mono font-black">HUD</span>
             </div>
           </div>
@@ -625,7 +634,7 @@ function renderLayerGraphic(
           <div className="absolute top-16 left-1/2 -translate-x-1/2 w-20 h-24 bg-gradient-to-b from-zinc-900 to-zinc-950 rounded-xl border border-zinc-700 shadow-xl overflow-hidden">
             {/* Power Core */}
             <div className="absolute top-4 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-violet-600 border border-violet-300 flex items-center justify-center shadow-[0_0_12px_#8b5cf6]">
-              <div className="w-2 h-2 rounded-full bg-white animate-pulse"></div>
+              <div className="w-2 h-2 rounded-full bg-white" />
             </div>
             {/* Cybernetic Straps */}
             <div className="absolute bottom-2 inset-x-2 h-1 bg-pink-500/60 rounded"></div>

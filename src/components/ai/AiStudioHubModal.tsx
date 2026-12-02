@@ -1,29 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Layer, Project, Shot } from '../../types/animation';
 import {
   Sparkles,
   User,
-  MessageSquare,
   Film,
   Camera,
-  Layers,
   Wand2,
-  Play,
-  RotateCw,
   Send,
   Loader2,
   CheckCircle2,
-  ArrowRight,
-  Sliders,
   X,
   Volume2,
-  Activity,
   Image as ImageIcon,
   AlertTriangle,
 } from 'lucide-react';
 import { AiApplyResult, describeSkipped } from '../../engine/aiCommands';
 import { errorMessage, postJson } from '../../lib/api';
 import { buildAiContext } from '../../lib/aiContext';
+import { useI18n } from '../../i18n/LanguageContext';
+import { TRANSLATIONS } from '../../i18n/translations';
 
 interface AiStudioHubModalProps {
   project: Project;
@@ -47,6 +42,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
   onAddGeneratedLayer,
   onApplyLipSyncKeyframes,
 }) => {
+  const { lang, t } = useI18n();
   const [activeTab, setActiveTab] = useState<
     'agent' | 'motion' | 'lipsync' | 'storyboard' | 'background' | 'camera' | 'cleaner'
   >('agent');
@@ -60,8 +56,12 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
 
   const resultText = (r: AiApplyResult, what: string) => {
     const skipped = describeSkipped(r.skipped);
-    if (r.applied === 0) return `Nothing applied. ${skipped}`.trim();
-    return `${what}: ${r.applied} change(s) applied.${skipped ? ' ' + skipped : ''}`;
+    if (r.applied === 0) return t('nothingAppliedDot', { skipped }).trim();
+    return t('changesAppliedText', {
+      what,
+      count: r.applied,
+      skipped: skipped ? ' ' + skipped : '',
+    });
   };
 
   // Motion Cycle State
@@ -70,7 +70,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
   const [motionBounceIntensity, setMotionBounceIntensity] = useState(25);
 
   // Lip Sync State
-  const [dialogueText, setDialogueText] = useState('Welcome to Neo-Tokyo 2099. Systems online.');
+  const [dialogueText, setDialogueText] = useState(() => t('defaultDialogueText'));
   const [isLipSyncLoading, setIsLipSyncLoading] = useState(false);
   const [generatedPhonemes, setGeneratedPhonemes] = useState<
     { frame: number; phoneme: string }[] | null
@@ -78,18 +78,35 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
   const [lipSyncMethod, setLipSyncMethod] = useState<string | null>(null);
 
   // Storyboard Generator State
-  const [storyPremise, setStoryPremise] = useState(
-    'A cyberpunk courier escapes drone security across illuminated rooftop gantries'
-  );
+  const [storyPremise, setStoryPremise] = useState(() => t('defaultStoryPremise'));
   const [isStoryLoading, setIsStoryLoading] = useState(false);
   const [storyResult, setStoryResult] = useState<Shot[] | null>(null);
 
   // Background Generator State
-  const [bgPrompt, setBgPrompt] = useState('Synthwave sunset with glowing neon grid and cyber skyscrapers');
+  const [bgPrompt, setBgPrompt] = useState(() => t('defaultBgPrompt'));
   const [isBgLoading, setIsBgLoading] = useState(false);
 
   // Camera Choreography State
   const [cameraPreset, setCameraPreset] = useState<'dolly' | 'orbit' | 'shake' | 'snap'>('dolly');
+
+  // Keep untouched defaults synchronized if language toggles while modal is open
+  useEffect(() => {
+    setDialogueText((prev) =>
+      prev === TRANSLATIONS.en.defaultDialogueText || prev === TRANSLATIONS.fa.defaultDialogueText
+        ? t('defaultDialogueText')
+        : prev
+    );
+    setStoryPremise((prev) =>
+      prev === TRANSLATIONS.en.defaultStoryPremise || prev === TRANSLATIONS.fa.defaultStoryPremise
+        ? t('defaultStoryPremise')
+        : prev
+    );
+    setBgPrompt((prev) =>
+      prev === TRANSLATIONS.en.defaultBgPrompt || prev === TRANSLATIONS.fa.defaultBgPrompt
+        ? t('defaultBgPrompt')
+        : prev
+    );
+  }, [lang, t]);
 
   // 1. Handle Natural Language Agent Execution
   const handleAgentSubmit = async (textToRun: string) => {
@@ -106,13 +123,23 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
         activeLayerId: activeLayer?.id || null,
         currentFrame,
         projectContext: buildAiContext(project, activeScene),
+        language: lang,
       });
-      const result = onExecuteCommands(data.commands || [], data.summary || 'AI Animation Action Applied');
-      const rejected = data.droppedCommands ? ` ${data.droppedCommands} invalid command(s) were rejected by the server.` : '';
-      setAgentFeedback(`${data.summary} — ${resultText(result, 'Agent')}${rejected}${data.explanation ? ' ' + data.explanation : ''}`);
+      const result = onExecuteCommands(
+        data.commands || [],
+        data.summary || t('defaultAiActionSummary')
+      );
+      const rejected = data.droppedCommands
+        ? t('rejectedCommandsText', { count: data.droppedCommands })
+        : '';
+      setAgentFeedback(
+        `${data.summary} — ${resultText(result, t('tabAgent'))}${rejected}${
+          data.explanation ? ' ' + data.explanation : ''
+        }`
+      );
       if (result.applied > 0) setPrompt('');
     } catch (err) {
-      setHubError('AI agent failed: ' + errorMessage(err));
+      setHubError(t('aiAgentFailed', { msg: errorMessage(err) }));
     } finally {
       setIsAgentLoading(false);
     }
@@ -126,7 +153,6 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
     const baseFrame = currentFrame;
 
     if (motionType === 'walk') {
-      // 48-frame complete walk cycle with pelvis bobbing and horizontal movement
       for (let f = 0; f <= motionDuration; f += 12) {
         const isUp = (f / 12) % 2 === 1;
         commands.push({
@@ -145,7 +171,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             layerId: activeLayer.id,
             property: 'x',
             frame: baseFrame + f,
-            value: activeLayer.transform.x + (f * 5),
+            value: activeLayer.transform.x + f * 5,
             interpolation: 'linear',
           },
         });
@@ -161,22 +187,21 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
         });
       }
     } else if (motionType === 'jump') {
-      // Anticipation crouch, takeoff, apex float, landing squash
       commands.push({
         type: 'ADD_KEYFRAME',
         payload: { layerId: activeLayer.id, property: 'y', frame: baseFrame, value: activeLayer.transform.y, interpolation: 'easeIn' },
       });
       commands.push({
         type: 'ADD_KEYFRAME',
-        payload: { layerId: activeLayer.id, property: 'y', frame: baseFrame + 8, value: activeLayer.transform.y + 20, interpolation: 'easeOut' }, // Crouch
+        payload: { layerId: activeLayer.id, property: 'y', frame: baseFrame + 8, value: activeLayer.transform.y + 20, interpolation: 'easeOut' },
       });
       commands.push({
         type: 'ADD_KEYFRAME',
-        payload: { layerId: activeLayer.id, property: 'y', frame: baseFrame + 24, value: activeLayer.transform.y - 120, interpolation: 'easeInOut' }, // Apex
+        payload: { layerId: activeLayer.id, property: 'y', frame: baseFrame + 24, value: activeLayer.transform.y - 120, interpolation: 'easeInOut' },
       });
       commands.push({
         type: 'ADD_KEYFRAME',
-        payload: { layerId: activeLayer.id, property: 'y', frame: baseFrame + 40, value: activeLayer.transform.y, interpolation: 'easeOut' }, // Land
+        payload: { layerId: activeLayer.id, property: 'y', frame: baseFrame + 40, value: activeLayer.transform.y, interpolation: 'easeOut' },
       });
       commands.push({
         type: 'ADD_KEYFRAME',
@@ -187,7 +212,6 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
         payload: { layerId: activeLayer.id, property: 'scaleY', frame: baseFrame + 8, value: 0.8, interpolation: 'easeOut' },
       });
     } else if (motionType === 'combat') {
-      // 3-hit combo keyframe choreography
       commands.push({
         type: 'ADD_KEYFRAME',
         payload: { layerId: activeLayer.id, property: 'rotation', frame: baseFrame, value: -15, interpolation: 'easeInOut' },
@@ -208,14 +232,14 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
 
     setHubError(null);
     if (commands.length === 0) {
-      setAgentFeedback(`The ${motionType} cycle has no keyframe recipe yet; nothing was applied.`);
+      setAgentFeedback(t('cycleNoRecipe', { type: motionType }));
       return;
     }
     const result = onExecuteCommands(
       commands,
       `Generated AI Character ${motionType.toUpperCase()} Sequence (${motionDuration} frames)`
     );
-    setAgentFeedback(resultText(result, `${motionType} cycle on ${activeLayer.name}`));
+    setAgentFeedback(resultText(result, `${motionType} (${activeLayer.name})`));
   };
 
   // 3. Generate Speech Lip-Sync Keyframes
@@ -234,11 +258,11 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
       setGeneratedPhonemes(data.phonemeKeyframes || []);
       setLipSyncMethod(
         data.method === 'model'
-          ? `AI model (${data.provider}:${data.model})`
-          : 'rule-based letter-to-mouth-shape mapping (no AI model configured on the server)'
+          ? t('methodAiModel', { provider: data.provider, model: data.model })
+          : t('methodRuleBased')
       );
     } catch (err) {
-      setHubError('Lip-sync failed: ' + errorMessage(err));
+      setHubError(t('lipSyncFailed', { msg: errorMessage(err) }));
     } finally {
       setIsLipSyncLoading(false);
     }
@@ -257,10 +281,11 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
       const data = await postJson('/api/ai/decoupage', {
         scriptPrompt: storyPremise,
         fps: project.fps,
+        language: lang,
       });
       setStoryResult(data.shots as Shot[]);
     } catch (err) {
-      setHubError('Storyboard generation failed: ' + errorMessage(err));
+      setHubError(t('storyGenFailed', { msg: errorMessage(err) }));
     } finally {
       setIsStoryLoading(false);
     }
@@ -271,7 +296,10 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
     setIsBgLoading(true);
     setHubError(null);
     try {
-      const data = await postJson('/api/ai/background', { prompt: bgPrompt });
+      const data = await postJson('/api/ai/background', {
+        prompt: bgPrompt,
+        language: lang,
+      });
 
       const newBgLayer: Layer = {
         id: `layer-bg-${Date.now()}`,
@@ -309,11 +337,11 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
 
       onAddGeneratedLayer(newBgLayer);
       setAgentFeedback(
-        `Added background layer "${newBgLayer.name}" (${data.shapes.length} shapes) with a slow parallax drift.` +
-          (data.droppedShapes ? ` ${data.droppedShapes} invalid shape(s) were discarded.` : '')
+        t('addedBgFeedback', { name: newBgLayer.name, count: data.shapes.length }) +
+          (data.droppedShapes ? t('discardedShapesNote', { count: data.droppedShapes }) : '')
       );
     } catch (err) {
-      setHubError('Background generation failed: ' + errorMessage(err));
+      setHubError(t('bgGenFailed', { msg: errorMessage(err) }));
     } finally {
       setIsBgLoading(false);
     }
@@ -326,14 +354,13 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
 
     setHubError(null);
     if (!activeLayer) {
-      setHubError('Select a layer first: camera moves are applied to the selected layer (the viewport has no separate camera).');
+      setHubError(t('selectLayerForCamErr'));
       return;
     }
     const sx = activeLayer.transform.scaleX;
     const sy = activeLayer.transform.scaleY;
     const r0 = activeLayer.transform.rotation;
     if (cameraPreset === 'dolly') {
-      // Push-in simulated on the selected layer: 1.5x scale with a slight roll over 36 frames.
       commands.push({
         type: 'SET_TRANSFORM',
         payload: { layerId: activeLayer.id, frame: base, scaleX: sx, scaleY: sy, rotation: r0, interpolation: 'easeInOut' },
@@ -349,8 +376,11 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
       });
     }
 
-    const result = onExecuteCommands(commands, `Applied AI Camera Choreography (${cameraPreset.toUpperCase()})`);
-    setAgentFeedback(resultText(result, `${cameraPreset} move on layer ${activeLayer.name}`));
+    const result = onExecuteCommands(
+      commands,
+      t('appliedCamChoresSummary', { preset: cameraPreset.toUpperCase() })
+    );
+    setAgentFeedback(resultText(result, t('camMoveTarget', { preset: cameraPreset, name: activeLayer.name })));
   };
 
   return (
@@ -363,10 +393,8 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
               <Sparkles className="w-4 h-4 text-white" />
             </div>
             <div>
-              <h2 className="font-bold text-white text-sm">AI Animation Production Studio Hub</h2>
-              <p className="text-[11px] text-zinc-400">
-                Autonomous agent, procedural motion generation, speech lip-sync, and cinematic storyboard AI
-              </p>
+              <h2 className="font-bold text-white text-sm">{t('aiHubTitle')}</h2>
+              <p className="text-[11px] text-zinc-400">{t('aiHubSubtitle')}</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1 rounded text-zinc-400 hover:text-white">
@@ -374,22 +402,22 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
           </button>
         </div>
 
-        {/* Modal Layout: Left Navigation Tabs, Right Workspace */}
+        {/* Modal Layout: Navigation Tabs, Workspace */}
         <div className="flex flex-1 overflow-hidden">
           {/* Sub-Feature Tabs */}
-          <div className="w-56 bg-[#101117] border-r border-[#222533] p-2 flex flex-col gap-1 shrink-0">
+          <div className="w-56 bg-[#101117] border-e border-[#222533] p-2 flex flex-col gap-1 shrink-0">
             {[
-              { id: 'agent', label: 'AI Director Agent', icon: <Wand2 className="w-4 h-4 text-violet-400" /> },
-              { id: 'motion', label: 'Character Motion Cycles', icon: <User className="w-4 h-4 text-pink-400" /> },
-              { id: 'lipsync', label: 'Speech & Auto Lip-Sync', icon: <Volume2 className="w-4 h-4 text-cyan-400" /> },
-              { id: 'storyboard', label: 'Cinematic Storyboard', icon: <Film className="w-4 h-4 text-amber-400" /> },
-              { id: 'background', label: 'Environment Synthesizer', icon: <ImageIcon className="w-4 h-4 text-emerald-400" /> },
-              { id: 'camera', label: 'Camera Choreography', icon: <Camera className="w-4 h-4 text-blue-400" /> },
+              { id: 'agent', label: t('tabAgent'), icon: <Wand2 className="w-4 h-4 text-violet-400" /> },
+              { id: 'motion', label: t('tabMotion'), icon: <User className="w-4 h-4 text-pink-400" /> },
+              { id: 'lipsync', label: t('tabLipsync'), icon: <Volume2 className="w-4 h-4 text-cyan-400" /> },
+              { id: 'storyboard', label: t('tabStoryboard'), icon: <Film className="w-4 h-4 text-amber-400" /> },
+              { id: 'background', label: t('tabBackground'), icon: <ImageIcon className="w-4 h-4 text-emerald-400" /> },
+              { id: 'camera', label: t('tabCamera'), icon: <Camera className="w-4 h-4 text-blue-400" /> },
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`p-2 rounded-lg flex items-center gap-2.5 text-left font-medium transition-colors ${
+                className={`p-2 rounded-lg flex items-center gap-2.5 text-start font-medium transition-colors ${
                   activeTab === tab.id
                     ? 'bg-violet-600 text-white shadow-sm'
                     : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
@@ -402,11 +430,13 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
 
             {/* Target layer badge */}
             <div className="mt-auto p-2.5 bg-[#171924] rounded border border-[#252838] text-[10px]">
-              <span className="text-zinc-500 block">Active Target Layer:</span>
+              <span className="text-zinc-500 block">{t('activeTargetLayer')}</span>
               <span className="font-semibold text-violet-300 truncate block mt-0.5">
-                {activeLayer ? activeLayer.name : 'Project Global'}
+                {activeLayer ? activeLayer.name : t('projectGlobal')}
               </span>
-              <span className="text-zinc-500 font-mono block mt-1">Playhead: F{currentFrame}</span>
+              <span className="text-zinc-500 font-mono block mt-1">
+                {t('playheadLabel', { frame: currentFrame })}
+              </span>
             </div>
           </div>
 
@@ -431,10 +461,8 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             {activeTab === 'agent' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-1">Natural Language Animation Agent</h3>
-                  <p className="text-zinc-400 text-xs">
-                    Instruct the engine to manipulate layers, calculate Bezier easing, translate coordinates, or generate keyframes.
-                  </p>
+                  <h3 className="text-sm font-bold text-white mb-1">{t('agentHeading')}</h3>
+                  <p className="text-zinc-400 text-xs">{t('agentDesc')}</p>
                 </div>
 
                 {/* Prompt textarea */}
@@ -443,18 +471,18 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     rows={4}
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
-                    placeholder="e.g. Move the active character 200px right over 30 frames, rotate 15 deg and ease out..."
+                    placeholder={t('agentPlaceholder')}
                     className="w-full bg-[#181a25] border border-[#282c3d] rounded-lg p-3 outline-none text-zinc-100 text-xs leading-relaxed focus:border-violet-500"
                   />
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-zinc-500">Supports English & فارسی instructions</span>
+                    <span className="text-[11px] text-zinc-500">{t('supportsBilingual')}</span>
                     <button
                       onClick={() => handleAgentSubmit(prompt)}
                       disabled={!prompt.trim() || isAgentLoading}
                       className="px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 text-white font-bold flex items-center gap-2 shadow disabled:opacity-40"
                     >
                       {isAgentLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                      <span>Execute Animation Action</span>
+                      <span>{t('executeActionBtn')}</span>
                     </button>
                   </div>
                 </div>
@@ -462,22 +490,17 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                 {/* Sample Prompt Recipes */}
                 <div className="border-t border-[#232635] pt-3">
                   <span className="text-[11px] font-semibold text-zinc-400 block mb-2">
-                    1-Click Prompt Recipes:
+                    {t('oneClickRecipes')}
                   </span>
                   <div className="grid grid-cols-2 gap-2">
-                    {[
-                      'کاراکتر را 24 فریم به سمت راست حرکت بده و با Ease Out متوقف کن',
-                      'Apply an elastic bounce in animation with squash and stretch',
-                      'Create a cinematic camera push-in zoom with dramatic shake',
-                      'Rotate active layer 360 degrees with smooth cubic bezier curve',
-                    ].map((recipe, idx) => (
+                    {[t('recipe1'), t('recipe2'), t('recipe3'), t('recipe4')].map((recipe, idx) => (
                       <button
                         key={idx}
                         onClick={() => {
                           setPrompt(recipe);
                           handleAgentSubmit(recipe);
                         }}
-                        className="p-2 bg-[#181a25] border border-[#252839] hover:border-violet-500/50 rounded text-left text-zinc-300 hover:text-white transition-colors"
+                        className="p-2 bg-[#181a25] border border-[#252839] hover:border-violet-500/50 rounded text-start text-zinc-300 hover:text-white transition-colors"
                       >
                         {recipe}
                       </button>
@@ -491,23 +514,21 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             {activeTab === 'motion' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-1">Procedural Character Motion Generator</h3>
-                  <p className="text-zinc-400 text-xs">
-                    Generates full skeletal keyframe sets with physical weight distribution and momentum.
-                  </p>
+                  <h3 className="text-sm font-bold text-white mb-1">{t('motionHeading')}</h3>
+                  <p className="text-zinc-400 text-xs">{t('motionDesc')}</p>
                 </div>
 
                 <div className="grid grid-cols-4 gap-2">
                   {[
-                    { id: 'walk', label: 'Bipedal Walk Cycle', desc: '48 frames alternating heel-strike stride' },
-                    { id: 'run', label: 'High-Speed Sprint', desc: 'Forward lean with rapid cadence' },
-                    { id: 'jump', label: 'Parkour Jump & Land', desc: 'Crouch, apex air-time, squash landing' },
-                    { id: 'combat', label: '3-Hit Combat Combo', desc: 'Windup slash, impact, follow-through' },
+                    { id: 'walk', label: t('motionWalkLabel'), desc: t('motionWalkDesc') },
+                    { id: 'run', label: t('motionRunLabel'), desc: t('motionRunDesc') },
+                    { id: 'jump', label: t('motionJumpLabel'), desc: t('motionJumpDesc') },
+                    { id: 'combat', label: t('motionCombatLabel'), desc: t('motionCombatDesc') },
                   ].map((m) => (
                     <button
                       key={m.id}
                       onClick={() => setMotionType(m.id as any)}
-                      className={`p-3 rounded-lg border text-left flex flex-col gap-1 transition-all ${
+                      className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-all ${
                         motionType === m.id
                           ? 'bg-violet-600/25 border-violet-500 text-white'
                           : 'bg-[#181a25] border-[#252839] text-zinc-400 hover:bg-[#1e202f]'
@@ -522,7 +543,10 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                 <div className="grid grid-cols-2 gap-4 bg-[#181a25] p-3 rounded-lg border border-[#252839]">
                   <div>
                     <label className="text-zinc-400 text-[11px] font-medium block mb-1">
-                      Cycle Duration: {motionDuration} Frames ({(motionDuration / project.fps).toFixed(1)}s)
+                      {t('cycleDurationLabel', {
+                        frames: motionDuration,
+                        secs: (motionDuration / project.fps).toFixed(1),
+                      })}
                     </label>
                     <input
                       type="range"
@@ -532,12 +556,13 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                       value={motionDuration}
                       onChange={(e) => setMotionDuration(Number(e.target.value))}
                       className="w-full accent-violet-600 cursor-pointer"
+                      dir="ltr"
                     />
                   </div>
 
                   <div>
                     <label className="text-zinc-400 text-[11px] font-medium block mb-1">
-                      Pelvis Bobbing / Bounce: {motionBounceIntensity}px
+                      {t('pelvisBounceLabel', { px: motionBounceIntensity })}
                     </label>
                     <input
                       type="range"
@@ -546,6 +571,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                       value={motionBounceIntensity}
                       onChange={(e) => setMotionBounceIntensity(Number(e.target.value))}
                       className="w-full accent-violet-600 cursor-pointer"
+                      dir="ltr"
                     />
                   </div>
                 </div>
@@ -556,7 +582,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                   className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-bold flex items-center justify-center gap-2 shadow disabled:opacity-40"
                 >
                   <User className="w-4 h-4" />
-                  <span>Generate Keyframes onto Timeline</span>
+                  <span>{t('generateKeyframesBtn')}</span>
                 </button>
               </div>
             )}
@@ -565,14 +591,12 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             {activeTab === 'lipsync' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-1">AI Speech & Auto Lip-Sync</h3>
-                  <p className="text-zinc-400 text-xs">
-                    Analyzes spoken text syllables into timed mouth phonemes (Rest, A, E, O, M) and lays keyframes on the character rig.
-                  </p>
+                  <h3 className="text-sm font-bold text-white mb-1">{t('lipsyncHeading')}</h3>
+                  <p className="text-zinc-400 text-xs">{t('lipsyncDesc')}</p>
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <label className="text-zinc-400 text-[11px] font-medium">Dialogue Speech Line</label>
+                  <label className="text-zinc-400 text-[11px] font-medium">{t('dialogueSpeechLabel')}</label>
                   <input
                     type="text"
                     value={dialogueText}
@@ -585,7 +609,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     className="self-end px-4 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-zinc-950 font-bold flex items-center gap-2"
                   >
                     {isLipSyncLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Volume2 className="w-4 h-4" />}
-                    <span>Analyze Phonemes</span>
+                    <span>{t('analyzePhonemesBtn')}</span>
                   </button>
                 </div>
 
@@ -593,10 +617,14 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                 {generatedPhonemes && (
                   <div className="bg-[#181a25] p-3 rounded-lg border border-[#252839] flex flex-col gap-2">
                     <span className="font-semibold text-zinc-300 text-xs">
-                      Phoneme Sequence ({generatedPhonemes.length} keyframes generated):
+                      {t('phonemeSeqLabel', { count: generatedPhonemes.length })}
                     </span>
-                    {lipSyncMethod && <span className="text-[10px] text-zinc-500">Method: {lipSyncMethod}</span>}
-                    <div className="flex items-center gap-1.5 overflow-x-auto py-2">
+                    {lipSyncMethod && (
+                      <span className="text-[10px] text-zinc-500">
+                        {t('methodPrefix', { method: lipSyncMethod })}
+                      </span>
+                    )}
+                    <div className="flex items-center gap-1.5 overflow-x-auto py-2" dir="ltr">
                       {generatedPhonemes.map((ph, idx) => (
                         <div
                           key={idx}
@@ -612,7 +640,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                       onClick={handleApplyLipSync}
                       className="mt-2 py-2 px-4 rounded bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 text-white font-bold shadow"
                     >
-                      Apply Lip-Sync Keyframes to Character Rig
+                      {t('applyLipsyncBtn')}
                     </button>
                   </div>
                 )}
@@ -623,14 +651,12 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             {activeTab === 'storyboard' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-1">Cinematic Storyboard Generator</h3>
-                  <p className="text-zinc-400 text-xs">
-                    Generates a complete multi-shot narrative sequence with camera framing, duration, and director action notes.
-                  </p>
+                  <h3 className="text-sm font-bold text-white mb-1">{t('storyboardGenHeading')}</h3>
+                  <p className="text-zinc-400 text-xs">{t('storyboardGenDesc')}</p>
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <label className="text-zinc-400 text-[11px] font-medium">Scene Premise & Synopsis</label>
+                  <label className="text-zinc-400 text-[11px] font-medium">{t('scenePremiseLabel')}</label>
                   <textarea
                     rows={3}
                     value={storyPremise}
@@ -643,14 +669,14 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     className="self-end px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold flex items-center gap-2"
                   >
                     {isStoryLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
-                    <span>Generate Storyboard Shots</span>
+                    <span>{t('generateShotsBtn')}</span>
                   </button>
                 </div>
 
                 {storyResult && (
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-zinc-300">Generated Shots:</span>
+                      <span className="font-semibold text-zinc-300">{t('generatedShotsLabel')}</span>
                       <button
                         onClick={() => {
                           onImportStoryboardShots(storyResult);
@@ -658,7 +684,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                         }}
                         className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded"
                       >
-                        Import Into Storyboard Workspace
+                        {t('importStoryboardBtn')}
                       </button>
                     </div>
 
@@ -670,7 +696,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-zinc-200">
-                              Shot #{idx + 1}: {shot.title}
+                              {t('shotNumTitle', { num: idx + 1, title: shot.title })}
                             </span>
                             <span className="bg-violet-950 text-violet-300 px-1.5 py-0.5 rounded text-[10px]">
                               {shot.shotType}
@@ -692,14 +718,12 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             {activeTab === 'background' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-1">Procedural Environment Synthesizer</h3>
-                  <p className="text-zinc-400 text-xs">
-                    Generates high-definition vector environment layers with multi-plane parallax depth.
-                  </p>
+                  <h3 className="text-sm font-bold text-white mb-1">{t('envHeading')}</h3>
+                  <p className="text-zinc-400 text-xs">{t('envDesc')}</p>
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <label className="text-zinc-400 text-[11px] font-medium">Environment Description</label>
+                  <label className="text-zinc-400 text-[11px] font-medium">{t('envPromptLabel')}</label>
                   <input
                     type="text"
                     value={bgPrompt}
@@ -712,7 +736,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     className="self-end px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-2"
                   >
                     {isBgLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImageIcon className="w-4 h-4" />}
-                    <span>Synthesize & Insert Background Layer</span>
+                    <span>{t('synthesizeBgBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -722,21 +746,19 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             {activeTab === 'camera' && (
               <div className="flex flex-col gap-4">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-1">Cinematic Camera Director</h3>
-                  <p className="text-zinc-400 text-xs">
-                    Choreographs 3D depth, zoom punch, dynamic orbit, and camera rumble.
-                  </p>
+                  <h3 className="text-sm font-bold text-white mb-1">{t('camHeading')}</h3>
+                  <p className="text-zinc-400 text-xs">{t('camDesc')}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'dolly', label: 'Push-In Dolly Zoom', desc: '1.5x zoom with dynamic focal roll' },
-                    { id: 'shake', label: 'Impact Camera Shake', desc: 'Explosion / heavy landing tremor' },
+                    { id: 'dolly', label: t('camDollyLabel'), desc: t('camDollyDesc') },
+                    { id: 'shake', label: t('camShakeLabel'), desc: t('camShakeDesc') },
                   ].map((cp) => (
                     <button
                       key={cp.id}
                       onClick={() => setCameraPreset(cp.id as any)}
-                      className={`p-3 rounded-lg border text-left flex flex-col gap-1 transition-all ${
+                      className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-all ${
                         cameraPreset === cp.id
                           ? 'bg-blue-600/25 border-blue-500 text-white'
                           : 'bg-[#181a25] border-[#252839] text-zinc-400 hover:bg-[#1e202f]'
@@ -753,7 +775,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                   className="py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold flex items-center justify-center gap-2 shadow"
                 >
                   <Camera className="w-4 h-4" />
-                  <span>Apply Camera Move to Current Frame</span>
+                  <span>{t('applyCamMoveBtn')}</span>
                 </button>
               </div>
             )}

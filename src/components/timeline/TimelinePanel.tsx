@@ -20,11 +20,13 @@ import {
   MoveHorizontal,
   Maximize2,
 } from 'lucide-react';
-import { Layer, Keyframe, InterpolationType, AudioTrack } from '../../types/animation';
+import { Layer, Keyframe, InterpolationType, AudioTrack, Shot } from '../../types/animation';
 import { audioEngine } from '../../engine/audioEngine';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface TimelinePanelProps {
   layers: Layer[];
+  shots?: Shot[];
   selectedLayerId: string | null;
   onSelectLayer: (id: string | null) => void;
   currentFrame: number;
@@ -58,6 +60,7 @@ interface TimelinePanelProps {
 
 export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   layers,
+  shots,
   selectedLayerId,
   onSelectLayer,
   currentFrame,
@@ -83,6 +86,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onOpenGraphEditor,
   isGraphEditorOpen,
 }) => {
+  const { t } = useI18n();
   const rulerRef = useRef<HTMLDivElement>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [selectedKeyframe, setSelectedKeyframe] = useState<{
@@ -91,8 +95,18 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
     kf: Keyframe;
   } | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(1); // Pixels per frame multiplier
-  const [timelineHeight, setTimelineHeight] = useState<number>(240);
+  const [timelineHeight, setTimelineHeight] = useState<number>(210);
   const [isResizingHeight, setIsResizingHeight] = useState(false);
+
+  const shotBoundaries = React.useMemo(() => {
+    if (!shots || shots.length === 0) return [];
+    let cursor = 0;
+    return shots.map((sh, i) => {
+      const start = cursor;
+      cursor += Math.max(1, sh.duration);
+      return { id: sh.id, num: i + 1, start, end: cursor, title: sh.title };
+    });
+  }, [shots]);
 
   const pixelsPerFrame = Math.max(6, 10 * zoomLevel);
   const timelineContentWidth = totalFrames * pixelsPerFrame;
@@ -171,26 +185,26 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   return (
     <div
       style={{ height: `${timelineHeight}px` }}
-      className="bg-[#12131b] border-t border-[#222533] flex flex-col select-none relative z-20 shrink-0 text-xs"
+      className="bg-[#0f1118] border-t border-[#1f2230] flex flex-col select-none relative z-20 shrink-0 text-xs"
     >
       {/* Resizable Height Handle */}
       <div
         onMouseDown={() => setIsResizingHeight(true)}
-        className="h-1.5 w-full bg-[#1c1e2b] hover:bg-violet-600/60 cursor-row-resize transition-colors flex items-center justify-center"
-        title="Drag to resize timeline"
+        className="h-1.5 w-full bg-[#151822] hover:bg-violet-500/45 cursor-row-resize transition-colors flex items-center justify-center"
+        title={t('dragResizeTimeline')}
       >
-        <div className="w-12 h-0.5 bg-zinc-600 rounded"></div>
+        <div className="w-10 h-0.5 bg-zinc-700 rounded" />
       </div>
 
       {/* Timeline Header Controls Bar */}
-      <div className="h-10 px-3 bg-[#161822] border-b border-[#232635] flex items-center justify-between">
+      <div className="h-9 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between">
         {/* Left: Transport Playback Controls */}
         <div className="flex items-center gap-2">
           {/* Step Back 1 Frame */}
           <button
             onClick={() => onSetCurrentFrame(Math.max(0, currentFrame - 1))}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252839]"
-            title="Previous Frame (Left Arrow)"
+            title={t('prevFrame')}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -199,7 +213,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           <button
             onClick={() => jumpKeyframe('prev')}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252839]"
-            title="Previous Keyframe (J)"
+            title={t('prevKeyframe')}
           >
             <SkipBack className="w-3.5 h-3.5" />
           </button>
@@ -212,7 +226,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 ? 'bg-amber-500 hover:bg-amber-600 text-black shadow-sm'
                 : 'bg-violet-600 hover:bg-violet-500 text-white shadow-sm'
             }`}
-            title="Play / Pause (Space)"
+            title={t('playPause')}
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
           </button>
@@ -221,7 +235,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           <button
             onClick={onStop}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252839]"
-            title="Stop & Rewind to Start"
+            title={t('stopRewind')}
           >
             <Square className="w-3.5 h-3.5" />
           </button>
@@ -230,7 +244,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           <button
             onClick={() => jumpKeyframe('next')}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252839]"
-            title="Next Keyframe (K)"
+            title={t('nextKeyframe')}
           >
             <SkipForward className="w-3.5 h-3.5" />
           </button>
@@ -239,13 +253,13 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           <button
             onClick={() => onSetCurrentFrame(Math.min(totalFrames, currentFrame + 1))}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252839]"
-            title="Next Frame (Right Arrow)"
+            title={t('nextFrame')}
           >
             <ChevronRight className="w-4 h-4" />
           </button>
 
           {/* Timecode & Frame Readout */}
-          <div className="flex items-center gap-1.5 ml-2 px-2 py-0.5 rounded bg-[#0f1016] border border-[#262939] font-mono-numbers">
+          <div dir="ltr" className="flex items-center gap-1.5 ms-2 px-2 py-0.5 rounded bg-[#0f1016] border border-[#262939] font-mono-numbers">
             <span className="text-violet-400 font-bold text-xs">{formatTimecode(currentFrame)}</span>
             <span className="text-zinc-600">|</span>
             <span className="text-zinc-400 text-[11px]">
@@ -263,10 +277,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 ? 'bg-violet-600 border-violet-500 text-white'
                 : 'bg-[#1b1d28] border-[#292c3d] text-zinc-300 hover:bg-[#242738]'
             }`}
-            title="Toggle Graph Editor & Curve Tangents (Shift+F3)"
+            title={t('toggleGraphEditorTitle')}
           >
             <Sliders className="w-3.5 h-3.5" />
-            <span>Graph Editor</span>
+            <span>{t('graphEditor')}</span>
           </button>
         </div>
 
@@ -278,7 +292,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             className={`p-1 rounded transition-colors ${
               snapping ? 'text-violet-400 bg-violet-600/20' : 'text-zinc-500 hover:text-zinc-300'
             }`}
-            title="Snapping to keyframes & markers (S)"
+            title={t('snappingTitle')}
           >
             <Magnet className="w-3.5 h-3.5" />
           </button>
@@ -289,14 +303,14 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             className={`p-1 rounded transition-colors ${
               loop ? 'text-cyan-400 bg-cyan-600/20' : 'text-zinc-500 hover:text-zinc-300'
             }`}
-            title="Loop Playback Range"
+            title={t('loopTitle')}
           >
             <Repeat className="w-3.5 h-3.5" />
           </button>
 
           {/* FPS Selector */}
           <div className="flex items-center gap-1 text-[11px] text-zinc-400">
-            <span>FPS:</span>
+            <span>{t('fpsLabel')}</span>
             <select
               value={fps}
               onChange={(e) => onChangeFps(Number(e.target.value))}
@@ -310,7 +324,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
           {/* Timeline Zoom Slider */}
           <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-            <span>Zoom:</span>
+            <span>{t('zoomLabel')}</span>
             <input
               type="range"
               min="0.4"
@@ -327,11 +341,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       {/* Main Multi-Track Timeline Content */}
       <div className="flex-1 flex overflow-hidden">
         {/* Left Track Names & Headers Column (Width: 240px) */}
-        <div className="w-60 bg-[#14151e] border-r border-[#222533] flex flex-col shrink-0 overflow-y-auto">
+        <div className="w-60 bg-[#14151e] border-e border-[#222533] flex flex-col shrink-0 overflow-y-auto">
           {/* Header Row */}
           <div className="h-6 px-3 bg-[#181a24] border-b border-[#252838] flex items-center justify-between text-[10px] text-zinc-400 font-medium">
-            <span>LAYERS & TRACKS</span>
-            <span className="text-zinc-500">PROPERTIES</span>
+            <span>{t('layersAndTracks')}</span>
+            <span className="text-zinc-500">{t('propertiesHeader')}</span>
           </div>
 
           {/* Audio Tracks Row Header */}
@@ -344,7 +358,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
                 <span className="text-[11px] text-zinc-200 truncate">{audio.name}</span>
               </div>
-              <span className="text-[10px] text-emerald-400/80 font-mono">AUDIO</span>
+              <span className="text-[10px] text-emerald-400/80 font-mono">{t('audioBadge')}</span>
             </div>
           ))}
 
@@ -356,8 +370,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 {/* Master Layer Row */}
                 <div
                   onClick={() => onSelectLayer(layer.id)}
-                  className={`h-8 px-2.5 border-b border-[#1f212f] flex items-center justify-between cursor-pointer transition-colors ${
-                    isSelected ? 'bg-violet-950/40 border-l-2 border-l-violet-500' : 'hover:bg-[#191b26]'
+                  className={`h-8 px-2.5 border-b border-[#1b1e2c] flex items-center justify-between cursor-pointer transition-colors ${
+                    isSelected ? 'bg-violet-500/15 text-white' : 'hover:bg-[#171925]'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 truncate">
@@ -414,44 +428,44 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 {/* Sub-Property Tracks when expanded (Position, Scale, Rotation, Opacity) */}
                 {layer.expandedInTimeline && (
                   <div className="bg-[#111219] text-[10px] text-zinc-400 font-mono">
-                    <div className="h-6 pl-8 pr-2 flex items-center justify-between border-b border-[#191a24]">
-                      <span>Transform: Position X/Y</span>
+                    <div className="h-6 ps-8 pe-2 flex items-center justify-between border-b border-[#191a24]">
+                      <span>{t('posTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'x', currentFrame, layer.transform.x)}
                         className="text-violet-400 hover:text-violet-300"
-                        title="Add Position Keyframe"
+                        title={t('addPosKf')}
                       >
-                        +Key
+                        {t('addKeyBtn')}
                       </button>
                     </div>
-                    <div className="h-6 pl-8 pr-2 flex items-center justify-between border-b border-[#191a24]">
-                      <span>Transform: Scale</span>
+                    <div className="h-6 ps-8 pe-2 flex items-center justify-between border-b border-[#191a24]">
+                      <span>{t('scaleTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'scaleX', currentFrame, layer.transform.scaleX)}
                         className="text-violet-400 hover:text-violet-300"
-                        title="Add Scale Keyframe"
+                        title={t('addScaleKf')}
                       >
-                        +Key
+                        {t('addKeyBtn')}
                       </button>
                     </div>
-                    <div className="h-6 pl-8 pr-2 flex items-center justify-between border-b border-[#191a24]">
-                      <span>Transform: Rotation</span>
+                    <div className="h-6 ps-8 pe-2 flex items-center justify-between border-b border-[#191a24]">
+                      <span>{t('rotTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'rotation', currentFrame, layer.transform.rotation)}
                         className="text-violet-400 hover:text-violet-300"
-                        title="Add Rotation Keyframe"
+                        title={t('addRotKf')}
                       >
-                        +Key
+                        {t('addKeyBtn')}
                       </button>
                     </div>
-                    <div className="h-6 pl-8 pr-2 flex items-center justify-between border-b border-[#191a24]">
-                      <span>Opacity</span>
+                    <div className="h-6 ps-8 pe-2 flex items-center justify-between border-b border-[#191a24]">
+                      <span>{t('opacityTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'opacity', currentFrame, layer.transform.opacity)}
                         className="text-violet-400 hover:text-violet-300"
-                        title="Add Opacity Keyframe"
+                        title={t('addOpacityKf')}
                       >
-                        +Key
+                        {t('addKeyBtn')}
                       </button>
                     </div>
                   </div>
@@ -461,16 +475,29 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           })}
         </div>
 
-        {/* Right Scrollable Timeline Canvas & Keyframe Grid */}
+        {/* Right Scrollable Timeline Canvas & Keyframe Grid (always LTR for frame coordinates) */}
         <div
           ref={rulerRef}
+          dir="ltr"
           onMouseDown={handleRulerMouseDown}
           className="flex-1 overflow-x-auto overflow-y-auto relative bg-[#0e0f15]"
         >
           {/* Inner Width Container */}
           <div style={{ width: `${timelineContentWidth + 120}px` }} className="relative min-h-full">
-            {/* Top Time Ruler with Frame Markers */}
-            <div className="h-6 bg-[#161822] border-b border-[#252838] sticky top-0 z-30 flex items-center cursor-pointer select-none">
+            {/* Top Time Ruler with Frame Markers & Shot Markers */}
+            <div className="h-6 bg-[#13151e] border-b border-[#222638] sticky top-0 z-30 flex items-center cursor-pointer select-none">
+              {shotBoundaries.map((sb) => (
+                <div
+                  key={`shot-mk-${sb.id}`}
+                  style={{ left: `${sb.start * pixelsPerFrame}px` }}
+                  className="absolute top-0 h-2.5 border-l border-cyan-400/70 pointer-events-none"
+                  title={sb.title}
+                >
+                  <span className="text-[8px] font-mono-numbers text-cyan-300/90 pl-1 leading-none block">
+                    S{sb.num}
+                  </span>
+                </div>
+              ))}
               {Array.from({ length: Math.ceil(totalFrames / 5) + 1 }).map((_, i) => {
                 const frame = i * 5;
                 const isMajor = frame % 10 === 0;
@@ -481,10 +508,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                     className="absolute top-0 bottom-0 flex flex-col justify-end pointer-events-none"
                   >
                     <div
-                      className={`w-px ${isMajor ? 'h-3.5 bg-zinc-400' : 'h-2 bg-zinc-600'}`}
+                      className={`w-px ${isMajor ? 'h-3 bg-zinc-400' : 'h-1.5 bg-zinc-600/80'}`}
                     />
                     {isMajor && (
-                      <span className="text-[9px] font-mono text-zinc-400 pl-1 -translate-y-2">
+                      <span className="text-[9px] font-mono-numbers text-zinc-400 pl-1 -translate-y-1.5">
                         {frame}
                       </span>
                     )}
@@ -636,14 +663,14 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
       {/* Selected Keyframe Inspector Popover */}
       {selectedKeyframe && (
-        <div className="absolute bottom-3 right-6 bg-[#1a1c27] border border-[#2b2e40] rounded-md shadow-2xl p-2.5 z-50 flex items-center gap-3 text-xs">
+        <div className="absolute bottom-3 end-6 bg-[#1a1c27] border border-[#2b2e40] rounded-md shadow-2xl p-2.5 z-50 flex items-center gap-3 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="text-zinc-400">Keyframe F{selectedKeyframe.kf.frame}:</span>
+            <span className="text-zinc-400">{t('keyframePrefix', { frame: selectedKeyframe.kf.frame })}</span>
             <span className="font-mono text-zinc-100 font-bold">{selectedKeyframe.kf.value}</span>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="text-zinc-400">Easing:</span>
+            <span className="text-zinc-400">{t('easingLabel')}</span>
             <select
               value={selectedKeyframe.kf.interpolation}
               onChange={(e) =>
@@ -656,12 +683,12 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               }
               className="bg-[#232635] text-zinc-200 border border-[#34384d] rounded px-2 py-0.5 outline-none text-[11px]"
             >
-              <option value="linear">Linear</option>
-              <option value="easeIn">Ease In</option>
-              <option value="easeOut">Ease Out</option>
-              <option value="easeInOut">Ease In Out</option>
-              <option value="bezier">Bezier</option>
-              <option value="hold">Hold</option>
+              <option value="linear">{t('interpLinear')}</option>
+              <option value="easeIn">{t('interpEaseIn')}</option>
+              <option value="easeOut">{t('interpEaseOut')}</option>
+              <option value="easeInOut">{t('interpEaseInOut')}</option>
+              <option value="bezier">{t('interpBezier')}</option>
+              <option value="hold">{t('interpHold')}</option>
             </select>
           </div>
 
@@ -675,7 +702,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               setSelectedKeyframe(null);
             }}
             className="p-1 text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 rounded transition-colors"
-            title="Delete Keyframe"
+            title={t('deleteKeyframe')}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>

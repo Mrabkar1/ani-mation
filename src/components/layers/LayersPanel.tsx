@@ -24,6 +24,7 @@ import {
   ChevronUp,
   ChevronDown,
 } from 'lucide-react';
+import { useI18n } from '../../i18n/LanguageContext';
 
 interface LayersPanelProps {
   layers: Layer[];
@@ -52,6 +53,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
   onReorderLayer,
   onAddLayer,
 }) => {
+  const { t } = useI18n();
   const selectedLayer = layers.find((l) => l.id === selectedLayerId);
 
   const getLayerIcon = (type: LayerType) => {
@@ -72,12 +74,12 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#13141b] border-l border-[#222533] select-none text-xs w-72 shrink-0">
+    <div className="flex flex-col h-full bg-[#0f1118] border-s border-[#1f2230] select-none text-xs w-72 shrink-0">
       {/* Header */}
-      <div className="h-9 px-3 bg-[#161822] border-b border-[#232635] flex items-center justify-between font-semibold text-zinc-200">
+      <div className="h-9 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between font-semibold text-zinc-200">
         <div className="flex items-center gap-1.5">
           <LayersIcon className="w-3.5 h-3.5 text-violet-400" />
-          <span>Layer Inspector</span>
+          <span>{t('layerInspector')}</span>
         </div>
 
         {/* Add Layer Quick Menu */}
@@ -85,21 +87,21 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
           <button
             onClick={() => onAddLayer('shape')}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#232635]"
-            title="Add Shape Layer"
+            title={t('addShapeLayer')}
           >
             <Square className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onAddLayer('text')}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#232635]"
-            title="Add Text Layer"
+            title={t('addTextLayer')}
           >
             <Type className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onAddLayer('character')}
             className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#232635]"
-            title="Add Character Rig Layer"
+            title={t('addRigLayer')}
           >
             <GitBranch className="w-3.5 h-3.5" />
           </button>
@@ -116,8 +118,8 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
               onClick={() => onSelectLayer(layer.id)}
               className={`p-2 flex flex-col gap-1.5 cursor-pointer transition-colors ${
                 isSelected
-                  ? 'bg-violet-950/40 border-l-2 border-l-violet-500'
-                  : 'hover:bg-[#181a24]'
+                  ? 'bg-violet-500/15 text-white'
+                  : 'hover:bg-[#171925]'
               }`}
             >
               {/* Row 1: Icon, Name, Reorder, Quick Toggles */}
@@ -139,7 +141,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     className={`p-0.5 rounded hover:text-white ${
                       layer.visible ? 'text-zinc-400' : 'text-zinc-600'
                     }`}
-                    title="Toggle Visibility"
+                    title={t('toggleVisibility')}
                   >
                     {layer.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                   </button>
@@ -151,7 +153,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     className={`p-0.5 rounded hover:text-white ${
                       layer.locked ? 'text-amber-400' : 'text-zinc-500'
                     }`}
-                    title="Toggle Lock"
+                    title={t('toggleLock')}
                   >
                     {layer.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
                   </button>
@@ -163,7 +165,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     className={`p-0.5 rounded hover:text-white ${
                       layer.solo ? 'text-violet-400' : 'text-zinc-500'
                     }`}
-                    title="Solo Layer"
+                    title={t('soloLayer')}
                   >
                     <Headphones className="w-3 h-3" />
                   </button>
@@ -176,7 +178,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     }}
                     disabled={index === 0}
                     className="p-0.5 text-zinc-500 hover:text-zinc-200 disabled:opacity-30"
-                    title="Move Layer Up"
+                    title={t('moveLayerUp')}
                   >
                     <ChevronUp className="w-3 h-3" />
                   </button>
@@ -187,7 +189,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     }}
                     disabled={index === layers.length - 1}
                     className="p-0.5 text-zinc-500 hover:text-zinc-200 disabled:opacity-30"
-                    title="Move Layer Down"
+                    title={t('moveLayerDown')}
                   >
                     <ChevronDown className="w-3 h-3" />
                   </button>
@@ -195,7 +197,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
               </div>
 
               {/* Row 2: Blend Mode, Opacity & Parent Pickwhip */}
-              <div className="flex items-center justify-between text-[11px] text-zinc-400 pl-5">
+              <div className="flex items-center justify-between text-[11px] text-zinc-400 ps-5">
                 {/* Blend Mode */}
                 <select
                   value={layer.blendMode}
@@ -204,11 +206,11 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                   }
                   className="bg-[#1a1c26] text-zinc-300 border border-[#2b2e40] rounded px-1 py-0.5 outline-none text-[10px]"
                 >
-                  <option value="normal">Normal</option>
-                  <option value="multiply">Multiply</option>
-                  <option value="screen">Screen</option>
-                  <option value="overlay">Overlay</option>
-                  <option value="add">Add</option>
+                  <option value="normal">{t('blendNormal')}</option>
+                  <option value="multiply">{t('blendMultiply')}</option>
+                  <option value="screen">{t('blendScreen')}</option>
+                  <option value="overlay">{t('blendOverlay')}</option>
+                  <option value="add">{t('blendAdd')}</option>
                 </select>
 
                 {/* Opacity Slider */}
@@ -228,7 +230,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                 </div>
 
                 {/* Parent Link Pickwhip */}
-                <div className="flex items-center gap-1" title="Parent Layer Link">
+                <div className="flex items-center gap-1" title={t('parentLayerLink')}>
                   <Link2 className="w-3 h-3 text-zinc-500" />
                   <select
                     value={layer.parentId || ''}
@@ -237,7 +239,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     }
                     className="bg-[#1a1c26] text-zinc-300 border border-[#2b2e40] rounded px-1 py-0.5 outline-none text-[10px] max-w-16 truncate"
                   >
-                    <option value="">None</option>
+                    <option value="">{t('none')}</option>
                     {layers
                       .filter((l) => l.id !== layer.id)
                       .map((l) => (
@@ -257,19 +259,19 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
       {selectedLayer && (
         <div className="p-3 bg-[#161823] border-t border-[#232635] flex flex-col gap-2">
           <div className="flex items-center justify-between text-zinc-300 font-medium">
-            <span>Transform: {selectedLayer.name}</span>
+            <span className="truncate">{t('transformLabel', { name: selectedLayer.name })}</span>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => onDuplicateLayer(selectedLayer.id)}
                 className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252838]"
-                title="Duplicate Layer (Ctrl+D)"
+                title={t('duplicateLayer')}
               >
                 <Copy className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => onDeleteLayer(selectedLayer.id)}
                 className="p-1 rounded text-rose-400 hover:text-rose-300 hover:bg-rose-950/40"
-                title="Delete Layer"
+                title={t('deleteLayer')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -277,7 +279,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
           </div>
 
           {/* Coordinate numerical inputs (X, Y, Rotation, Scale) */}
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono-numbers" dir="ltr">
             <div className="flex items-center gap-1 bg-[#101117] p-1 rounded border border-[#242738]">
               <span className="text-zinc-500">X:</span>
               <input

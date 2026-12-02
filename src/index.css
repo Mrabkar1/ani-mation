@@ -2,12 +2,12 @@
 
 @layer base {
   :root {
-    --bg-workspace: #0c0d12;
-    --bg-panel: #13141b;
-    --bg-panel-elevated: #1a1c26;
-    --bg-toolbar: #161822;
-    --border-subtle: #232634;
-    --border-strong: #32364a;
+    --bg-workspace: #090a0f;
+    --bg-panel: #11131a;
+    --bg-panel-elevated: #171a24;
+    --bg-toolbar: #13151e;
+    --border-subtle: #1f2230;
+    --border-strong: #2c3144;
     --accent-purple: #8b5cf6;
     --accent-violet: #7c3aed;
     --accent-blue: #3b82f6;
@@ -15,12 +15,28 @@
     --accent-magenta: #ec4899;
   }
 
+  html {
+    color-scheme: dark;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Vazirmatn', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     color: #e4e4e7;
-    background-color: #0c0d12;
+    background-color: #090a0f;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Accessible keyboard focus indicator across studio controls */
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid rgba(139, 92, 246, 0.75);
+    outline-offset: 1px;
   }
 
   /* Custom high-density creative software scrollbar */
@@ -29,14 +45,21 @@
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #0f1016;
+    background: #0c0d13;
   }
   ::-webkit-scrollbar-thumb {
-    background: #272a38;
+    background: #242838;
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3c4056;
+    background: #383e56;
+  }
+
+  /* Refined range inputs for dark studio UI */
+  input[type="range"] {
+    height: 4px;
+    border-radius: 9999px;
+    background: #232738;
   }
 
   /* Font Mono for timecodes and numbers */
@@ -44,17 +67,26 @@
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 /* Custom dark creative software utilities */
 .studio-grid-bg {
   background-size: 24px 24px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
 }
 
 .studio-grid-dots {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 0);
   background-size: 20px 20px;
 }

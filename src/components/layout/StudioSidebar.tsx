@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Download,
   Settings,
+  Server,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -91,6 +92,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
       label: t('navCatOutputSystem'),
       items: [
         { id: 'render', label: t('wsRender'), icon: Download },
+        { id: 'infra', label: t('wsInfra'), icon: Server },
         { id: 'settings', label: t('wsSettings'), icon: Settings },
       ],
     },

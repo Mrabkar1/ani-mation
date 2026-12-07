@@ -62,6 +62,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     'ai-studio': t('wsAiStudio'),
     assets: t('wsAssets'),
     render: t('wsRender'),
+    infra: t('wsInfra'),
     settings: t('wsSettings'),
   };
 

@@ -55,6 +55,7 @@ import { AiProductionPage } from './components/pages/AiProductionPage';
 import { AssetsLibraryPage } from './components/pages/AssetsLibraryPage';
 import { RenderExportPage } from './components/pages/RenderExportPage';
 import { StudioSettingsPage } from './components/pages/StudioSettingsPage';
+import { InfrastructureControlPage } from './components/pages/InfrastructureControlPage';
 
 // Global Quick Overlay & Motion Stage
 import { CommandPalette } from './components/modals/CommandPalette';
@@ -1346,6 +1347,8 @@ export default function App() {
               onUpdateOutputProfile={handleUpdateOutputProfile}
             />
           )}
+
+          {activeWorkspace === 'infra' && <InfrastructureControlPage />}
 
           {activeWorkspace === 'settings' && (
             <StudioSettingsPage

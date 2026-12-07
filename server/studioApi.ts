@@ -1,6 +1,7 @@
-import crypto from 'node:crypto';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
+import { createStudioProject, getStudioProject, updateStudioProject } from './infra/dbManager.ts';
+import { mountInfraControlPlane } from './infraControlPlane.ts';
 
 const MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
 const PROMPT_MAX_CHARS = parseInt(process.env.AI_PROMPT_MAX_CHARS || '2000', 10) || 2000;
@@ -21,17 +22,6 @@ const MOVEMENT_TYPES = new Set(['static', 'pan', 'tilt', 'dolly-in', 'dolly-out'
 const FRAMING_RULES = new Set(['rule-of-thirds', 'center', 'golden-ratio', 'dutch-angle', 'lead-room']);
 const TRANSITIONS = new Set(['cut', 'whip-pan', 'dissolve', 'match-cut', 'fade-to-black']);
 const FOCAL_LENGTHS = [18, 24, 35, 50, 85, 135];
-
-// MOCKED — in-memory project store replacing Django StudioProject DB table
-interface StoredProject {
-  id: string;
-  name: string;
-  data: any;
-  version: number;
-  sizeBytes: number;
-  updatedAt: string;
-}
-const projectStore = new Map<string, StoredProject>();
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
@@ -371,7 +361,7 @@ export function mountStudioApi(app: Express) {
       status: 'ok',
       service: 'Kinetix Animation Studio API',
       version: '1.0.0',
-      database: 'in-memory',
+      database: 'sqlite (studio_core, ai_workflows, audit_security)',
       ai: {
         configured,
         provider: configured ? 'gemini' : 'none',
@@ -836,7 +826,7 @@ export function mountStudioApi(app: Express) {
     });
   });
 
-  // ---- Projects (in-memory persistence) ----
+  // ---- Projects (Transactional SQLite studio_core DB) ----
   function validateProjectBody(body: any): { ok: true; name: string; data: any; sizeBytes: number } | { ok: false; error: string } {
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     if (!name) return { ok: false, error: 'name is required.' };
@@ -860,15 +850,7 @@ export function mountStudioApi(app: Express) {
     if (!validated.ok) {
       return res.status(400).json(errorBody(validated.error, 'validation_error'));
     }
-    const project: StoredProject = {
-      id: crypto.randomUUID(),
-      name: validated.name,
-      data: validated.data,
-      version: 1,
-      sizeBytes: validated.sizeBytes,
-      updatedAt: new Date().toISOString(),
-    };
-    projectStore.set(project.id, project);
+    const project = createStudioProject(validated.name, validated.data, validated.sizeBytes);
     return res.status(201).json({
       success: true,
       id: project.id,
@@ -884,7 +866,7 @@ export function mountStudioApi(app: Express) {
     if (!UUID_RE.test(projectId)) {
       return res.status(404).json(errorBody('Project not found.', 'not_found'));
     }
-    const project = projectStore.get(projectId);
+    const project = getStudioProject(projectId);
     if (!project) {
       return res.status(404).json(errorBody('Project not found.', 'not_found'));
     }
@@ -904,38 +886,42 @@ export function mountStudioApi(app: Express) {
     if (!UUID_RE.test(projectId)) {
       return res.status(404).json(errorBody('Project not found.', 'not_found'));
     }
-    const existing = projectStore.get(projectId);
-    if (!existing) {
-      return res.status(404).json(errorBody('Project not found.', 'not_found'));
-    }
     const validated = validateProjectBody(req.body);
     if (!validated.ok) {
       return res.status(400).json(errorBody(validated.error, 'validation_error'));
     }
     const expected = req.body?.version;
-    if (expected !== undefined && expected !== existing.version) {
+    const outcome = updateStudioProject(
+      projectId,
+      validated.name,
+      validated.data,
+      validated.sizeBytes,
+      typeof expected === 'number' ? expected : undefined
+    );
+    if (outcome.status === 'not_found') {
+      return res.status(404).json(errorBody('Project not found.', 'not_found'));
+    }
+    if (outcome.status === 'conflict') {
       return res.status(409).json(
         errorBody(
           'This project was saved from another tab or device since you loaded it.',
           'version_conflict',
-          { currentVersion: existing.version }
+          { currentVersion: outcome.currentVersion }
         )
       );
     }
-    existing.name = validated.name;
-    existing.data = validated.data;
-    existing.sizeBytes = validated.sizeBytes;
-    existing.version += 1;
-    existing.updatedAt = new Date().toISOString();
     return res.json({
       success: true,
-      id: existing.id,
-      name: existing.name,
-      version: existing.version,
-      sizeBytes: existing.sizeBytes,
-      updatedAt: existing.updatedAt,
+      id: outcome.project.id,
+      name: outcome.project.name,
+      version: outcome.project.version,
+      sizeBytes: outcome.project.sizeBytes,
+      updatedAt: outcome.project.updatedAt,
     });
   });
+
+  // Mount Infrastructure Control Plane (/api/v1/*) before /api 404 catch-all
+  mountInfraControlPlane(app);
 
   // Fallback 404 for unknown /api routes
   router.use((_req: Request, res: Response) => {

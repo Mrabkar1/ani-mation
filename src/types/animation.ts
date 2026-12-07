@@ -44,6 +44,7 @@ export type WorkspacePreset =
   | 'ai-studio'
   | 'assets'
   | 'render'
+  | 'infra'
   | 'settings';
 
 export type InterpolationType =

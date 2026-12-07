@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Sparkles, Film, Sliders, Layers, Eye, Download, Play, BarChart3 } from 'lucide-react';
+import { Search, Sparkles, Film, Sliders, Layers, Eye, Download, Play, BarChart3, Server } from 'lucide-react';
 import { WorkspacePreset, ToolType } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
 import { MotionModalBackdrop, MotionModalCard } from '../../motion/motionPrimitives';
@@ -37,6 +37,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { label: t('wsAiStudio'), category: t('cmdCatAi'), action: () => onSelectWorkspace('ai-studio'), icon: <Sparkles className="w-4 h-4 text-pink-400" /> },
     { label: t('wsAssets'), category: t('navCatAiAssets'), action: () => onSelectWorkspace('assets'), icon: <Layers className="w-4 h-4 text-emerald-400" /> },
     { label: t('cmdOpenRender'), category: t('cmdCatExport'), action: onOpenRenderModal, icon: <Download className="w-4 h-4 text-violet-400" /> },
+    { label: t('wsInfra'), category: t('navCatOutputSystem'), action: () => onSelectWorkspace('infra'), icon: <Server className="w-4 h-4 text-emerald-400" /> },
     { label: t('wsSettings'), category: t('navCatOutputSystem'), action: () => onSelectWorkspace('settings'), icon: <Sliders className="w-4 h-4 text-zinc-400" /> },
     { label: t('cmdPlayPause'), category: t('cmdCatPlayback'), action: onTogglePlay, icon: <Play className="w-4 h-4 text-emerald-400" /> },
     { label: t('cmdToggleAi'), category: t('cmdCatAi'), action: onToggleAiPanel, icon: <Sparkles className="w-4 h-4 text-pink-400" /> },

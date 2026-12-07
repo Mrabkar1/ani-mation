@@ -33,13 +33,17 @@ export type ViewMode =
   | 'render';
 
 export type WorkspacePreset =
+  | 'overview'
   | 'decoupage'
+  | 'storyboard'
   | 'animation'
   | 'character'
   | 'motion'
-  | 'storyboard'
   | 'graph'
-  | 'render';
+  | 'ai-studio'
+  | 'assets'
+  | 'render'
+  | 'settings';
 
 export type InterpolationType =
   | 'linear'

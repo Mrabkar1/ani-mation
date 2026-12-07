@@ -1,0 +1,196 @@
+import React from 'react';
+import {
+  LayoutDashboard,
+  Clapperboard,
+  Film,
+  Layers,
+  GitBranch,
+  Activity,
+  Sparkles,
+  FolderOpen,
+  Download,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from 'lucide-react';
+import { Scene, WorkspacePreset } from '../../types/animation';
+import { useI18n } from '../../i18n/LanguageContext';
+
+interface StudioSidebarProps {
+  activePage: WorkspacePreset;
+  onSelectPage: (page: WorkspacePreset) => void;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  scenes: Scene[];
+  activeScene: Scene;
+  onSelectScene: (sceneId: string) => void;
+  totalAssets: number;
+}
+
+interface NavGroup {
+  id: string;
+  label: string;
+  items: {
+    id: WorkspacePreset;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    meta?: number;
+  }[];
+}
+
+export const StudioSidebar: React.FC<StudioSidebarProps> = ({
+  activePage,
+  onSelectPage,
+  collapsed,
+  onToggleCollapse,
+  scenes,
+  activeScene,
+  onSelectScene,
+  totalAssets,
+}) => {
+  const { dir, t } = useI18n();
+  const normalizedPage: WorkspacePreset = activePage === 'graph' ? 'motion' : activePage;
+
+  const groups: NavGroup[] = [
+    {
+      id: 'management',
+      label: t('navCatManagement'),
+      items: [
+        { id: 'overview', label: t('wsOverview'), icon: LayoutDashboard, meta: scenes.length },
+      ],
+    },
+    {
+      id: 'preprod',
+      label: t('navCatPreProd'),
+      items: [
+        { id: 'decoupage', label: t('wsDecoupage'), icon: Clapperboard, meta: activeScene.shots.length },
+        { id: 'storyboard', label: t('wsStoryboard'), icon: Film },
+      ],
+    },
+    {
+      id: 'production',
+      label: t('navCatProduction'),
+      items: [
+        { id: 'animation', label: t('wsAnimation'), icon: Layers, meta: activeScene.layers.length },
+        { id: 'character', label: t('wsCharacter'), icon: GitBranch },
+        { id: 'motion', label: t('wsMotion'), icon: Activity },
+      ],
+    },
+    {
+      id: 'ai-assets',
+      label: t('navCatAiAssets'),
+      items: [
+        { id: 'ai-studio', label: t('wsAiStudio'), icon: Sparkles },
+        { id: 'assets', label: t('wsAssets'), icon: FolderOpen, meta: totalAssets },
+      ],
+    },
+    {
+      id: 'output',
+      label: t('navCatOutputSystem'),
+      items: [
+        { id: 'render', label: t('wsRender'), icon: Download },
+        { id: 'settings', label: t('wsSettings'), icon: Settings },
+      ],
+    },
+  ];
+
+  return (
+    <aside
+      aria-label="Studio Navigation"
+      className={`h-full bg-[#0b0c12] border-e border-[#1f2230] flex flex-col justify-between select-none shrink-0 transition-[width] duration-150 ${
+        collapsed ? 'w-14' : 'w-56'
+      }`}
+    >
+      {/* Categorized Navigation Groups */}
+      <nav className="flex-1 overflow-y-auto px-2 py-3 flex flex-col gap-4">
+        {groups.map((group, gIdx) => (
+          <div key={group.id} className="flex flex-col gap-1">
+            {!collapsed ? (
+              <div className="px-2.5 pb-1 text-[11px] font-semibold text-zinc-500 tracking-tight truncate">
+                {group.label}
+              </div>
+            ) : (
+              gIdx > 0 && <div className="mx-2 my-0.5 h-px bg-[#1c1f2c]" />
+            )}
+
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isActive = normalizedPage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => onSelectPage(item.id)}
+                  title={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full flex items-center ${
+                    collapsed ? 'justify-center px-0 py-2' : 'justify-between px-2.5 py-2'
+                  } rounded-lg text-xs transition-colors border whitespace-nowrap ${
+                    isActive
+                      ? 'bg-violet-600/15 border-violet-500/40 text-white font-semibold'
+                      : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-[#141621] font-medium'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-violet-400' : 'text-zinc-500'
+                      }`}
+                    />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </span>
+
+                  {!collapsed && typeof item.meta === 'number' && (
+                    <span
+                      className={`text-[11px] font-mono-numbers shrink-0 ${
+                        isActive ? 'text-violet-300' : 'text-zinc-500'
+                      }`}
+                    >
+                      {item.meta}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
+
+      {/* Bottom Active Scene Context + Collapse Toggle */}
+      <div className="border-t border-[#1f2230] p-2 flex flex-col gap-2 bg-[#0d0e15]">
+        {!collapsed && (
+          <div className="px-1.5 flex flex-col gap-1">
+            <label className="text-[10px] font-medium text-zinc-500">
+              {t('activeSceneLabel')}
+            </label>
+            <select
+              value={activeScene.id}
+              onChange={(e) => onSelectScene(e.target.value)}
+              className="w-full bg-[#13151e] border border-[#1f2230] rounded-md px-2 py-1.5 text-[11px] text-zinc-200 outline-none focus:border-violet-500 truncate"
+            >
+              {scenes.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <button
+          onClick={onToggleCollapse}
+          title={collapsed ? t('expandSidebar') : t('collapseSidebar')}
+          className={`w-full flex items-center ${
+            collapsed ? 'justify-center py-2' : 'justify-between px-2.5 py-1.5'
+          } rounded-lg text-[11px] text-zinc-400 hover:text-zinc-100 hover:bg-[#161925] transition-colors whitespace-nowrap`}
+        >
+          {!collapsed && <span>{t('collapseSidebar')}</span>}
+          {collapsed ? (
+            <PanelLeftOpen className={`w-4 h-4 ${dir === 'rtl' ? 'rotate-180' : ''}`} />
+          ) : (
+            <PanelLeftClose className={`w-4 h-4 ${dir === 'rtl' ? 'rotate-180' : ''}`} />
+          )}
+        </button>
+      </div>
+    </aside>
+  );
+};

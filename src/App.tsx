@@ -31,6 +31,7 @@ import { useI18n } from './i18n/LanguageContext';
 
 // Components
 import { TopNavigation } from './components/layout/TopNavigation';
+import { StudioSidebar } from './components/layout/StudioSidebar';
 import { LeftToolPanel } from './components/layout/LeftToolPanel';
 import { CanvasViewport } from './components/viewport/CanvasViewport';
 import { TimelinePanel } from './components/timeline/TimelinePanel';
@@ -38,22 +39,25 @@ import { GraphEditor } from './components/graph/GraphEditor';
 import { LayersPanel } from './components/layers/LayersPanel';
 import { CharacterRigPanel } from './components/character/CharacterRigPanel';
 import { MotionPresetsPanel } from './components/motion/MotionPresetsPanel';
-import { AssetsManager } from './components/assets/AssetsManager';
 import { StoryboardWorkspace } from './components/storyboard/StoryboardWorkspace';
 import { AiAssistantPanel } from './components/ai/AiAssistantPanel';
-import { AiStudioHubModal } from './components/ai/AiStudioHubModal';
 import { SceneDirectorConsole } from './components/director/SceneDirectorConsole';
 import { AiDecoupageDirectorWorkspace } from './components/director/AiDecoupageDirectorWorkspace';
 
-// Modals
-import { RenderExportModal } from './components/modals/RenderExportModal';
-import { KeyboardShortcutsModal } from './components/modals/KeyboardShortcutsModal';
+// Dedicated Multi-Page Views
+import { StudioOverviewPage } from './components/pages/StudioOverviewPage';
+import { AiProductionPage } from './components/pages/AiProductionPage';
+import { AssetsLibraryPage } from './components/pages/AssetsLibraryPage';
+import { RenderExportPage } from './components/pages/RenderExportPage';
+import { StudioSettingsPage } from './components/pages/StudioSettingsPage';
+
+// Global Quick Overlay
 import { CommandPalette } from './components/modals/CommandPalette';
-import { ImportMediaModal } from './components/modals/ImportMediaModal';
 
 export default function App() {
   const [project, setProject] = useState<Project>(INITIAL_PROJECT);
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspacePreset>('decoupage');
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspacePreset>('overview');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>('layer-hero');
 
   // Tool states
@@ -71,15 +75,11 @@ export default function App() {
   const [showSafeAreas, setShowSafeAreas] = useState<boolean>(false);
   const [showMotionPath, setShowMotionPath] = useState<boolean>(true);
 
-  // Panels & Modals
+  // Panels & Overlays
   const [isGraphEditorOpen, setIsGraphEditorOpen] = useState<boolean>(false);
   const [isAiPanelOpen, setIsAiPanelOpen] = useState<boolean>(false);
-  const [isAiHubModalOpen, setIsAiHubModalOpen] = useState<boolean>(false);
   const [isDirectorConsoleOpen, setIsDirectorConsoleOpen] = useState<boolean>(false);
-  const [isRenderModalOpen, setIsRenderModalOpen] = useState<boolean>(false);
-  const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
-  const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
   const { t } = useI18n();
   // Persistence (/api/projects): status shown in the top bar
   const [saveStatus, setSaveStatus] = useState<
@@ -244,7 +244,7 @@ export default function App() {
 
       if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
         e.preventDefault();
-        setIsRenderModalOpen(true);
+        setActiveWorkspace('render');
         return;
       }
 
@@ -1088,9 +1088,19 @@ export default function App() {
     return result;
   };
 
+  const isProductionStagePage =
+    activeWorkspace === 'animation' ||
+    activeWorkspace === 'character' ||
+    activeWorkspace === 'motion' ||
+    activeWorkspace === 'graph';
+
+  const showDrawingTools = activeWorkspace === 'animation' || activeWorkspace === 'character';
+  const showGraphDock =
+    activeWorkspace === 'motion' || activeWorkspace === 'graph' || isGraphEditorOpen;
+
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#0c0d12] text-zinc-100 overflow-hidden font-sans">
-      {/* Top Application Navigation */}
+    <div className="flex flex-col h-screen w-screen bg-[#090a0f] text-zinc-100 overflow-hidden font-sans">
+      {/* Clean 3-Zone Top Application Bar */}
       <TopNavigation
         projectName={project.name}
         onUpdateProjectName={updateProjectName}
@@ -1102,38 +1112,47 @@ export default function App() {
         onRedo={() => commandManager.redo()}
         onSave={handleSave}
         lastSavedText={lastSavedText}
-        isPlaying={project.isPlaying}
-        onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
-        onOpenRenderModal={() => setIsRenderModalOpen(true)}
-        onOpenImportModal={() => setIsImportModalOpen(true)}
-        onOpenSettingsModal={() => setIsShortcutsModalOpen(true)}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         onToggleAiPanel={() => setIsAiPanelOpen((prev) => !prev)}
         isAiPanelOpen={isAiPanelOpen}
-        onOpenAiHubModal={() => setIsAiHubModalOpen(true)}
-        onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
         activeSceneName={activeScene.name}
       />
 
-      {/* Main Body Workspace */}
+      {/* Main Multi-Page Shell: Categorized Sidebar + Active Page Viewport */}
       <div className="flex flex-1 overflow-hidden relative">
-        {/* Left Creative Tool Palette */}
-        <LeftToolPanel
-          activeTool={activeTool}
-          onSelectTool={setActiveTool}
-          activeShapeSubtype={activeShapeSubtype}
-          onSelectShapeSubtype={setActiveShapeSubtype}
-          fillColor={fillColor}
-          strokeColor={strokeColor}
-          strokeWidth={strokeWidth}
-          onChangeFillColor={setFillColor}
-          onChangeStrokeColor={setStrokeColor}
-          onChangeStrokeWidth={setStrokeWidth}
+        <StudioSidebar
+          activePage={activeWorkspace}
+          onSelectPage={(page) => {
+            setActiveWorkspace(page);
+            if (page === 'motion' || page === 'graph') {
+              setIsGraphEditorOpen(true);
+            } else if (page === 'animation' || page === 'character') {
+              setIsGraphEditorOpen(false);
+            }
+          }}
+          collapsed={isSidebarCollapsed}
+          onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+          scenes={project.scenes}
+          activeScene={activeScene}
+          onSelectScene={selectScene}
+          totalAssets={project.assets.length}
         />
 
-        {/* Center Workspace (AI Decoupage Studio OR Storyboard OR Canvas) */}
-        <div className="flex-1 flex flex-col overflow-hidden">
-          {activeWorkspace === 'decoupage' ? (
+        {/* Active Dedicated Page */}
+        <main className="flex-1 flex overflow-hidden min-w-0">
+          {activeWorkspace === 'overview' && (
+            <StudioOverviewPage
+              project={project}
+              activeScene={activeScene}
+              onSelectScene={selectScene}
+              onAddScene={addScene}
+              onDuplicateScene={duplicateScene}
+              onDeleteScene={deleteScene}
+              onNavigate={setActiveWorkspace}
+            />
+          )}
+
+          {activeWorkspace === 'decoupage' && (
             <AiDecoupageDirectorWorkspace
               project={project}
               activeScene={activeScene}
@@ -1161,7 +1180,9 @@ export default function App() {
               onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
               onApplyDecoupageToScene={handleApplyDecoupageToScene}
             />
-          ) : activeWorkspace === 'storyboard' ? (
+          )}
+
+          {activeWorkspace === 'storyboard' && (
             <StoryboardWorkspace
               shots={activeScene.shots}
               onAddShot={addShot}
@@ -1170,114 +1191,191 @@ export default function App() {
               onDuplicateShot={duplicateShot}
               fps={project.fps}
             />
-          ) : (
-            <CanvasViewport
-              layers={activeScene.layers}
-              selectedLayerId={selectedLayerId}
-              onSelectLayer={setSelectedLayerId}
+          )}
+
+          {activeWorkspace === 'ai-studio' && (
+            <AiProductionPage
+              project={project}
+              activeScene={activeScene}
+              activeLayer={activeLayer}
               currentFrame={project.currentFrame}
-              totalFrames={project.totalFrames}
-              canvasWidth={project.width}
-              canvasHeight={project.height}
-              activeTool={activeTool}
-              camera={project.camera}
-              onUpdateLayerTransform={updateLayerTransform}
-              onionSkinEnabled={onionSkinEnabled}
-              onToggleOnionSkin={() => setOnionSkinEnabled((prev) => !prev)}
-              showGrid={showGrid}
-              onToggleGrid={() => setShowGrid((prev) => !prev)}
-              showGuides={showGuides}
-              onToggleGuides={() => setShowGuides((prev) => !prev)}
-              showSafeAreas={showSafeAreas}
-              onToggleSafeAreas={() => setShowSafeAreas((prev) => !prev)}
-              showMotionPath={showMotionPath}
-              onToggleMotionPath={() => setShowMotionPath((prev) => !prev)}
-              viewMode={viewMode}
-              onChangeViewMode={setViewMode}
-              atmosphere={activeScene.atmosphere}
-              lens={activeScene.lens}
+              onExecuteCommands={executeAiCommands}
+              onImportStoryboardShots={handleImportStoryboardShots}
+              onAddGeneratedLayer={handleAddGeneratedLayer}
+              onApplyLipSyncKeyframes={handleApplyLipSyncKeyframes}
+              onUpdateScene={updateScene}
+              onAddScene={addScene}
             />
           )}
 
-          {/* Bottom Dock: Graph Editor OR Multi-Track Timeline */}
-          {isGraphEditorOpen || activeWorkspace === 'graph' ? (
-            <GraphEditor
-              layer={activeLayer}
-              currentFrame={project.currentFrame}
-              totalFrames={project.totalFrames}
-              onClose={() => setIsGraphEditorOpen(false)}
-              onUpdateKeyframe={(prop, kfId, val, interp) =>
-                updateKeyframeInterpolation(selectedLayerId || '', prop, kfId, interp)
-              }
-            />
-          ) : (
-            <TimelinePanel
-              layers={activeScene.layers}
-              shots={activeScene.shots}
-              selectedLayerId={selectedLayerId}
-              onSelectLayer={setSelectedLayerId}
-              currentFrame={project.currentFrame}
-              totalFrames={project.totalFrames}
-              fps={project.fps}
-              isPlaying={project.isPlaying}
-              loop={project.loop}
-              snapping={project.snapping}
-              workArea={project.workArea}
+          {activeWorkspace === 'assets' && (
+            <AssetsLibraryPage
+              assets={project.assets}
               audioTracks={activeScene.audioTracks}
-              onSetCurrentFrame={(f) => setProject((prev) => ({ ...prev, currentFrame: f }))}
-              onTogglePlay={() => setProject((prev) => ({ ...prev, isPlaying: !prev.isPlaying }))}
-              onStop={() =>
-                setProject((prev) => ({ ...prev, isPlaying: false, currentFrame: prev.workArea.start }))
-              }
-              onToggleLoop={() => setProject((prev) => ({ ...prev, loop: !prev.loop }))}
-              onToggleSnapping={() => setProject((prev) => ({ ...prev, snapping: !prev.snapping }))}
-              onChangeFps={(fps) => setProject((prev) => ({ ...prev, fps }))}
-              onAddKeyframe={addKeyframe}
-              onDeleteKeyframe={deleteKeyframe}
-              onUpdateKeyframeInterpolation={updateKeyframeInterpolation}
-              onToggleLayerVisibility={toggleLayerVisibility}
-              onToggleLayerLock={toggleLayerLock}
-              onToggleLayerExpanded={toggleLayerExpanded}
-              onOpenGraphEditor={() => setIsGraphEditorOpen((prev) => !prev)}
-              isGraphEditorOpen={isGraphEditorOpen}
+              onAddAssetToScene={(asset) => {
+                addAssetToScene(asset);
+                setActiveWorkspace('animation');
+              }}
+              onImportAsset={(asset) => {
+                setProject((p) => ({ ...p, assets: [asset, ...p.assets] }));
+                addAssetToScene(asset);
+              }}
+              onLoadProjectJson={(data) => {
+                if (data.scenes && data.name) {
+                  setProject(data);
+                }
+              }}
             />
           )}
-        </div>
 
-        {/* Right Dock: Context-sensitive Workspace Panel */}
-        {activeWorkspace === 'character' && (
-          <CharacterRigPanel
-            layer={activeLayer}
-            onUpdateRig={updateRig}
-            onUpdateBoneAngle={updateBoneAngle}
-          />
-        )}
+          {activeWorkspace === 'render' && (
+            <RenderExportPage project={project} activeScene={activeScene} />
+          )}
 
-        {activeWorkspace === 'motion' && (
-          <MotionPresetsPanel
-            selectedLayer={activeLayer}
-            currentFrame={project.currentFrame}
-            onApplyPreset={applyPreset}
-          />
-        )}
+          {activeWorkspace === 'settings' && (
+            <StudioSettingsPage
+              project={project}
+              onUpdateProjectSpecs={(updates) =>
+                setProject((prev) => ({
+                  ...prev,
+                  ...updates,
+                  workArea: updates.totalFrames
+                    ? { start: prev.workArea.start, end: updates.totalFrames }
+                    : prev.workArea,
+                }))
+              }
+            />
+          )}
 
-        {(activeWorkspace === 'animation' || activeWorkspace === 'graph' || activeWorkspace === 'render') && (
-          <LayersPanel
-            layers={activeScene.layers}
-            selectedLayerId={selectedLayerId}
-            onSelectLayer={setSelectedLayerId}
-            onToggleVisibility={toggleLayerVisibility}
-            onToggleLock={toggleLayerLock}
-            onToggleSolo={toggleLayerSolo}
-            onUpdateLayer={updateLayer}
-            onDeleteLayer={deleteLayer}
-            onDuplicateLayer={duplicateLayer}
-            onReorderLayer={reorderLayer}
-            onAddLayer={addLayer}
-          />
-        )}
+          {/* Focused Production Stage (Animation / Rigging / Motion & Curves) */}
+          {isProductionStagePage && (
+            <div className="flex flex-1 overflow-hidden min-w-0">
+              {showDrawingTools && (
+                <LeftToolPanel
+                  activeTool={activeTool}
+                  onSelectTool={setActiveTool}
+                  activeShapeSubtype={activeShapeSubtype}
+                  onSelectShapeSubtype={setActiveShapeSubtype}
+                  fillColor={fillColor}
+                  strokeColor={strokeColor}
+                  strokeWidth={strokeWidth}
+                  onChangeFillColor={setFillColor}
+                  onChangeStrokeColor={setStrokeColor}
+                  onChangeStrokeWidth={setStrokeWidth}
+                />
+              )}
 
-        {/* AI Assistant Drawer */}
+              <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+                <CanvasViewport
+                  layers={activeScene.layers}
+                  selectedLayerId={selectedLayerId}
+                  onSelectLayer={setSelectedLayerId}
+                  currentFrame={project.currentFrame}
+                  totalFrames={project.totalFrames}
+                  canvasWidth={project.width}
+                  canvasHeight={project.height}
+                  activeTool={activeTool}
+                  camera={project.camera}
+                  onUpdateLayerTransform={updateLayerTransform}
+                  onionSkinEnabled={onionSkinEnabled}
+                  onToggleOnionSkin={() => setOnionSkinEnabled((prev) => !prev)}
+                  showGrid={showGrid}
+                  onToggleGrid={() => setShowGrid((prev) => !prev)}
+                  showGuides={showGuides}
+                  onToggleGuides={() => setShowGuides((prev) => !prev)}
+                  showSafeAreas={showSafeAreas}
+                  onToggleSafeAreas={() => setShowSafeAreas((prev) => !prev)}
+                  showMotionPath={showMotionPath}
+                  onToggleMotionPath={() => setShowMotionPath((prev) => !prev)}
+                  viewMode={viewMode}
+                  onChangeViewMode={setViewMode}
+                  atmosphere={activeScene.atmosphere}
+                  lens={activeScene.lens}
+                />
+
+                {showGraphDock ? (
+                  <GraphEditor
+                    layer={activeLayer}
+                    currentFrame={project.currentFrame}
+                    totalFrames={project.totalFrames}
+                    onClose={() => {
+                      setIsGraphEditorOpen(false);
+                      if (activeWorkspace === 'graph') setActiveWorkspace('animation');
+                    }}
+                    onUpdateKeyframe={(prop, kfId, val, interp) =>
+                      updateKeyframeInterpolation(selectedLayerId || '', prop, kfId, interp)
+                    }
+                  />
+                ) : (
+                  <TimelinePanel
+                    layers={activeScene.layers}
+                    shots={activeScene.shots}
+                    selectedLayerId={selectedLayerId}
+                    onSelectLayer={setSelectedLayerId}
+                    currentFrame={project.currentFrame}
+                    totalFrames={project.totalFrames}
+                    fps={project.fps}
+                    isPlaying={project.isPlaying}
+                    loop={project.loop}
+                    snapping={project.snapping}
+                    workArea={project.workArea}
+                    audioTracks={activeScene.audioTracks}
+                    onSetCurrentFrame={(f) => setProject((prev) => ({ ...prev, currentFrame: f }))}
+                    onTogglePlay={() => setProject((prev) => ({ ...prev, isPlaying: !prev.isPlaying }))}
+                    onStop={() =>
+                      setProject((prev) => ({ ...prev, isPlaying: false, currentFrame: prev.workArea.start }))
+                    }
+                    onToggleLoop={() => setProject((prev) => ({ ...prev, loop: !prev.loop }))}
+                    onToggleSnapping={() => setProject((prev) => ({ ...prev, snapping: !prev.snapping }))}
+                    onChangeFps={(fps) => setProject((prev) => ({ ...prev, fps }))}
+                    onAddKeyframe={addKeyframe}
+                    onDeleteKeyframe={deleteKeyframe}
+                    onUpdateKeyframeInterpolation={updateKeyframeInterpolation}
+                    onToggleLayerVisibility={toggleLayerVisibility}
+                    onToggleLayerLock={toggleLayerLock}
+                    onToggleLayerExpanded={toggleLayerExpanded}
+                    onOpenGraphEditor={() => setIsGraphEditorOpen((prev) => !prev)}
+                    isGraphEditorOpen={isGraphEditorOpen}
+                  />
+                )}
+              </div>
+
+              {activeWorkspace === 'character' && (
+                <CharacterRigPanel
+                  layer={activeLayer}
+                  onUpdateRig={updateRig}
+                  onUpdateBoneAngle={updateBoneAngle}
+                />
+              )}
+
+              {(activeWorkspace === 'motion' || activeWorkspace === 'graph') && (
+                <MotionPresetsPanel
+                  selectedLayer={activeLayer}
+                  currentFrame={project.currentFrame}
+                  onApplyPreset={applyPreset}
+                />
+              )}
+
+              {activeWorkspace === 'animation' && (
+                <LayersPanel
+                  layers={activeScene.layers}
+                  selectedLayerId={selectedLayerId}
+                  onSelectLayer={setSelectedLayerId}
+                  onToggleVisibility={toggleLayerVisibility}
+                  onToggleLock={toggleLayerLock}
+                  onToggleSolo={toggleLayerSolo}
+                  onUpdateLayer={updateLayer}
+                  onDeleteLayer={deleteLayer}
+                  onDuplicateLayer={duplicateLayer}
+                  onReorderLayer={reorderLayer}
+                  onAddLayer={addLayer}
+                />
+              )}
+            </div>
+          )}
+        </main>
+
+        {/* Optional Quick AI Assistant Drawer */}
         {isAiPanelOpen && (
           <AiAssistantPanel
             activeLayer={activeLayer}
@@ -1288,20 +1386,6 @@ export default function App() {
           />
         )}
       </div>
-
-      {/* AI Studio Hub Modal */}
-      {isAiHubModalOpen && (
-        <AiStudioHubModal
-          project={project}
-          activeLayer={activeLayer}
-          currentFrame={project.currentFrame}
-          onClose={() => setIsAiHubModalOpen(false)}
-          onExecuteCommands={executeAiCommands}
-          onImportStoryboardShots={handleImportStoryboardShots}
-          onAddGeneratedLayer={handleAddGeneratedLayer}
-          onApplyLipSyncKeyframes={handleApplyLipSyncKeyframes}
-        />
-      )}
 
       {/* Scene Director & Prompt Engineering Console */}
       {isDirectorConsoleOpen && (
@@ -1317,19 +1401,6 @@ export default function App() {
         />
       )}
 
-      {/* Render & Export Modal */}
-      {isRenderModalOpen && (
-        <RenderExportModal
-          project={project}
-          onClose={() => setIsRenderModalOpen(false)}
-        />
-      )}
-
-      {/* Keyboard Shortcuts Reference */}
-      {isShortcutsModalOpen && (
-        <KeyboardShortcutsModal onClose={() => setIsShortcutsModalOpen(false)} />
-      )}
-
       {/* Quick Command Palette (Cmd+K) */}
       {isCommandPaletteOpen && (
         <CommandPalette
@@ -1338,24 +1409,8 @@ export default function App() {
           onSelectWorkspace={setActiveWorkspace}
           onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
           onToggleOnionSkin={() => setOnionSkinEnabled((p) => !p)}
-          onOpenRenderModal={() => setIsRenderModalOpen(true)}
+          onOpenRenderModal={() => setActiveWorkspace('render')}
           onToggleAiPanel={() => setIsAiPanelOpen((p) => !p)}
-        />
-      )}
-
-      {/* Import Media Modal */}
-      {isImportModalOpen && (
-        <ImportMediaModal
-          onClose={() => setIsImportModalOpen(false)}
-          onImportAsset={(asset) => {
-            setProject((p) => ({ ...p, assets: [asset, ...p.assets] }));
-            addAssetToScene(asset);
-          }}
-          onLoadProjectJson={(data) => {
-            if (data.scenes && data.name) {
-              setProject(data);
-            }
-          }}
         />
       )}
     </div>

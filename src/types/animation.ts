@@ -34,6 +34,7 @@ export type ViewMode =
 
 export type WorkspacePreset =
   | 'overview'
+  | 'reports'
   | 'decoupage'
   | 'storyboard'
   | 'animation'

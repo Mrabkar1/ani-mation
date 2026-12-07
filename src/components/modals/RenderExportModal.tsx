@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FrameRatePreset, Project, RenderSettings, ResolutionPresetId } from '../../types/animation';
 import { Download, Film, X, Check, Loader2, AlertTriangle } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -7,6 +7,7 @@ import {
   RESOLUTION_DIMS_MAP,
   RESOLUTION_PRESETS,
 } from '../../data/videoProfiles';
+import { exportSceneFrameToPng, exportSceneToWebM } from '../../engine/videoExporter';
 
 interface RenderExportModalProps {
   project: Project;
@@ -18,48 +19,104 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
   const [resolution, setResolution] = useState<ResolutionPresetId>(
     project.settings?.resolution || '1080p'
   );
-  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('json');
+  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('webm');
   const [fps, setFps] = useState<FrameRatePreset>((project.fps as FrameRatePreset) || 24);
   const [quality, setQuality] = useState<number>(project.settings?.quality || 90);
   const [isRendering, setIsRendering] = useState(false);
   const [progress, setProgress] = useState(0);
   const [currentRenderFrame, setCurrentRenderFrame] = useState(0);
   const [renderedFileUrl, setRenderedFileUrl] = useState<string | null>(null);
+  const [renderedKind, setRenderedKind] = useState<'webm' | 'png' | 'json' | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
 
-  const AVAILABLE = new Set(['json']);
+  useEffect(() => {
+    return () => {
+      if (renderedFileUrl) URL.revokeObjectURL(renderedFileUrl);
+    };
+  }, [renderedFileUrl]);
+
+  const AVAILABLE = new Set(['webm', 'png-seq', 'json']);
   const RES_DIMS = RESOLUTION_DIMS_MAP;
 
-  const startRender = () => {
+  const activeScene =
+    project.scenes.find((s) => s.id === project.activeSceneId) || project.scenes[0];
+
+  const startRender = async () => {
     if (!AVAILABLE.has(format)) return;
     setIsRendering(true);
+    setRenderError(null);
     setProgress(0);
-    setCurrentRenderFrame(0);
+    setCurrentRenderFrame(project.workArea.start);
     if (renderedFileUrl) URL.revokeObjectURL(renderedFileUrl);
     setRenderedFileUrl(null);
-    const [width, height] = RES_DIMS[resolution];
-    const settings: RenderSettings = {
-      ...project.settings,
-      resolution,
-      width,
-      height,
-      fps: fps as RenderSettings['fps'],
-      quality,
-      format,
-      frameRange: [project.workArea.start, project.workArea.end],
-    };
-    const payload = { ...project, isPlaying: false, settings, exportedAt: new Date().toISOString() };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    setRenderedFileUrl(URL.createObjectURL(blob));
-    setCurrentRenderFrame(project.totalFrames);
-    setProgress(100);
-    setIsRendering(false);
+    setRenderedKind(null);
+    const [width, height] = RES_DIMS[resolution] || [1920, 1080];
+
+    try {
+      if (format === 'webm' && activeScene) {
+        const result = await exportSceneToWebM(
+          activeScene,
+          project.width,
+          project.height,
+          width,
+          height,
+          fps,
+          project.workArea.start,
+          project.workArea.end,
+          quality,
+          (cur, pct) => {
+            setCurrentRenderFrame(cur);
+            setProgress(pct);
+          }
+        );
+        setRenderedFileUrl(URL.createObjectURL(result.blob));
+        setRenderedKind('webm');
+        setProgress(100);
+      } else if (format === 'png-seq' && activeScene) {
+        const blob = await exportSceneFrameToPng(
+          activeScene,
+          project.width,
+          project.height,
+          width,
+          height,
+          project.currentFrame
+        );
+        setRenderedFileUrl(URL.createObjectURL(blob));
+        setRenderedKind('png');
+        setCurrentRenderFrame(project.currentFrame);
+        setProgress(100);
+      } else {
+        const settings: RenderSettings = {
+          ...project.settings,
+          resolution,
+          width,
+          height,
+          fps,
+          quality,
+          format: 'json',
+          frameRange: [project.workArea.start, project.workArea.end],
+        };
+        const payload = { ...project, isPlaying: false, settings, exportedAt: new Date().toISOString() };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        setRenderedFileUrl(URL.createObjectURL(blob));
+        setRenderedKind('json');
+        setCurrentRenderFrame(project.totalFrames);
+        setProgress(100);
+      }
+    } catch (err: any) {
+      setRenderError(t('renderFailedMsg', { msg: err?.message || 'Error' }));
+    } finally {
+      setIsRendering(false);
+    }
   };
 
   const downloadFile = () => {
-    if (!renderedFileUrl) return;
+    if (!renderedFileUrl || !renderedKind) return;
+    const base = project.name.replace(/[^\w\-]+/g, '_') || 'kinetix_animation';
+    const ext = renderedKind === 'webm' ? 'webm' : renderedKind === 'png' ? 'png' : 'json';
     const a = document.createElement('a');
     a.href = renderedFileUrl;
-    a.download = `${project.name.replace(/[^\w\-]+/g, '_')}_project.json`;
+    a.download = `${base}_${resolution}_${fps}fps.${ext}`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -67,9 +124,9 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#14151e] border border-[#262939] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
+      <div className="bg-[#14151e] border border-[#262939] rounded-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200 max-h-[90vh]">
         {/* Modal Header */}
-        <div className="h-12 px-4 bg-[#181a24] border-b border-[#252838] flex items-center justify-between">
+        <div className="h-12 px-4 bg-[#181a24] border-b border-[#252838] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 font-bold text-white text-sm">
             <Film className="w-4 h-4 text-violet-400" />
             <span>{t('renderModalTitle')}</span>
@@ -80,21 +137,31 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
         </div>
 
         {/* Modal Body */}
-        <div className="p-5 flex flex-col gap-4">
+        <div className="p-5 flex flex-col gap-4 overflow-y-auto">
           {/* Format Selection Tabs */}
           <div>
             <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block mb-1.5">
               {t('outputFormat')}
             </label>
             <div className="grid grid-cols-5 gap-1.5 bg-[#101117] p-1 rounded-lg border border-[#222536]" dir="ltr">
-              {(['webm', 'mp4', 'gif', 'png-seq', 'json'] as const).map((fmt) => (
+              {(['webm', 'png-seq', 'json', 'mp4', 'gif'] as const).map((fmt) => (
                 <button
                   key={fmt}
                   onClick={() => {
                     setFormat(fmt);
                     setRenderedFileUrl(null);
+                    setRenderedKind(null);
+                    setRenderError(null);
                   }}
-                  title={AVAILABLE.has(fmt) ? t('exportJsonTooltip') : t('encoderUnavailableTooltip')}
+                  title={
+                    fmt === 'webm'
+                      ? t('exportWebmTooltip')
+                      : fmt === 'png-seq'
+                      ? t('exportPngTooltip')
+                      : fmt === 'json'
+                      ? t('exportJsonTooltip')
+                      : t('encoderUnavailableTooltip')
+                  }
                   className={`py-1.5 rounded font-mono font-medium text-[11px] uppercase transition-colors ${
                     !AVAILABLE.has(fmt) ? 'opacity-50 ' : ''
                   }${
@@ -103,7 +170,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                       : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
                   }`}
                 >
-                  {fmt}
+                  {fmt === 'png-seq' ? 'PNG' : fmt}
                 </button>
               ))}
             </div>
@@ -178,6 +245,13 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
             </div>
           )}
 
+          {renderError && (
+            <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-500/40 flex items-start gap-2 text-red-200 text-xs">
+              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+              <span>{renderError}</span>
+            </div>
+          )}
+
           {/* Render Progress Bar */}
           {isRendering && (
             <div className="bg-[#101117] p-3 rounded-lg border border-[#222536] flex flex-col gap-2">
@@ -197,26 +271,49 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
             </div>
           )}
 
-          {/* Completed Download Prompt */}
+          {/* Completed Video / Image / JSON Download Prompt */}
           {renderedFileUrl && (
-            <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/40 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-emerald-300 font-medium text-xs">
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{t('projectJsonReady', { total: project.totalFrames })}</span>
+            <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/40 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-emerald-300 font-medium text-xs">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>
+                    {renderedKind === 'webm'
+                      ? t('testPlayerTitle')
+                      : t('projectJsonReady', { total: project.totalFrames })}
+                  </span>
+                </div>
+                <button
+                  onClick={downloadFile}
+                  className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 shadow transition-all shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{t('saveFile')}</span>
+                </button>
               </div>
-              <button
-                onClick={downloadFile}
-                className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 shadow transition-all shrink-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{t('saveFile')}</span>
-              </button>
+              {renderedKind === 'webm' && (
+                <video
+                  src={renderedFileUrl}
+                  controls
+                  autoPlay
+                  loop
+                  playsInline
+                  className="w-full max-h-52 rounded bg-black border border-white/10"
+                />
+              )}
+              {renderedKind === 'png' && (
+                <img
+                  src={renderedFileUrl}
+                  alt="Rendered snapshot"
+                  className="w-full max-h-52 object-contain rounded bg-black border border-white/10"
+                />
+              )}
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div className="h-14 px-5 bg-[#181a24] border-t border-[#252838] flex items-center justify-between">
+        <div className="h-14 px-5 bg-[#181a24] border-t border-[#252838] flex items-center justify-between shrink-0">
           <span className="text-[11px] text-zinc-500 font-mono">
             {t('framesSummary', { name: project.name, count: project.totalFrames })}
           </span>

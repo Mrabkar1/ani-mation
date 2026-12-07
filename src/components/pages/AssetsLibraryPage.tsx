@@ -88,13 +88,16 @@ export const AssetsLibraryPage: React.FC<AssetsLibraryPageProps> = ({
       };
       reader.readAsText(file);
     } else {
+      const isAudio = file.type.startsWith('audio');
+      const isVideo = file.type.startsWith('video') || file.name.endsWith('.webm') || file.name.endsWith('.mp4');
       const newAsset: Asset = {
         id: `asset-file-${Date.now()}`,
         name: file.name,
-        type: file.type.startsWith('audio') ? 'audio' : 'image',
-        category: file.type.startsWith('audio') ? 'Audio' : 'Props',
-        thumbnail: file.type.startsWith('audio') ? '♪' : '▣',
-        tags: ['uploaded', file.type || 'media'],
+        type: isAudio ? 'audio' : isVideo ? 'video' : 'image',
+        category: isAudio ? 'Audio' : 'Props',
+        thumbnail: isAudio ? '♪' : isVideo ? '▶' : '▣',
+        dataUrl: isVideo ? URL.createObjectURL(file) : undefined,
+        tags: ['uploaded', file.type || (isVideo ? 'video' : 'media')],
       };
       onImportAsset(newAsset);
       setAddedFeedback(newAsset.name);
@@ -141,7 +144,7 @@ export const AssetsLibraryPage: React.FC<AssetsLibraryPageProps> = ({
                 <input
                   type="file"
                   onChange={handleFileUpload}
-                  accept=".svg,.png,.jpg,.jpeg,.json,.mp3,.wav"
+                  accept=".svg,.png,.jpg,.jpeg,.json,.mp3,.wav,.webm,.mp4"
                   className="hidden"
                 />
               </label>

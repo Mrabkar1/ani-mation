@@ -101,9 +101,9 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
   ];
 
   return (
-    <aside className="w-full lg:w-[340px] bg-[#0e0f16] border-s border-[#202230] flex flex-col overflow-hidden shrink-0">
+    <aside className="w-full lg:w-[340px] bg-[#0f1118] border-s border-[#1f2230] flex flex-col overflow-hidden shrink-0">
       {/* Segmented Inspector Tabs */}
-      <div className="p-2 bg-[#131520] border-b border-[#222534] flex items-center gap-1 shrink-0">
+      <div className="p-2 bg-[#13151e] border-b border-[#1f2230] flex items-center gap-1 shrink-0">
         <button
           onClick={() => setTab('camera')}
           className={`flex-1 py-1.5 px-2 rounded text-[11px] font-medium flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${

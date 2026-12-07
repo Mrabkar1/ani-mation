@@ -257,13 +257,13 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
 
       {/* Selected Layer Properties Inspector Box */}
       {selectedLayer && (
-        <div className="p-3 bg-[#161823] border-t border-[#232635] flex flex-col gap-2">
+        <div className="p-3 bg-[#13151e] border-t border-[#1f2230] flex flex-col gap-2">
           <div className="flex items-center justify-between text-zinc-300 font-medium">
             <span className="truncate">{t('transformLabel', { name: selectedLayer.name })}</span>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => onDuplicateLayer(selectedLayer.id)}
-                className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252838]"
+                className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#1e2230]"
                 title={t('duplicateLayer')}
               >
                 <Copy className="w-3.5 h-3.5" />
@@ -280,7 +280,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
 
           {/* Coordinate numerical inputs (X, Y, Rotation, Scale) */}
           <div className="grid grid-cols-2 gap-2 text-[11px] font-mono-numbers" dir="ltr">
-            <div className="flex items-center gap-1 bg-[#101117] p-1 rounded border border-[#242738]">
+            <div className="flex items-center gap-1 bg-[#090a0f] p-1 rounded border border-[#1f2230]">
               <span className="text-zinc-500">X:</span>
               <input
                 type="number"

@@ -52,6 +52,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
   const pageLabels: Record<WorkspacePreset, string> = {
     overview: t('wsOverview'),
+    reports: t('wsReports'),
     decoupage: t('wsDecoupage'),
     storyboard: t('wsStoryboard'),
     animation: t('wsAnimation'),

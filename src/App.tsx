@@ -50,6 +50,7 @@ import { AiDecoupageDirectorWorkspace } from './components/director/AiDecoupageD
 
 // Dedicated Multi-Page Views
 import { StudioOverviewPage } from './components/pages/StudioOverviewPage';
+import { StudioReportsPage } from './components/pages/StudioReportsPage';
 import { AiProductionPage } from './components/pages/AiProductionPage';
 import { AssetsLibraryPage } from './components/pages/AssetsLibraryPage';
 import { RenderExportPage } from './components/pages/RenderExportPage';
@@ -1072,7 +1073,7 @@ export default function App() {
 
   const handleLoadSampleAnimation = (
     sampleId: string,
-    targetWorkspace: 'animation' | 'decoupage'
+    targetWorkspace: 'animation' | 'decoupage' | 'render'
   ) => {
     const preset = SAMPLE_ANIMATIONS.find((item) => item.id === sampleId);
     if (!preset) return;
@@ -1091,7 +1092,7 @@ export default function App() {
           totalFrames: preset.durationFrames,
           workArea: { start: 0, end: preset.durationFrames },
           currentFrame: 0,
-          isPlaying: true,
+          isPlaying: targetWorkspace !== 'render',
           scenes: [...prev.scenes, newScene],
           activeSceneId: newScene.id,
         }));
@@ -1250,6 +1251,16 @@ export default function App() {
             />
           )}
 
+          {activeWorkspace === 'reports' && (
+            <StudioReportsPage
+              project={project}
+              activeScene={activeScene}
+              onSelectScene={selectScene}
+              onSyncTimelineToShots={syncTimelineToShots}
+              onNavigate={setActiveWorkspace}
+            />
+          )}
+
           {activeWorkspace === 'decoupage' && (
             <AiDecoupageDirectorWorkspace
               project={project}
@@ -1349,7 +1360,7 @@ export default function App() {
                     : prev.workArea,
                 }))
               }
-              onUpdateOutputProfile={handleUpdateOutputProfile}
+              onNavigate={setActiveWorkspace}
             />
           )}
 

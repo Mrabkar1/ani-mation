@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   LayoutDashboard,
+  BarChart3,
   Clapperboard,
   Film,
   Layers,
@@ -57,6 +58,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
       label: t('navCatManagement'),
       items: [
         { id: 'overview', label: t('wsOverview'), icon: LayoutDashboard, meta: scenes.length },
+        { id: 'reports', label: t('wsReports'), icon: BarChart3 },
       ],
     },
     {

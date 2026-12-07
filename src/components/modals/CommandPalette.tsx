@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Sparkles, Film, Sliders, Layers, Eye, Download, Play } from 'lucide-react';
+import { Search, Sparkles, Film, Sliders, Layers, Eye, Download, Play, BarChart3 } from 'lucide-react';
 import { WorkspacePreset, ToolType } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
 
@@ -27,6 +27,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const commands = [
     { label: t('wsOverview'), category: t('navCatManagement'), action: () => onSelectWorkspace('overview'), icon: <Layers className="w-4 h-4 text-zinc-300" /> },
+    { label: t('wsReports'), category: t('navCatManagement'), action: () => onSelectWorkspace('reports'), icon: <BarChart3 className="w-4 h-4 text-cyan-400" /> },
     { label: t('wsDecoupage'), category: t('navCatPreProd'), action: () => onSelectWorkspace('decoupage'), icon: <Film className="w-4 h-4 text-cyan-400" /> },
     { label: t('wsStoryboard'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('storyboard'), icon: <Film className="w-4 h-4 text-blue-400" /> },
     { label: t('wsAnimation'), category: t('navCatProduction'), action: () => onSelectWorkspace('animation'), icon: <Layers className="w-4 h-4 text-violet-400" /> },
@@ -60,9 +61,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 p-4">
-      <div className="bg-[#14151e] border border-[#272a3b] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
+      <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
         {/* Search Input Bar */}
-        <div className="h-12 px-4 bg-[#181a24] border-b border-[#252838] flex items-center gap-3">
+        <div className="h-12 px-4 bg-[#13151e] border-b border-[#1f2230] flex items-center gap-3">
           <Search className="w-4 h-4 text-zinc-400" />
           <input
             type="text"

@@ -112,7 +112,7 @@ export const SpatialCameraStage: React.FC<SpatialCameraStageProps> = ({
   };
 
   return (
-    <div className="h-[220px] p-3 flex flex-col bg-[#0b0c13] relative overflow-hidden shrink-0">
+    <div className="h-[220px] p-3 flex flex-col bg-[#0b0c12] relative overflow-hidden shrink-0">
       <div className="flex items-center justify-between gap-2 pb-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
@@ -137,7 +137,7 @@ export const SpatialCameraStage: React.FC<SpatialCameraStageProps> = ({
 
           <button
             onClick={onResetCameraPositions}
-            className="px-2 py-0.5 rounded bg-[#151722] hover:bg-[#1e2131] border border-[#25283a] text-[10px] text-zinc-300 hover:text-white flex items-center gap-1 whitespace-nowrap transition-colors"
+            className="px-2 py-0.5 rounded bg-[#13151e] hover:bg-[#1c202e] border border-[#1f2230] text-[10px] text-zinc-300 hover:text-white flex items-center gap-1 whitespace-nowrap transition-colors"
           >
             <RotateCcw className="w-2.5 h-2.5" />
             <span>{t('resetCamPos')}</span>
@@ -152,7 +152,7 @@ export const SpatialCameraStage: React.FC<SpatialCameraStageProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={stopDragging}
         onPointerLeave={stopDragging}
-        className="flex-1 bg-[#10111a] rounded-lg border border-[#202336] relative overflow-hidden select-none touch-none"
+        className="flex-1 bg-[#0f1118] rounded-lg border border-[#1f2230] relative overflow-hidden select-none touch-none"
       >
         <div className="absolute inset-0 studio-grid-dots opacity-40 pointer-events-none" />
 

@@ -33,15 +33,6 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
 
   const selectedShot = shots.find((s) => s.id === selectedShotId) || shots[0];
 
-  const shotTypes: ('Wide' | 'Medium' | 'Close-Up' | 'Extreme Close-Up' | 'Over-the-Shoulder' | 'Crane')[] = [
-    'Wide',
-    'Medium',
-    'Close-Up',
-    'Extreme Close-Up',
-    'Over-the-Shoulder',
-    'Crane',
-  ];
-
   const totalSecs = (shots.reduce((acc, s) => acc + s.duration, 0) / Math.max(1, fps)).toFixed(1);
 
   return (
@@ -94,10 +85,10 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
                 <div
                   key={shot.id}
                   onClick={() => setSelectedShotId(shot.id)}
-                  className={`bg-[#11131a] border rounded-lg overflow-hidden cursor-pointer transition-colors flex flex-col ${
+                  className={`bg-[#0f1118] border rounded-xl overflow-hidden cursor-pointer transition-colors flex flex-col ${
                     isSelected
                       ? 'border-violet-500 ring-1 ring-violet-500/40'
-                      : 'border-[#1f2230] hover:border-[#30354a]'
+                      : 'border-[#1f2230] hover:border-[#2e3348]'
                   }`}
                 >
                   {/* Cinematic Frame Preview Canvas */}
@@ -233,13 +224,14 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
                 onChange={(e) =>
                   onUpdateShot(selectedShot.id, { shotType: e.target.value as Shot['shotType'] })
                 }
-                className="bg-[#151722] text-zinc-100 border border-[#25293b] rounded-md p-1.5 outline-none text-xs"
+                className="bg-[#13151e] text-zinc-100 border border-[#1f2230] rounded-md p-1.5 outline-none text-xs focus:border-violet-500"
               >
-                {shotTypes.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
+                <option value="Wide">{t('shotTypeWide')}</option>
+                <option value="Medium">{t('shotTypeMedium')}</option>
+                <option value="Close-Up">{t('shotTypeCloseUp')}</option>
+                <option value="Extreme Close-Up">{t('shotTypeExtremeCloseUp')}</option>
+                <option value="Over-the-Shoulder">{t('shotTypeOts')}</option>
+                <option value="Crane">{t('shotTypeCrane')}</option>
               </select>
             </div>
 

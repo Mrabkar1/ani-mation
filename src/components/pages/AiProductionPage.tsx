@@ -20,6 +20,14 @@ import { errorMessage, postJson } from '../../lib/api';
 import { buildAiContext } from '../../lib/aiContext';
 import { useI18n } from '../../i18n/LanguageContext';
 import { TRANSLATIONS } from '../../i18n/translations';
+import {
+  composeIntelligentMotion,
+  detectLayerRole,
+  MotionIntent,
+  SemanticRole,
+  TimingFeel,
+} from '../../motion/intelligentComposer';
+import { useMotionSystem } from '../../motion/MotionSystemContext';
 
 interface AiProductionPageProps {
   project: Project;
@@ -49,6 +57,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
   onAddScene,
 }) => {
   const { lang, t } = useI18n();
+  const { config: motionConfig } = useMotionSystem();
   const [activeTab, setActiveTab] = useState<AiTab>('agent');
 
   // Shared feedback
@@ -72,7 +81,11 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
     aperture?: number;
   } | null>(null);
 
-  // 3. Motion Cycle state
+  // 3. Motion Cycle + Intelligent Composer state
+  const [motionSubMode, setMotionSubMode] = useState<'intelligent' | 'cycles'>('intelligent');
+  const [composerRole, setComposerRole] = useState<SemanticRole>('auto');
+  const [composerIntent, setComposerIntent] = useState<MotionIntent>('natural-entrance');
+  const [composerTiming, setComposerTiming] = useState<TimingFeel>('editorial');
   const [motionType, setMotionType] = useState<'walk' | 'run' | 'jump' | 'combat'>('walk');
   const [motionDuration, setMotionDuration] = useState(48);
   const [motionBounceIntensity, setMotionBounceIntensity] = useState(25);
@@ -334,6 +347,28 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
       `Generated ${motionType.toUpperCase()} Sequence (${motionDuration}f)`
     );
     setFeedback(resultText(result, `${motionType} (${activeLayer.name})`));
+  };
+
+  const handleComposeIntelligentMotion = () => {
+    if (!activeLayer) return;
+    setHubError(null);
+    const composed = composeIntelligentMotion({
+      layer: activeLayer,
+      scene: activeScene,
+      fps: project.fps,
+      totalFrames: project.totalFrames,
+      startFrame: currentFrame,
+      role: composerRole,
+      intent: composerIntent,
+      timingFeel: composerTiming,
+      intensity: motionConfig.intensity,
+    });
+    const result = onExecuteCommands(
+      composed.commands,
+      lang === 'fa' ? composed.summaryFa : composed.summaryEn
+    );
+    const rationale = lang === 'fa' ? composed.rationaleFa : composed.rationaleEn;
+    setFeedback(`${resultText(result, activeLayer.name)} — ${rationale}`);
   };
 
   const handleGenerateLipSync = async () => {
@@ -666,76 +701,182 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
               </div>
             )}
 
-            {/* 3. CHARACTER MOTION CYCLES */}
+            {/* 3. INTELLIGENT MOTION COMPOSER & CHARACTER MOTION CYCLES */}
             {activeTab === 'motion' && (
               <div className="flex flex-col gap-4">
-                <div>
-                  <h2 className="text-sm font-semibold text-white">{t('motionHeading')}</h2>
-                  <p className="text-xs text-zinc-400 mt-1">{t('motionDesc')}</p>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {[
-                    { id: 'walk', label: t('motionWalkLabel'), desc: t('motionWalkDesc') },
-                    { id: 'run', label: t('motionRunLabel'), desc: t('motionRunDesc') },
-                    { id: 'jump', label: t('motionJumpLabel'), desc: t('motionJumpDesc') },
-                    { id: 'combat', label: t('motionCombatLabel'), desc: t('motionCombatDesc') },
-                  ].map((m) => (
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-white">{t('motionHeading')}</h2>
+                    <p className="text-xs text-zinc-400 mt-1">{t('motionDesc')}</p>
+                  </div>
+                  <div className="flex items-center bg-[#090a0f] p-1 rounded-lg border border-[#1f2230]">
                     <button
-                      key={m.id}
-                      onClick={() => setMotionType(m.id as any)}
-                      className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-colors ${
-                        motionType === m.id
-                          ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                          : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#141722]'
+                      onClick={() => setMotionSubMode('intelligent')}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                        motionSubMode === 'intelligent'
+                          ? 'bg-violet-600 text-white font-semibold'
+                          : 'text-zinc-400 hover:text-zinc-100'
                       }`}
                     >
-                      <span className="font-semibold text-zinc-100 text-xs">{m.label}</span>
-                      <span className="text-[11px] text-zinc-500">{m.desc}</span>
+                      {t('aiComposerModeIntelligent')}
                     </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#090a0f] p-3.5 rounded-lg border border-[#1f2230]">
-                  <div>
-                    <label className="text-zinc-400 text-xs block mb-1">
-                      {t('cycleDurationLabel', {
-                        frames: motionDuration,
-                        secs: (motionDuration / Math.max(1, project.fps)).toFixed(1),
-                      })}
-                    </label>
-                    <input
-                      type="range"
-                      min="24"
-                      max="96"
-                      step="12"
-                      value={motionDuration}
-                      onChange={(e) => setMotionDuration(Number(e.target.value))}
-                      className="w-full accent-violet-600 cursor-pointer"
-                      dir="ltr"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-zinc-400 text-xs block mb-1">
-                      {t('pelvisBounceLabel', { px: motionBounceIntensity })}
-                    </label>
-                    <input
-                      type="range"
-                      min="5"
-                      max="50"
-                      value={motionBounceIntensity}
-                      onChange={(e) => setMotionBounceIntensity(Number(e.target.value))}
-                      className="w-full accent-violet-600 cursor-pointer"
-                      dir="ltr"
-                    />
+                    <button
+                      onClick={() => setMotionSubMode('cycles')}
+                      className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                        motionSubMode === 'cycles'
+                          ? 'bg-violet-600 text-white font-semibold'
+                          : 'text-zinc-400 hover:text-zinc-100'
+                      }`}
+                    >
+                      {t('aiComposerModeCycles')}
+                    </button>
                   </div>
                 </div>
-                <button
-                  onClick={handleGenerateCharacterMotion}
-                  disabled={!activeLayer}
-                  className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
-                >
-                  <User className="w-4 h-4" />
-                  <span>{t('generateKeyframesBtn')}</span>
-                </button>
+
+                {motionSubMode === 'intelligent' ? (
+                  <div className="flex flex-col gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#090a0f] p-4 rounded-lg border border-[#1f2230]">
+                      <div>
+                        <label className="text-[11px] text-zinc-400 block mb-1.5">
+                          {t('aiComposerRoleLabel')}
+                        </label>
+                        <select
+                          value={composerRole}
+                          onChange={(e) => setComposerRole(e.target.value as SemanticRole)}
+                          className="w-full bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-xs text-zinc-100 outline-none focus:border-violet-500"
+                        >
+                          <option value="auto">
+                            {t('aiComposerRoleAuto')}
+                            {activeLayer ? ` (${detectLayerRole(activeLayer)})` : ''}
+                          </option>
+                          <option value="hero">{t('aiComposerRoleHero')}</option>
+                          <option value="typography">{t('aiComposerRoleTypography')}</option>
+                          <option value="parallax-backdrop">{t('aiComposerRoleBackdrop')}</option>
+                          <option value="kinetic-accent">{t('aiComposerRoleAccent')}</option>
+                          <option value="camera-rig">{t('aiComposerRoleCamera')}</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] text-zinc-400 block mb-1.5">
+                          {t('aiComposerIntentLabel')}
+                        </label>
+                        <select
+                          value={composerIntent}
+                          onChange={(e) => setComposerIntent(e.target.value as MotionIntent)}
+                          className="w-full bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-xs text-zinc-100 outline-none focus:border-violet-500"
+                        >
+                          <option value="natural-entrance">{t('aiComposerIntentEntrance')}</option>
+                          <option value="cinematic-reveal">{t('aiComposerIntentReveal')}</option>
+                          <option value="organic-float">{t('aiComposerIntentFloat')}</option>
+                          <option value="impact-settle">{t('aiComposerIntentImpact')}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] text-zinc-400 block mb-1.5">
+                        {t('aiComposerTimingLabel')}
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'editorial', label: t('motionEaseEditorial') },
+                            { id: 'crisp-micro', label: t('motionEaseSnappy') },
+                            { id: 'weighty-cinema', label: t('motionEaseCinematic') },
+                          ] as { id: TimingFeel; label: string }[]
+                        ).map((tf) => (
+                          <button
+                            key={tf.id}
+                            onClick={() => setComposerTiming(tf.id)}
+                            className={`py-2 px-3 rounded-lg border text-xs font-medium transition-colors ${
+                              composerTiming === tf.id
+                                ? 'bg-violet-600/20 border-violet-500/70 text-white'
+                                : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:text-zinc-100'
+                            }`}
+                          >
+                            {tf.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handleComposeIntelligentMotion}
+                      disabled={!activeLayer}
+                      className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>{t('aiComposerGenerateBtn')}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {[
+                        { id: 'walk', label: t('motionWalkLabel'), desc: t('motionWalkDesc') },
+                        { id: 'run', label: t('motionRunLabel'), desc: t('motionRunDesc') },
+                        { id: 'jump', label: t('motionJumpLabel'), desc: t('motionJumpDesc') },
+                        { id: 'combat', label: t('motionCombatLabel'), desc: t('motionCombatDesc') },
+                      ].map((m) => (
+                        <button
+                          key={m.id}
+                          onClick={() => setMotionType(m.id as any)}
+                          className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-colors ${
+                            motionType === m.id
+                              ? 'bg-violet-600/20 border-violet-500/70 text-white'
+                              : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#141722]'
+                          }`}
+                        >
+                          <span className="font-semibold text-zinc-100 text-xs">{m.label}</span>
+                          <span className="text-[11px] text-zinc-500">{m.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#090a0f] p-3.5 rounded-lg border border-[#1f2230]">
+                      <div>
+                        <label className="text-zinc-400 text-xs block mb-1">
+                          {t('cycleDurationLabel', {
+                            frames: motionDuration,
+                            secs: (motionDuration / Math.max(1, project.fps)).toFixed(1),
+                          })}
+                        </label>
+                        <input
+                          type="range"
+                          min="24"
+                          max="96"
+                          step="12"
+                          value={motionDuration}
+                          onChange={(e) => setMotionDuration(Number(e.target.value))}
+                          className="w-full accent-violet-600 cursor-pointer"
+                          dir="ltr"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-zinc-400 text-xs block mb-1">
+                          {t('pelvisBounceLabel', { px: motionBounceIntensity })}
+                        </label>
+                        <input
+                          type="range"
+                          min="5"
+                          max="50"
+                          value={motionBounceIntensity}
+                          onChange={(e) => setMotionBounceIntensity(Number(e.target.value))}
+                          className="w-full accent-violet-600 cursor-pointer"
+                          dir="ltr"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleGenerateCharacterMotion}
+                      disabled={!activeLayer}
+                      className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
+                    >
+                      <User className="w-4 h-4" />
+                      <span>{t('generateKeyframesBtn')}</span>
+                    </button>
+                  </>
+                )}
               </div>
             )}
 

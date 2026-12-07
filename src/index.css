@@ -76,6 +76,13 @@
       transition-duration: 0.01ms !important;
     }
   }
+
+  :root[data-reduced-motion="always"] *,
+  :root[data-reduced-motion="always"] *::before,
+  :root[data-reduced-motion="always"] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Custom dark creative software utilities */

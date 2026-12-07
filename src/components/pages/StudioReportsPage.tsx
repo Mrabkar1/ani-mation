@@ -10,9 +10,15 @@ import {
   Film,
   ArrowRight,
   ArrowLeft,
+  Activity,
+  Download,
+  ShieldCheck,
+  Loader2,
 } from 'lucide-react';
 import { Project, Scene, WorkspacePreset } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
+import { useMotionSystem, useMotionTelemetry } from '../../motion/MotionSystemContext';
+import { QaAuditReport, runAnimationAcceptanceQa } from '../../motion/acceptanceQa';
 
 interface StudioReportsPageProps {
   project: Project;
@@ -47,12 +53,46 @@ export const StudioReportsPage: React.FC<StudioReportsPageProps> = ({
   onSyncTimelineToShots,
   onNavigate,
 }) => {
-  const { dir, t } = useI18n();
+  const { lang, dir, t } = useI18n();
   const ArrowIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
 
+  const [activeTab, setActiveTab] = useState<'analytics' | 'qa'>('analytics');
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
+
+  const { config: motionConfig, effectiveReducedMotion, disableCategory } = useMotionSystem();
+  const telemetry = useMotionTelemetry(activeTab === 'qa');
+  const [qaReport, setQaReport] = useState<QaAuditReport | null>(null);
+  const [isRunningQa, setIsRunningQa] = useState(false);
+
+  const handleRunQaAudit = async () => {
+    setIsRunningQa(true);
+    try {
+      const report = await runAnimationAcceptanceQa({
+        config: motionConfig,
+        effectiveReducedMotion,
+        targetFps: project.fps,
+        stressTest: true,
+      });
+      setQaReport(report);
+    } finally {
+      setIsRunningQa(false);
+    }
+  };
+
+  const handleDownloadQaReport = () => {
+    if (!qaReport) return;
+    const blob = new Blob([JSON.stringify(qaReport, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kinetix_animation_qa_${Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const checkHealth = async () => {
     setIsChecking(true);
@@ -104,14 +144,221 @@ export const StudioReportsPage: React.FC<StudioReportsPageProps> = ({
             <p className="text-xs text-zinc-400 mt-1 max-w-2xl">{t('pageReportsDesc')}</p>
           </div>
 
-          <button
-            onClick={() => onNavigate('render')}
-            className="px-3.5 py-2 rounded-lg bg-[#13151e] hover:bg-[#1a1d2a] border border-[#1f2230] text-xs font-medium text-zinc-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <span>{t('wsRender')}</span>
-            <ArrowIcon className="w-3.5 h-3.5 text-violet-400" />
-          </button>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center bg-[#0f1118] p-1 rounded-lg border border-[#1f2230]">
+              <button
+                onClick={() => setActiveTab('analytics')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+                  activeTab === 'analytics'
+                    ? 'bg-violet-600 text-white font-semibold'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                {t('reportsTabAnalytics')}
+              </button>
+              <button
+                onClick={() => setActiveTab('qa')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  activeTab === 'qa'
+                    ? 'bg-violet-600 text-white font-semibold'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                <Activity className="w-3.5 h-3.5" />
+                <span>{t('reportsTabQa')}</span>
+              </button>
+            </div>
+
+            <button
+              onClick={() => onNavigate('render')}
+              className="px-3.5 py-2 rounded-lg bg-[#13151e] hover:bg-[#1a1d2a] border border-[#1f2230] text-xs font-medium text-zinc-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>{t('wsRender')}</span>
+              <ArrowIcon className="w-3.5 h-3.5 text-violet-400" />
+            </button>
+          </div>
         </div>
+
+        {activeTab === 'qa' ? (
+          <div className="flex flex-col gap-6">
+            {/* Live Telemetry + Run Acceptance Benchmark */}
+            <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>{t('qaLiveTelemetryTitle')}</span>
+                </h2>
+                <div className="flex items-center gap-5 mt-2 text-xs">
+                  <div>
+                    <span className="text-zinc-500">{t('qaLiveFpsLabel')}: </span>
+                    <span className="font-mono-numbers font-bold text-emerald-400" dir="ltr">
+                      {telemetry.fps} FPS
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500">{t('qaFrameBudgetLabel')}: </span>
+                    <span className="font-mono-numbers text-zinc-200" dir="ltr">
+                      {telemetry.avgFrameMs} ms
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500">{t('qaDroppedFramesLabel')}: </span>
+                    <span className="font-mono-numbers text-zinc-200" dir="ltr">
+                      {telemetry.droppedFrames}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {qaReport && (
+                  <button
+                    onClick={handleDownloadQaReport}
+                    className="px-3 py-2 rounded-lg bg-[#13151e] hover:bg-[#1a1d2a] border border-[#1f2230] text-xs font-medium text-zinc-200 flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>{t('qaDownloadReportBtn')}</span>
+                  </button>
+                )}
+                <button
+                  onClick={handleRunQaAudit}
+                  disabled={isRunningQa}
+                  className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40"
+                >
+                  {isRunningQa ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
+                  <span>{isRunningQa ? t('qaRunningAuditBtn') : t('qaRunAuditBtn')}</span>
+                </button>
+              </div>
+            </div>
+
+            {qaReport && (
+              <>
+                {/* Summary Verdict & Section 6 Technical Checklist */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                  <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-white">{t('qaChecklistTitle')}</h3>
+                      <span
+                        className={`text-xs font-semibold ${
+                          qaReport.overallPassed ? 'text-emerald-400' : 'text-amber-400'
+                        }`}
+                      >
+                        {qaReport.overallPassed ? t('qaOverallPass') : t('qaOverallWarn')}
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-[#1f2230] text-xs">
+                      {[
+                        { label: t('qaCheckGpu'), ok: qaReport.gpuOnlyVerified },
+                        { label: t('qaCheckReduced'), ok: qaReport.reducedMotionVerified },
+                        { label: t('qaCheckCls'), ok: qaReport.zeroLayoutShiftVerified },
+                      ].map((chk) => (
+                        <div key={chk.label} className="py-2.5 flex items-center justify-between gap-2">
+                          <span className="text-zinc-300">{chk.label}</span>
+                          {chk.ok ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                          )}
+                        </div>
+                      ))}
+                      <div className="py-2.5 flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                        <span>Benchmark Stats ({qaReport.sampledFrames} frames, {qaReport.stressLayersTested} layers)</span>
+                        <span className="font-mono-numbers text-zinc-200" dir="ltr">
+                          {qaReport.measuredFps} FPS · P95 {qaReport.p95FrameMs}ms · {qaReport.jankPct}% jank
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-3">
+                    <h3 className="text-sm font-semibold text-white">{t('qaCheckBrowsers')}</h3>
+                    <div className="divide-y divide-[#1f2230] text-xs">
+                      {qaReport.browserMatrix.map((row) => (
+                        <div key={row.browser} className="py-2.5 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-medium text-zinc-100">{row.browser}</div>
+                            <div className="text-[11px] text-zinc-500 font-mono" dir="ltr">
+                              GPU: {row.gpuCompositing} · WebM: {row.mediaRecorderWebm} · ReducedMotion: {row.reducedMotionMedia}
+                            </div>
+                          </div>
+                          <span className={row.status === 'pass' ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
+                            {row.status.toUpperCase()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </div>
+
+                {/* Per-Animation QA Results Table */}
+                <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-start">
+                      <thead>
+                        <tr className="border-b border-[#1f2230] bg-[#13151e] text-[11px] text-zinc-400">
+                          <th className="py-2.5 px-4 font-medium text-start">{t('qaTableAnimCol')}</th>
+                          <th className="py-2.5 px-3 font-medium text-start">{t('qaTableFpsCol')}</th>
+                          <th className="py-2.5 px-3 font-medium text-start">{t('qaTableIssuesCol')}</th>
+                          <th className="py-2.5 px-4 font-medium text-start">{t('qaTableResultCol')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1f2230]">
+                        {qaReport.items.map((item) => {
+                          const issues = lang === 'fa' ? item.issuesFa : item.issuesEn;
+                          const isDisabled = item.category && !motionConfig.categories[item.category];
+                          return (
+                            <tr key={item.id} className="hover:bg-[#13151e]">
+                              <td className="py-2.5 px-4 font-medium text-zinc-100">
+                                {lang === 'fa' ? item.nameFa : item.nameEn}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono-numbers text-zinc-300" dir="ltr">
+                                {item.measuredFps} / {item.targetFps} FPS
+                              </td>
+                              <td className="py-2.5 px-3 text-zinc-400">
+                                {issues.length > 0 ? issues.join(' · ') : '—'}
+                              </td>
+                              <td className="py-2.5 px-4">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`font-semibold uppercase text-[11px] ${
+                                      item.status === 'pass'
+                                        ? 'text-emerald-400'
+                                        : item.status === 'warn'
+                                        ? 'text-amber-400'
+                                        : 'text-rose-400'
+                                    }`}
+                                  >
+                                    {item.status}
+                                  </span>
+                                  {item.category && !isDisabled && item.status !== 'pass' && (
+                                    <button
+                                      onClick={() => {
+                                        disableCategory(item.category!);
+                                        handleRunQaAudit();
+                                      }}
+                                      className="px-2 py-0.5 rounded bg-rose-950/50 border border-rose-500/40 text-rose-200 text-[10px]"
+                                    >
+                                      {t('qaDisableModuleBtn')}
+                                    </button>
+                                  )}
+                                  {isDisabled && (
+                                    <span className="text-[10px] text-zinc-500">{t('qaModuleDisabledTag')}</span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </>
+            )}
+          </div>
+        ) : (
+        <>
 
         {/* Project-Wide Metric Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#1f2230] border border-[#1f2230] rounded-xl overflow-hidden">
@@ -364,6 +611,8 @@ export const StudioReportsPage: React.FC<StudioReportsPageProps> = ({
             </section>
           </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

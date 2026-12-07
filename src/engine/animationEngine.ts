@@ -215,6 +215,33 @@ export function getGlobalLayerTransform(
 }
 
 /**
+ * Evaluates instantaneous sub-frame velocity (px/frame) for velocity-proportional motion blur
+ */
+export function evaluateLayerVelocity(
+  layer: Layer,
+  allLayers: Layer[],
+  currentFrame: number
+): { vx: number; vy: number; speed: number } {
+  const delta = 0.35;
+  const fPrev = Math.max(0, currentFrame - delta);
+  const fNext = currentFrame + delta;
+  const span = Math.max(0.05, fNext - fPrev);
+
+  const tPrev = getGlobalLayerTransform(layer, allLayers, fPrev);
+  const tNext = getGlobalLayerTransform(layer, allLayers, fNext);
+
+  const vx = (tNext.x - tPrev.x) / span;
+  const vy = (tNext.y - tPrev.y) / span;
+  const speed = Math.hypot(vx, vy);
+
+  return {
+    vx: Number.isFinite(vx) ? vx : 0,
+    vy: Number.isFinite(vy) ? vy : 0,
+    speed: Number.isFinite(speed) ? speed : 0,
+  };
+}
+
+/**
  * Computes motion path points across a frame range for a layer
  */
 export function computeMotionPathPoints(

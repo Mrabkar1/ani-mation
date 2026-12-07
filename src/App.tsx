@@ -56,8 +56,9 @@ import { AssetsLibraryPage } from './components/pages/AssetsLibraryPage';
 import { RenderExportPage } from './components/pages/RenderExportPage';
 import { StudioSettingsPage } from './components/pages/StudioSettingsPage';
 
-// Global Quick Overlay
+// Global Quick Overlay & Motion Stage
 import { CommandPalette } from './components/modals/CommandPalette';
+import { PageStageTransition } from './motion/motionPrimitives';
 
 export default function App() {
   const [project, setProject] = useState<Project>(INITIAL_PROJECT);
@@ -1237,7 +1238,8 @@ export default function App() {
 
         {/* Active Dedicated Page */}
         <main className="flex-1 flex overflow-hidden min-w-0">
-          {activeWorkspace === 'overview' && (
+          <PageStageTransition pageKey={isProductionStagePage ? 'production-stage' : activeWorkspace}>
+            {activeWorkspace === 'overview' && (
             <StudioOverviewPage
               project={project}
               activeScene={activeScene}
@@ -1496,6 +1498,7 @@ export default function App() {
               )}
             </div>
           )}
+          </PageStageTransition>
         </main>
 
         {/* Optional Quick AI Assistant Drawer */}

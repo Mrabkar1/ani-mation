@@ -13,7 +13,9 @@ import {
   getGlobalLayerTransform,
   computeMotionPathPoints,
   solveCharacterRigBones,
+  evaluateLayerVelocity,
 } from '../../engine/animationEngine';
+import { useMotionSystem } from '../../motion/MotionSystemContext';
 import {
   Grid,
   Maximize2,
@@ -98,6 +100,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [initialTransform, setInitialTransform] = useState<LayerTransform | null>(null);
   const [activeHandle, setActiveHandle] = useState<string | null>(null);
 
+  const { config, isCategoryActive, effectiveReducedMotion } = useMotionSystem();
+  const motionBlurActive = isCategoryActive('canvasMotionBlur') && !effectiveReducedMotion;
+  const parallaxActive = isCategoryActive('parallaxDepth') && !effectiveReducedMotion;
+  const [parallaxOffset, setParallaxOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
   const selectedLayer = layers.find((l) => l.id === selectedLayerId);
 
   // Auto-fit canvas on initial mount
@@ -160,6 +167,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           scaleY: Number((initialTransform.scaleY * factor).toFixed(2)),
         });
       }
+      return;
+    }
+
+    if (parallaxActive && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        const strength = 10 * config.parallaxStrength * config.intensity;
+        setParallaxOffset({
+          x: Number((nx * strength).toFixed(2)),
+          y: Number((ny * strength).toFixed(2)),
+        });
+      }
     }
   };
 
@@ -211,6 +232,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
+      onMouseLeave={() => setParallaxOffset({ x: 0, y: 0 })}
       onWheel={handleWheel}
       className="relative flex-1 h-full bg-[#0a0b0f] overflow-hidden select-none cursor-default flex items-center justify-center"
     >
@@ -484,7 +506,38 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         {layers.map((layer) => {
           if (!layer.visible) return null;
           const t = getGlobalLayerTransform(layer, layers, currentFrame);
-          const isSelected = layer.id === selectedLayerId;
+          const vel = motionBlurActive
+            ? evaluateLayerVelocity(layer, layers, currentFrame)
+            : { vx: 0, vy: 0, speed: 0 };
+          const motionBlurPx =
+            motionBlurActive && vel.speed > 1.4
+              ? Math.min(5.5, Number((vel.speed * 0.14 * config.intensity).toFixed(2)))
+              : 0;
+
+          const depthFactor = !parallaxActive || layer.locked
+            ? 0
+            : layer.type === 'vector'
+            ? 0.35
+            : layer.type === 'text'
+            ? 0.55
+            : layer.type === 'character'
+            ? 1.0
+            : 0.75;
+          const px = parallaxOffset.x * depthFactor;
+          const py = parallaxOffset.y * depthFactor;
+
+          const effectFilters = layer.effects
+            .filter((eff) => eff.enabled)
+            .map((eff) => {
+              if (eff.type === 'blur') return `blur(${eff.intensity * 12}px)`;
+              if (eff.type === 'glow') return `drop-shadow(0 0 ${eff.intensity * 16}px ${layer.fill || '#8b5cf6'})`;
+              return '';
+            })
+            .filter(Boolean);
+
+          if (motionBlurPx > 0) {
+            effectFilters.push(`blur(${motionBlurPx}px)`);
+          }
 
           return (
             <div
@@ -497,17 +550,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 position: 'absolute',
                 left: `${t.x}px`,
                 top: `${t.y}px`,
-                transform: `translate(-${t.anchorX * 100}%, -${t.anchorY * 100}%) rotate(${t.rotation}deg) scale(${t.scaleX}, ${t.scaleY})`,
+                transform: `translate3d(${px}px, ${py}px, 0) translate(-${t.anchorX * 100}%, -${t.anchorY * 100}%) rotate(${t.rotation}deg) scale(${t.scaleX}, ${t.scaleY})`,
                 opacity: t.opacity,
                 mixBlendMode: layer.blendMode as any,
-                filter: layer.effects
-                  .filter((eff) => eff.enabled)
-                  .map((eff) => {
-                    if (eff.type === 'blur') return `blur(${eff.intensity * 12}px)`;
-                    if (eff.type === 'glow') return `drop-shadow(0 0 ${eff.intensity * 16}px ${layer.fill || '#8b5cf6'})`;
-                    return '';
-                  })
-                  .join(' '),
+                filter: effectFilters.length > 0 ? effectFilters.join(' ') : undefined,
               }}
               className={`transition-opacity duration-75 ${
                 viewMode === 'wireframe' ? 'border border-violet-400 bg-transparent' : ''

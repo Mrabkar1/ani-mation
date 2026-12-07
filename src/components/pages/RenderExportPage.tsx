@@ -19,6 +19,7 @@ import {
   USE_CASE_PROFILES,
 } from '../../data/videoProfiles';
 import { exportSceneFrameToPng, exportSceneToWebM } from '../../engine/videoExporter';
+import { useMotionSystem } from '../../motion/MotionSystemContext';
 
 interface RenderExportPageProps {
   project: Project;
@@ -38,6 +39,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
   onUpdateOutputProfile,
 }) => {
   const { lang, t } = useI18n();
+  const { isCategoryActive } = useMotionSystem();
   const [activeTab, setActiveTab] = useState<'export' | 'profiles'>('export');
   const [resolution, setResolution] = useState<ResolutionPresetId>(
     project.settings?.resolution || '1080p'
@@ -107,7 +109,8 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
           (cur, pct) => {
             setCurrentRenderFrame(cur);
             setProgress(pct);
-          }
+          },
+          { motionBlurEnabled: isCategoryActive('canvasMotionBlur') }
         );
         setRenderedFileUrl(URL.createObjectURL(result.blob));
         setRenderedKind('webm');

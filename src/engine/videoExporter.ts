@@ -1,5 +1,5 @@
 import { Layer, Scene } from '../types/animation';
-import { getGlobalLayerTransform } from './animationEngine';
+import { getGlobalLayerTransform, evaluateLayerVelocity } from './animationEngine';
 
 function getActivePhoneme(layer: Layer, frame: number): 'Rest' | 'A' | 'E' | 'O' | 'M' {
   let active = layer.rig?.currentPhoneme || 'Rest';
@@ -282,7 +282,8 @@ export function drawSceneFrameToCanvas(
   outWidth: number,
   outHeight: number,
   stageWidth = 960,
-  stageHeight = 540
+  stageHeight = 540,
+  options?: { motionBlurEnabled?: boolean }
 ) {
   ctx.save();
   ctx.fillStyle = '#0d0e14';
@@ -319,15 +320,26 @@ export function drawSceneFrameToCanvas(
       ctx.globalCompositeOperation = 'overlay';
     }
 
-    // Apply glow / blur effects if enabled
+    // Apply glow / blur effects + optional velocity-proportional motion blur
+    const filters: string[] = [];
     for (const eff of layer.effects || []) {
       if (!eff.enabled) continue;
       if (eff.type === 'glow') {
         ctx.shadowColor = layer.fill || '#8b5cf6';
         ctx.shadowBlur = eff.intensity * 18;
       } else if (eff.type === 'blur') {
-        ctx.filter = `blur(${Math.round(eff.intensity * 10)}px)`;
+        filters.push(`blur(${Math.round(eff.intensity * 10)}px)`);
       }
+    }
+    if (options?.motionBlurEnabled) {
+      const vel = evaluateLayerVelocity(layer, scene.layers, frame);
+      if (vel.speed > 1.2) {
+        const blurPx = Math.min(5.5, Number((vel.speed * 0.14).toFixed(2)));
+        filters.push(`blur(${blurPx}px)`);
+      }
+    }
+    if (filters.length > 0) {
+      ctx.filter = filters.join(' ');
     }
 
     ctx.translate(t.x, t.y);
@@ -401,7 +413,8 @@ export async function exportSceneToWebM(
   startFrame: number,
   endFrame: number,
   quality: number,
-  onProgress?: (currentFrame: number, pct: number) => void
+  onProgress?: (currentFrame: number, pct: number) => void,
+  options?: { motionBlurEnabled?: boolean }
 ): Promise<{ blob: Blob; mimeType: string; totalFrames: number }> {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('MediaRecorder is not supported in this browser.');
@@ -440,7 +453,7 @@ export async function exportSceneToWebM(
   const frameDurationMs = 1000 / safeFps;
 
   // Draw initial frame before starting recorder so frame 0 is never black
-  drawSceneFrameToCanvas(ctx, scene, startFrame, outWidth, outHeight, stageWidth, stageHeight);
+  drawSceneFrameToCanvas(ctx, scene, startFrame, outWidth, outHeight, stageWidth, stageHeight, options);
 
   return new Promise((resolve, reject) => {
     recorder.onerror = () => reject(new Error('Video recording failed.'));
@@ -460,7 +473,7 @@ export async function exportSceneToWebM(
       const current = Math.min(endFrame, startFrame + frameOffset);
 
       if (current !== lastDrawn) {
-        drawSceneFrameToCanvas(ctx, scene, current, outWidth, outHeight, stageWidth, stageHeight);
+        drawSceneFrameToCanvas(ctx, scene, current, outWidth, outHeight, stageWidth, stageHeight, options);
         lastDrawn = current;
       }
 

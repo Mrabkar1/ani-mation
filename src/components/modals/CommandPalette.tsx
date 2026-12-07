@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, Sparkles, Film, Sliders, Layers, Eye, Download, Play, BarChart3 } from 'lucide-react';
 import { WorkspacePreset, ToolType } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
+import { MotionModalBackdrop, MotionModalCard } from '../../motion/motionPrimitives';
 
 interface CommandPaletteProps {
   onClose: () => void;
@@ -60,8 +61,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 p-4">
-      <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
+    <MotionModalBackdrop className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 p-4">
+      <MotionModalCard className="bg-[#0f1118] border border-[#1f2230] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
         {/* Search Input Bar */}
         <div className="h-12 px-4 bg-[#13151e] border-b border-[#1f2230] flex items-center gap-3">
           <Search className="w-4 h-4 text-zinc-400" />
@@ -103,7 +104,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ))
           )}
         </div>
-      </div>
-    </div>
+      </MotionModalCard>
+    </MotionModalBackdrop>
   );
 };

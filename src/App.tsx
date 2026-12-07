@@ -19,6 +19,7 @@ import {
   Scene,
 } from './types/animation';
 import { INITIAL_PROJECT, INITIAL_LAYERS, INITIAL_AUDIO_TRACKS } from './data/initialProject';
+import { SAMPLE_ANIMATIONS } from './data/sampleAnimations';
 import { commandManager, ICommand } from './engine/commandManager';
 import { AiApplyResult, applyAiCommands } from './engine/aiCommands';
 import { applyPresetToLayer } from './engine/motionPresets';
@@ -1034,6 +1035,66 @@ export default function App() {
     }));
   };
 
+  const handleLoadSampleAnimation = (
+    sampleId: string,
+    targetWorkspace: 'animation' | 'decoupage'
+  ) => {
+    const preset = SAMPLE_ANIMATIONS.find((item) => item.id === sampleId);
+    if (!preset) return;
+    const newScene = preset.buildScene();
+    const firstEditable =
+      newScene.layers.find((l) => l.type === 'character') ||
+      newScene.layers.find((l) => !l.locked) ||
+      newScene.layers[0];
+
+    executeCommand(
+      `Load Test Animation: ${newScene.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          fps: preset.fps,
+          totalFrames: preset.durationFrames,
+          workArea: { start: 0, end: preset.durationFrames },
+          currentFrame: 0,
+          isPlaying: true,
+          scenes: [...prev.scenes, newScene],
+          activeSceneId: newScene.id,
+        }));
+        setSelectedLayerId(firstEditable?.id || null);
+        setIsGraphEditorOpen(false);
+        setActiveWorkspace(targetWorkspace);
+      },
+      () => {}
+    );
+  };
+
+  const handleImportAllSamples = () => {
+    const builtScenes = SAMPLE_ANIMATIONS.map((s) => s.buildScene());
+    const firstScene = builtScenes[0];
+    if (!firstScene) return;
+    const firstEditable =
+      firstScene.layers.find((l) => l.type === 'character') ||
+      firstScene.layers.find((l) => !l.locked) ||
+      firstScene.layers[0];
+
+    executeCommand(
+      'Import All Test Animations',
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          totalFrames: 120,
+          workArea: { start: 0, end: 120 },
+          currentFrame: 0,
+          isPlaying: false,
+          scenes: [...prev.scenes, ...builtScenes],
+          activeSceneId: firstScene.id,
+        }));
+        setSelectedLayerId(firstEditable?.id || null);
+      },
+      () => {}
+    );
+  };
+
   // AI Decoupage Pipeline Execution
   const handleApplyDecoupageToScene = (
     sceneTitle: string,
@@ -1149,6 +1210,8 @@ export default function App() {
               onDuplicateScene={duplicateScene}
               onDeleteScene={deleteScene}
               onNavigate={setActiveWorkspace}
+              onLoadSampleAnimation={handleLoadSampleAnimation}
+              onImportAllSamples={handleImportAllSamples}
             />
           )}
 

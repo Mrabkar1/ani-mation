@@ -593,6 +593,18 @@ function renderLayerGraphic(
           />
         );
       }
+      if (layer.shapeSubtype === 'star') {
+        return (
+          <svg width={w} height={h} viewBox="0 0 100 100" className="overflow-visible">
+            <polygon
+              points="50,5 63,36 96,38 70,60 79,93 50,74 21,93 30,60 4,38 37,36"
+              fill={layer.fill || '#f59e0b'}
+              stroke={layer.stroke || '#fef08a'}
+              strokeWidth={layer.strokeWidth || 2}
+            />
+          </svg>
+        );
+      }
       if (layer.shapeSubtype === 'polygon') {
         return (
           <svg width={w} height={h} viewBox="0 0 100 100" className="overflow-visible">
@@ -617,16 +629,38 @@ function renderLayerGraphic(
         />
       );
 
-    case 'character':
+    case 'character': {
+      // Evaluate current phoneme from lipSyncTrack if present, otherwise fallback to static currentPhoneme
+      let activePhoneme = layer.rig?.currentPhoneme || 'Rest';
+      if (layer.rig?.lipSyncTrack && layer.rig.lipSyncTrack.length > 0) {
+        const sorted = [...layer.rig.lipSyncTrack].sort((a, b) => a.frame - b.frame);
+        const match = [...sorted].reverse().find((k) => k.frame <= currentFrame);
+        if (match) activePhoneme = match.phoneme;
+      }
+      const mouthClass =
+        activePhoneme === 'A'
+          ? 'w-5 h-3 rounded-full bg-cyan-300'
+          : activePhoneme === 'O'
+          ? 'w-3.5 h-3.5 rounded-full bg-cyan-300'
+          : activePhoneme === 'E'
+          ? 'w-6 h-1.5 rounded-full bg-cyan-300'
+          : activePhoneme === 'M'
+          ? 'w-4 h-0.5 rounded-full bg-cyan-400'
+          : 'w-3.5 h-0.5 rounded-full bg-zinc-500';
+
       // Procedural stylized Cyberpunk character vector puppet
       return (
         <div className="relative w-40 h-64 pointer-events-auto">
           {/* Head & Glowing Visor */}
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-violet-500 shadow-md flex items-center justify-center">
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-violet-500 shadow-md flex flex-col items-center justify-center gap-1.5 pt-1">
             {/* Cyber Visor */}
             <div className="w-9 h-3.5 bg-cyan-400 rounded-sm shadow-[0_0_8px_#06b6d4] flex items-center justify-between px-1">
               <span className="w-1 h-1 bg-white rounded-full" />
               <span className="text-[7px] text-zinc-900 font-mono font-black">HUD</span>
+            </div>
+            {/* Animated Mouth Viseme */}
+            <div className="h-3.5 flex items-center justify-center">
+              <div className={`${mouthClass} transition-all duration-75 shadow-[0_0_6px_rgba(34,211,238,0.65)]`} />
             </div>
           </div>
 
@@ -645,6 +679,7 @@ function renderLayerGraphic(
           <div className="absolute top-40 right-8 w-6 h-20 bg-zinc-800 rounded-full border border-zinc-700"></div>
         </div>
       );
+    }
 
     case 'vector':
       if (layer.id === 'layer-ground-grid') {

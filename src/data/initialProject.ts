@@ -1,4 +1,5 @@
 import { Project, Layer, Asset, Shot, AudioTrack } from '../types/animation';
+import { SERVER_ROOM_LAYERS } from './sampleAnimations';
 
 export const INITIAL_ASSETS: Asset[] = [
   {
@@ -543,8 +544,8 @@ export const INITIAL_PROJECT: Project = {
           },
         },
       ],
-      layers: [],
-      audioTracks: [],
+      layers: SERVER_ROOM_LAYERS,
+      audioTracks: INITIAL_AUDIO_TRACKS,
       directorStyle: 'Christopher Nolan (High Tension IMAX)',
       atmosphere: {
         lighting: 'noir-contrast',

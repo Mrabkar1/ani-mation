@@ -688,6 +688,25 @@ export const TRANSLATIONS = {
     snappingToggle: 'Timeline Keyframe Snapping',
     totalFramesSettingLabel: 'Timeline Length (Frames)',
     applySettingsFeedback: 'Project settings updated.',
+
+    // Sample / Test Animations
+    testAnimationsTitle: 'Ready-to-Play Test Animations',
+    testAnimationsSub: 'Load pre-keyframed scenes to test physics, skeletal rigs, lip-sync, motion graphs, and camera decoupage.',
+    loadAndPlayTest: 'Load & Play',
+    openInDirector: 'Directing',
+    loadAllTestsBtn: 'Import All 4 Tests',
+    sampleCatPhysics: 'Squash & Stretch',
+    sampleCatMotion: 'Parent-Child Orbit',
+    sampleCatRigLipSync: 'Rig & Lip-Sync',
+    sampleCatParallax: 'Parallax & Camera',
+    sampleBounceTitle: 'Parkour Jump & Energy Orb',
+    sampleBounceDesc: 'Full character leap arc with squash-and-stretch deformation and bouncing plasma orb.',
+    sampleSolarTitle: 'Orbital Gyroscope Hierarchy',
+    sampleSolarDesc: '4-level parent-child rotation rig with bezier speed curves and kinetic typography.',
+    sampleDialogueTitle: 'Dialogue & Lip-Sync Stage',
+    sampleDialogueDesc: 'Close-up character rig with 15-keyframe viseme mouth track and audio meters.',
+    sampleSynthwaveTitle: 'Synthwave Sunset Cruise',
+    sampleSynthwaveDesc: 'Multi-speed parallax mountain vectors, rising sun, and jet-trail craft flight.',
   },
   fa: {
     // Top Navigation & Status
@@ -1376,6 +1395,25 @@ export const TRANSLATIONS = {
     snappingToggle: 'چسبندگی هوشمند کی‌فریم‌ها (Snapping)',
     totalFramesSettingLabel: 'طول تایم‌لاین (تعداد فریم)',
     applySettingsFeedback: 'تنظیمات پروژه اعمال شد.',
+
+    // Sample / Test Animations
+    testAnimationsTitle: 'انیمیشن‌های آماده برای تست سیستم',
+    testAnimationsSub: 'سکانس‌های از پیش کی‌فریم‌شده برای آزمایش فیزیک حرکت، ریگ کاراکتر، لیپ‌سینک، نمودار حرکت و کارگردانی.',
+    loadAndPlayTest: 'اجرا و پخش',
+    openInDirector: 'نمایش در کارگردانی',
+    loadAllTestsBtn: 'افزودن هر ۴ انیمیشن تست',
+    sampleCatPhysics: 'فیزیک جهش و کشش',
+    sampleCatMotion: 'سلسله‌مراتب مداری',
+    sampleCatRigLipSync: 'ریگ و لیپ‌سینک',
+    sampleCatParallax: 'پارالاکس و دوربین',
+    sampleBounceTitle: 'پرش پارکور و گوی انرژی',
+    sampleBounceDesc: 'قوس پرش کامل کاراکتر همراه با تغییر فرم فشرده‌سازی/کشش و جهش گوی پلاسمایی.',
+    sampleSolarTitle: 'سیستم مداری و سلسله‌مراتب لایه',
+    sampleSolarDesc: 'چرخش چندسطحی والد و فرزند با منحنی‌های بزیه و تایپوگرافی متحرک.',
+    sampleDialogueTitle: 'استیج دیالوگ و همگام‌سازی لب',
+    sampleDialogueDesc: 'نمای نزدیک کاراکتر با ۱۵ کی‌فریم حرکت لب (Viseme) و اکولایزر صدا.',
+    sampleSynthwaveTitle: 'پرواز غروب سینث‌ویو',
+    sampleSynthwaveDesc: 'کوه‌های برداری پارالاکس چندسرعته، طلوع خورشید و پرواز سفینه با رد پلاسما.',
   },
 } as const;
 

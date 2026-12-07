@@ -317,7 +317,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
                     filter: `${effectsFilter}${blurStr}`.trim() || undefined,
                   }}
                 >
-                  {renderPreviewLayer(layer)}
+                  {renderPreviewLayer(layer, currentFrame)}
                 </div>
               );
             })
@@ -542,7 +542,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
   );
 };
 
-function renderPreviewLayer(layer: Layer) {
+function renderPreviewLayer(layer: Layer, currentFrame: number) {
   switch (layer.type) {
     case 'text':
       return (
@@ -574,6 +574,18 @@ function renderPreviewLayer(layer: Layer) {
           />
         );
       }
+      if (layer.shapeSubtype === 'star') {
+        return (
+          <svg width={w} height={h} viewBox="0 0 100 100" className="overflow-visible">
+            <polygon
+              points="50,5 63,36 96,38 70,60 79,93 50,74 21,93 30,60 4,38 37,36"
+              fill={layer.fill || '#f59e0b'}
+              stroke={layer.stroke || '#fef08a'}
+              strokeWidth={layer.strokeWidth || 2}
+            />
+          </svg>
+        );
+      }
       if (layer.shapeSubtype === 'polygon') {
         return (
           <svg width={w} height={h} viewBox="0 0 100 100" className="overflow-visible">
@@ -598,11 +610,30 @@ function renderPreviewLayer(layer: Layer) {
         />
       );
     }
-    case 'character':
+    case 'character': {
+      let activePhoneme = layer.rig?.currentPhoneme || 'Rest';
+      if (layer.rig?.lipSyncTrack && layer.rig.lipSyncTrack.length > 0) {
+        const sorted = [...layer.rig.lipSyncTrack].sort((a, b) => a.frame - b.frame);
+        const match = [...sorted].reverse().find((k) => k.frame <= currentFrame);
+        if (match) activePhoneme = match.phoneme;
+      }
+      const mouthClass =
+        activePhoneme === 'A'
+          ? 'w-5 h-3 rounded-full bg-cyan-300'
+          : activePhoneme === 'O'
+          ? 'w-3.5 h-3.5 rounded-full bg-cyan-300'
+          : activePhoneme === 'E'
+          ? 'w-6 h-1.5 rounded-full bg-cyan-300'
+          : activePhoneme === 'M'
+          ? 'w-4 h-0.5 rounded-full bg-cyan-400'
+          : 'w-3.5 h-0.5 rounded-full bg-zinc-500';
       return (
         <div className="relative w-40 h-64">
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-violet-500 shadow-md flex items-center justify-center">
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-violet-500 shadow-md flex flex-col items-center justify-center gap-1.5 pt-1">
             <div className="w-9 h-3.5 bg-cyan-400 rounded-sm shadow-[0_0_8px_#06b6d4]" />
+            <div className="h-3 flex items-center justify-center">
+              <div className={mouthClass} />
+            </div>
           </div>
           <div className="absolute top-16 left-1/2 -translate-x-1/2 w-20 h-24 bg-gradient-to-b from-zinc-900 to-zinc-950 rounded-xl border border-zinc-700 shadow-xl flex items-center justify-center">
             <div className="w-6 h-6 rounded-full bg-violet-600 border border-violet-300 shadow-[0_0_10px_#8b5cf6]" />
@@ -611,6 +642,7 @@ function renderPreviewLayer(layer: Layer) {
           <div className="absolute top-40 right-8 w-6 h-20 bg-zinc-800 rounded-full border border-zinc-700" />
         </div>
       );
+    }
     case 'vector':
       if (layer.id === 'layer-ground-grid') {
         return (
@@ -646,8 +678,20 @@ function renderPreviewLayer(layer: Layer) {
       if (layer.vectorShapes && layer.vectorShapes.length > 0) {
         const vw = layer.width || 960;
         const vh = layer.height || 540;
+        const gradId = `vfgrad-${layer.id.replace(/[^A-Za-z0-9_-]/g, '')}`;
         return (
           <svg width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`}>
+            {layer.gradientStops && (
+              <>
+                <defs>
+                  <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={layer.gradientStops[0]} />
+                    <stop offset="100%" stopColor={layer.gradientStops[1]} />
+                  </linearGradient>
+                </defs>
+                <rect width={vw} height={vh} fill={`url(#${gradId})`} />
+              </>
+            )}
             {layer.vectorShapes.map((s, i) => (
               <path key={i} d={s.d} fill={s.fill} opacity={s.opacity} />
             ))}

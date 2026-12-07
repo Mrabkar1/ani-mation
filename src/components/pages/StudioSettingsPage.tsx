@@ -1,11 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Settings, Keyboard, Server, RefreshCw, Languages } from 'lucide-react';
-import { Project } from '../../types/animation';
+import { Settings, Keyboard, Server, RefreshCw, Languages, Clapperboard } from 'lucide-react';
+import { FrameRatePreset, Project, ResolutionPresetId } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
+import {
+  COMBO_QUALITY_PRESETS,
+  FRAME_RATE_OPTIONS,
+  RESOLUTION_PRESETS,
+  USE_CASE_PROFILES,
+} from '../../data/videoProfiles';
 
 interface StudioSettingsPageProps {
   project: Project;
   onUpdateProjectSpecs: (updates: Partial<Pick<Project, 'fps' | 'totalFrames' | 'width' | 'height' | 'loop' | 'snapping'>>) => void;
+  onUpdateOutputProfile?: (resolution: ResolutionPresetId, fps: FrameRatePreset) => void;
 }
 
 interface HealthResponse {
@@ -19,6 +26,7 @@ interface HealthResponse {
 export const StudioSettingsPage: React.FC<StudioSettingsPageProps> = ({
   project,
   onUpdateProjectSpecs,
+  onUpdateOutputProfile,
 }) => {
   const { lang, setLang, t } = useI18n();
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -48,6 +56,12 @@ export const StudioSettingsPage: React.FC<StudioSettingsPageProps> = ({
 
   const updateField = (updates: Partial<Pick<Project, 'fps' | 'totalFrames' | 'width' | 'height' | 'loop' | 'snapping'>>) => {
     onUpdateProjectSpecs(updates);
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 1800);
+  };
+
+  const applyProfile = (res: ResolutionPresetId, fpsVal: FrameRatePreset) => {
+    onUpdateOutputProfile?.(res, fpsVal);
     setSavedToast(true);
     setTimeout(() => setSavedToast(false), 1800);
   };
@@ -161,19 +175,50 @@ export const StudioSettingsPage: React.FC<StudioSettingsPageProps> = ({
             </div>
 
             <div>
-              <label className="text-[11px] text-zinc-400 block mb-1">{t('framerateFps')}</label>
-              <div className="flex items-center gap-1.5 bg-[#090a0f] p-1 rounded-lg border border-[#1f2230]" dir="ltr">
-                {[24, 30, 60].map((rate) => (
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] text-zinc-400">{t('outputResolutionLabel')}</label>
+                <span className="text-[10px] font-mono-numbers text-zinc-500" dir="ltr">
+                  {project.settings?.width || 1920} × {project.settings?.height || 1080}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5" dir="ltr">
+                {RESOLUTION_PRESETS.slice(0, 6).map((res) => (
                   <button
-                    key={rate}
-                    onClick={() => updateField({ fps: rate })}
-                    className={`flex-1 py-1.5 rounded-md font-mono-numbers text-xs font-semibold transition-colors ${
-                      project.fps === rate
+                    key={res.id}
+                    onClick={() => applyProfile(res.id, (project.fps as FrameRatePreset) || 24)}
+                    className={`py-1.5 px-2 rounded-md border font-mono-numbers text-xs font-semibold transition-colors ${
+                      project.settings?.resolution === res.id
+                        ? 'bg-violet-600 border-violet-500 text-white'
+                        : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {res.id}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] text-zinc-400">{t('framerateFps')}</label>
+                <span className="text-[10px] font-mono-numbers text-zinc-500" dir="ltr">
+                  24–120 FPS
+                </span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 bg-[#090a0f] p-1 rounded-lg border border-[#1f2230]" dir="ltr">
+                {FRAME_RATE_OPTIONS.map((rate) => (
+                  <button
+                    key={rate.value}
+                    onClick={() =>
+                      applyProfile(project.settings?.resolution || '1080p', rate.value)
+                    }
+                    className={`py-1.5 rounded-md font-mono-numbers text-xs font-semibold transition-colors ${
+                      project.fps === rate.value
                         ? 'bg-violet-600 text-white'
                         : 'text-zinc-400 hover:text-white hover:bg-[#161925]'
                     }`}
                   >
-                    {rate} FPS
+                    {rate.value}
                   </button>
                 ))}
               </div>
@@ -266,6 +311,75 @@ export const StudioSettingsPage: React.FC<StudioSettingsPageProps> = ({
             </section>
           </div>
         </div>
+
+        {/* Use-Case Profiles & Quality Presets Matrix */}
+        <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <Clapperboard className="w-4 h-4 text-cyan-400" />
+                <span>{t('useCaseProfilesHeading')}</span>
+              </h2>
+              <p className="text-[11px] text-zinc-400 mt-0.5">{t('applyProfileHint')}</p>
+            </div>
+            <span className="text-xs font-mono-numbers text-violet-300" dir="ltr">
+              {project.settings?.resolution || '1080p'} · {project.fps} FPS
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {USE_CASE_PROFILES.map((uc) => {
+              const active = uc.variants
+                ? uc.variants.some(
+                    (v) => v.resolution === project.settings?.resolution && v.fps === project.fps
+                  )
+                : project.settings?.resolution === uc.resolution && project.fps === uc.fps;
+              return (
+                <button
+                  key={uc.id}
+                  onClick={() => applyProfile(uc.resolution, uc.fps)}
+                  className={`p-3 rounded-lg border text-start transition-colors flex flex-col gap-1 ${
+                    active
+                      ? 'bg-violet-600/20 border-violet-500/70 text-white'
+                      : 'bg-[#090a0f] border-[#1f2230] text-zinc-300 hover:bg-[#141722]'
+                  }`}
+                >
+                  <span className="text-xs font-semibold text-white">
+                    {lang === 'fa' ? uc.titleFa : uc.titleEn}
+                  </span>
+                  <span className="text-[11px] text-zinc-400 font-mono-numbers" dir="ltr">
+                    {lang === 'fa' ? uc.specLabelFa : uc.specLabelEn}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-2 border-t border-[#1f2230]">
+            {COMBO_QUALITY_PRESETS.map((combo) => {
+              const active =
+                project.settings?.resolution === combo.resolution && project.fps === combo.fps;
+              return (
+                <button
+                  key={combo.id}
+                  onClick={() => applyProfile(combo.resolution, combo.fps)}
+                  className={`p-2 rounded-lg border text-start transition-colors flex flex-col gap-0.5 ${
+                    active
+                      ? 'bg-cyan-500/15 border-cyan-500/60 text-white'
+                      : 'bg-[#090a0f] border-[#1f2230] text-zinc-300 hover:bg-[#141722]'
+                  }`}
+                >
+                  <span className="text-[11px] font-bold font-mono-numbers text-white" dir="ltr">
+                    {combo.title}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 leading-snug">
+                    {lang === 'fa' ? combo.descFa : combo.descEn}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Keyboard Shortcuts Reference */}
         <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-4">

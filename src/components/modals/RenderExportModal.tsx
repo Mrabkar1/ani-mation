@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { Project, RenderSettings } from '../../types/animation';
+import { FrameRatePreset, Project, RenderSettings, ResolutionPresetId } from '../../types/animation';
 import { Download, Film, X, Check, Loader2, AlertTriangle } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import {
+  FRAME_RATE_OPTIONS,
+  RESOLUTION_DIMS_MAP,
+  RESOLUTION_PRESETS,
+} from '../../data/videoProfiles';
 
 interface RenderExportModalProps {
   project: Project;
@@ -9,24 +14,20 @@ interface RenderExportModalProps {
 }
 
 export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, onClose }) => {
-  const { t } = useI18n();
-  const [resolution, setResolution] = useState<'4K' | '1080p' | '720p' | 'Square' | 'Story'>('1080p');
+  const { lang, t } = useI18n();
+  const [resolution, setResolution] = useState<ResolutionPresetId>(
+    project.settings?.resolution || '1080p'
+  );
   const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('json');
-  const [fps, setFps] = useState<number>(project.fps);
-  const [quality, setQuality] = useState<number>(90);
+  const [fps, setFps] = useState<FrameRatePreset>((project.fps as FrameRatePreset) || 24);
+  const [quality, setQuality] = useState<number>(project.settings?.quality || 90);
   const [isRendering, setIsRendering] = useState(false);
   const [progress, setProgress] = useState(0);
   const [currentRenderFrame, setCurrentRenderFrame] = useState(0);
   const [renderedFileUrl, setRenderedFileUrl] = useState<string | null>(null);
 
   const AVAILABLE = new Set(['json']);
-  const RES_DIMS: Record<string, [number, number]> = {
-    '4K': [3840, 2160],
-    '1080p': [1920, 1080],
-    '720p': [1280, 720],
-    Square: [1080, 1080],
-    Story: [1080, 1920],
-  };
+  const RES_DIMS = RESOLUTION_DIMS_MAP;
 
   const startRender = () => {
     if (!AVAILABLE.has(format)) return;
@@ -111,27 +112,25 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
           {/* Resolution Presets */}
           <div>
             <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block mb-1.5">
-              {t('resolutionPreset')}
+              {t('outputResolutionLabel')}
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: '1080p', label: t('res1080'), dims: '1920 × 1080' },
-                { id: '4K', label: t('res4k'), dims: '3840 × 2160' },
-                { id: 'Square', label: t('resSquare'), dims: '1080 × 1080' },
-                { id: 'Story', label: t('resStory'), dims: '1080 × 1920' },
-                { id: '720p', label: t('res720'), dims: '1280 × 720' },
-              ].map((res) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {RESOLUTION_PRESETS.map((res) => (
                 <button
                   key={res.id}
-                  onClick={() => setResolution(res.id as any)}
+                  onClick={() => setResolution(res.id)}
                   className={`p-2 rounded border text-start transition-all ${
                     resolution === res.id
                       ? 'bg-violet-600/20 border-violet-500 text-white'
                       : 'bg-[#181a25] border-[#252839] text-zinc-400 hover:bg-[#202333]'
                   }`}
                 >
-                  <div className="font-semibold text-zinc-200 text-xs">{res.label}</div>
-                  <div className="text-[10px] text-zinc-500 font-mono mt-0.5" dir="ltr">{res.dims}</div>
+                  <div className="font-semibold text-zinc-200 text-xs">
+                    {lang === 'fa' ? res.labelFa : res.labelEn}
+                  </div>
+                  <div className="text-[10px] text-zinc-500 font-mono mt-0.5" dir="ltr">
+                    {res.width} × {res.height}
+                  </div>
                 </button>
               ))}
             </div>
@@ -145,12 +144,14 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
               </label>
               <select
                 value={fps}
-                onChange={(e) => setFps(Number(e.target.value))}
+                onChange={(e) => setFps(Number(e.target.value) as FrameRatePreset)}
                 className="w-full bg-[#181a25] border border-[#252839] rounded p-2 outline-none font-mono text-xs"
               >
-                <option value={24}>{t('fps24Opt')}</option>
-                <option value={30}>{t('fps30Opt')}</option>
-                <option value={60}>{t('fps60Opt')}</option>
+                {FRAME_RATE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {lang === 'fa' ? opt.labelFa : opt.labelEn}
+                  </option>
+                ))}
               </select>
             </div>
 

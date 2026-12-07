@@ -1,31 +1,52 @@
-import React, { useState } from 'react';
-import { Film, Download, Check, Loader2, AlertTriangle } from 'lucide-react';
-import { Project, RenderSettings, Scene } from '../../types/animation';
+import React, { useState, useEffect } from 'react';
+import { Film, Download, Check, Loader2, AlertTriangle, SlidersHorizontal, Clapperboard } from 'lucide-react';
+import { FrameRatePreset, Project, RenderSettings, ResolutionPresetId, Scene } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
+import {
+  COMBO_QUALITY_PRESETS,
+  FRAME_RATE_OPTIONS,
+  RESOLUTION_DIMS_MAP,
+  RESOLUTION_PRESETS,
+  USE_CASE_PROFILES,
+} from '../../data/videoProfiles';
 
 interface RenderExportPageProps {
   project: Project;
   activeScene: Scene;
+  onUpdateOutputProfile?: (resolution: ResolutionPresetId, fps: FrameRatePreset) => void;
 }
 
-export const RenderExportPage: React.FC<RenderExportPageProps> = ({ project, activeScene }) => {
-  const { t } = useI18n();
-  const [resolution, setResolution] = useState<'4K' | '1080p' | '720p' | 'Square' | 'Story'>('1080p');
+export const RenderExportPage: React.FC<RenderExportPageProps> = ({
+  project,
+  activeScene,
+  onUpdateOutputProfile,
+}) => {
+  const { lang, t } = useI18n();
+  const [resolution, setResolution] = useState<ResolutionPresetId>(
+    project.settings?.resolution || '1080p'
+  );
   const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('json');
-  const [fps, setFps] = useState<number>(project.fps);
-  const [quality, setQuality] = useState<number>(90);
+  const [fps, setFps] = useState<FrameRatePreset>(
+    (project.fps as FrameRatePreset) || 24
+  );
+  const [quality, setQuality] = useState<number>(project.settings?.quality || 90);
   const [isRendering, setIsRendering] = useState(false);
   const [progress, setProgress] = useState(0);
   const [currentRenderFrame, setCurrentRenderFrame] = useState(0);
   const [renderedFileUrl, setRenderedFileUrl] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (project.settings?.resolution) setResolution(project.settings.resolution);
+    if (project.fps) setFps(project.fps as FrameRatePreset);
+  }, [project.settings?.resolution, project.fps]);
+
   const AVAILABLE = new Set(['json']);
-  const RES_DIMS: Record<string, [number, number]> = {
-    '4K': [3840, 2160],
-    '1080p': [1920, 1080],
-    '720p': [1280, 720],
-    Square: [1080, 1080],
-    Story: [1080, 1920],
+
+  const applyProfile = (nextRes: ResolutionPresetId, nextFps: FrameRatePreset) => {
+    setResolution(nextRes);
+    setFps(nextFps);
+    setRenderedFileUrl(null);
+    onUpdateOutputProfile?.(nextRes, nextFps);
   };
 
   const startRender = () => {
@@ -35,13 +56,13 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({ project, act
     setCurrentRenderFrame(0);
     if (renderedFileUrl) URL.revokeObjectURL(renderedFileUrl);
     setRenderedFileUrl(null);
-    const [width, height] = RES_DIMS[resolution];
+    const [width, height] = RESOLUTION_DIMS_MAP[resolution] || [1920, 1080];
     const settings: RenderSettings = {
       ...project.settings,
       resolution,
       width,
       height,
-      fps: fps as RenderSettings['fps'],
+      fps,
       quality,
       format,
       frameRange: [project.workArea.start, project.workArea.end],
@@ -64,16 +85,135 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({ project, act
     document.body.removeChild(a);
   };
 
+  const activeDims = RESOLUTION_DIMS_MAP[resolution] || [1920, 1080];
+
   return (
     <div className="flex-1 bg-[#090a0f] overflow-y-auto text-zinc-200 select-none">
-      <div className="max-w-5xl mx-auto px-6 py-7 flex flex-col gap-6">
+      <div className="max-w-6xl mx-auto px-6 py-7 flex flex-col gap-6">
         {/* Header */}
-        <div className="border-b border-[#1f2230] pb-5">
-          <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Film className="w-5 h-5 text-violet-400" />
-            <span>{t('pageRenderTitle')}</span>
-          </h1>
-          <p className="text-xs text-zinc-400 mt-1">{t('pageRenderDesc')}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#1f2230] pb-5">
+          <div>
+            <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
+              <Film className="w-5 h-5 text-violet-400" />
+              <span>{t('pageRenderTitle')}</span>
+            </h1>
+            <p className="text-xs text-zinc-400 mt-1">{t('pageRenderDesc')}</p>
+          </div>
+          <div className="flex items-center gap-2 text-xs font-mono-numbers text-zinc-400" dir="ltr">
+            <span>{t('resolutionRangeBadge')}</span>
+            <span>·</span>
+            <span>{t('fpsRangeBadge')}</span>
+          </div>
+        </div>
+
+        {/* Use-Case Profiles & Quality Presets Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          {/* Combo Quality Presets (720p 30 .. 4K 120) */}
+          <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-cyan-400" />
+                <span>{t('qualityCombosHeading')}</span>
+              </h2>
+              <p className="text-[11px] text-zinc-400 mt-0.5">{t('qualityCombosSub')}</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {COMBO_QUALITY_PRESETS.map((combo) => {
+                const active = resolution === combo.resolution && fps === combo.fps;
+                return (
+                  <button
+                    key={combo.id}
+                    onClick={() => applyProfile(combo.resolution, combo.fps)}
+                    className={`p-2.5 rounded-lg border text-start transition-colors flex flex-col gap-0.5 ${
+                      active
+                        ? 'bg-violet-600/20 border-violet-500/70 text-white'
+                        : 'bg-[#090a0f] border-[#1f2230] text-zinc-300 hover:bg-[#141722]'
+                    }`}
+                  >
+                    <span className="text-xs font-bold font-mono-numbers text-white" dir="ltr">
+                      {combo.title}
+                    </span>
+                    <span className="text-[11px] text-zinc-400">
+                      {lang === 'fa' ? combo.descFa : combo.descEn}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Production Use-Case Profiles */}
+          <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                <Clapperboard className="w-4 h-4 text-violet-400" />
+                <span>{t('useCaseProfilesHeading')}</span>
+              </h2>
+              <p className="text-[11px] text-zinc-400 mt-0.5">{t('useCaseProfilesSub')}</p>
+            </div>
+
+            <div className="divide-y divide-[#1f2230] border border-[#1f2230] rounded-lg overflow-hidden bg-[#090a0f]">
+              {USE_CASE_PROFILES.map((uc) => {
+                const isSelected = uc.variants
+                  ? uc.variants.some((v) => v.resolution === resolution && v.fps === fps)
+                  : resolution === uc.resolution && fps === uc.fps;
+
+                return (
+                  <div
+                    key={uc.id}
+                    className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors ${
+                      isSelected ? 'bg-violet-600/10' : 'hover:bg-[#12141e]'
+                    }`}
+                  >
+                    <button
+                      onClick={() => applyProfile(uc.resolution, uc.fps)}
+                      className="text-start flex-1 min-w-[140px]"
+                    >
+                      <div className="text-xs font-semibold text-zinc-100">
+                        {lang === 'fa' ? uc.titleFa : uc.titleEn}
+                      </div>
+                      <div className="text-[11px] text-zinc-400 mt-0.5">
+                        {lang === 'fa' ? uc.specLabelFa : uc.specLabelEn}
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1 flex-wrap" dir="ltr">
+                      {uc.variants ? (
+                        uc.variants.map((v) => {
+                          const vActive = resolution === v.resolution && fps === v.fps;
+                          return (
+                            <button
+                              key={v.label}
+                              onClick={() => applyProfile(v.resolution, v.fps)}
+                              className={`px-2 py-1 rounded text-[10px] font-mono-numbers border transition-colors whitespace-nowrap ${
+                                vActive
+                                  ? 'bg-violet-600 border-violet-500 text-white font-semibold'
+                                  : 'bg-[#13151e] border-[#1f2230] text-zinc-300 hover:text-white'
+                              }`}
+                            >
+                              {v.label}
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <button
+                          onClick={() => applyProfile(uc.resolution, uc.fps)}
+                          className={`px-2.5 py-1 rounded text-[10px] font-mono-numbers border transition-colors whitespace-nowrap ${
+                            isSelected
+                              ? 'bg-violet-600 border-violet-500 text-white font-semibold'
+                              : 'bg-[#13151e] border-[#1f2230] text-zinc-300 hover:text-white'
+                          }`}
+                        >
+                          {uc.resolution} / {uc.fps}fps
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -107,38 +247,34 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({ project, act
               </div>
             </div>
 
-            {/* Resolution Presets */}
+            {/* Full Resolution Presets (360p to 4K + Square/Story) */}
             <div>
               <label className="text-xs font-semibold text-zinc-300 block mb-2">
-                {t('resolutionPreset')}
+                {t('outputResolutionLabel')}
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {[
-                  { id: '1080p', label: t('res1080'), dims: '1920 × 1080' },
-                  { id: '4K', label: t('res4k'), dims: '3840 × 2160' },
-                  { id: 'Square', label: t('resSquare'), dims: '1080 × 1080' },
-                  { id: 'Story', label: t('resStory'), dims: '1080 × 1920' },
-                  { id: '720p', label: t('res720'), dims: '1280 × 720' },
-                ].map((res) => (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {RESOLUTION_PRESETS.map((res) => (
                   <button
                     key={res.id}
-                    onClick={() => setResolution(res.id as any)}
-                    className={`p-3 rounded-lg border text-start transition-colors ${
+                    onClick={() => applyProfile(res.id, fps)}
+                    className={`p-2.5 rounded-lg border text-start transition-colors ${
                       resolution === res.id
                         ? 'bg-violet-600/20 border-violet-500/70 text-white'
                         : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#141722]'
                     }`}
                   >
-                    <div className="font-semibold text-zinc-100 text-xs">{res.label}</div>
+                    <div className="font-semibold text-zinc-100 text-xs">
+                      {lang === 'fa' ? res.labelFa : res.labelEn}
+                    </div>
                     <div className="text-[11px] text-zinc-500 font-mono-numbers mt-0.5" dir="ltr">
-                      {res.dims}
+                      {res.width} × {res.height}
                     </div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* FPS & Quality */}
+            {/* FPS (24 to 120) & Quality */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-semibold text-zinc-300 block mb-1.5">
@@ -146,12 +282,14 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({ project, act
                 </label>
                 <select
                   value={fps}
-                  onChange={(e) => setFps(Number(e.target.value))}
+                  onChange={(e) => applyProfile(resolution, Number(e.target.value) as FrameRatePreset)}
                   className="w-full bg-[#090a0f] border border-[#1f2230] rounded-lg px-3 py-2 outline-none font-mono text-xs text-zinc-100 focus:border-violet-500"
                 >
-                  <option value={24}>{t('fps24Opt')}</option>
-                  <option value={30}>{t('fps30Opt')}</option>
-                  <option value={60}>{t('fps60Opt')}</option>
+                  {FRAME_RATE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {lang === 'fa' ? opt.labelFa : opt.labelEn}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -241,6 +379,18 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({ project, act
             <p className="text-[11px] text-zinc-400 leading-relaxed">{t('exportBundleDesc')}</p>
 
             <div className="divide-y divide-[#1f2230] text-xs mt-1">
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-zinc-400">{t('activeProfileLabel')}</span>
+                <span className="font-mono-numbers text-violet-300 font-semibold" dir="ltr">
+                  {resolution} · {fps} FPS
+                </span>
+              </div>
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-zinc-400">{t('canvasSizeLabel')}</span>
+                <span className="font-mono-numbers text-zinc-100" dir="ltr">
+                  {activeDims[0]} × {activeDims[1]}
+                </span>
+              </div>
               <div className="py-2 flex items-center justify-between">
                 <span className="text-zinc-400">{t('activeSceneLabel')}</span>
                 <span className="text-zinc-100 font-medium truncate max-w-[140px]">{activeScene.name}</span>

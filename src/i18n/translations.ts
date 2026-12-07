@@ -707,6 +707,17 @@ export const TRANSLATIONS = {
     sampleDialogueDesc: 'Close-up character rig with 15-keyframe viseme mouth track and audio meters.',
     sampleSynthwaveTitle: 'Synthwave Sunset Cruise',
     sampleSynthwaveDesc: 'Multi-speed parallax mountain vectors, rising sun, and jet-trail craft flight.',
+
+    // Video Profiles (360p-4K & 24-120fps)
+    outputResolutionLabel: 'Output Resolution (360p–4K)',
+    resolutionRangeBadge: '360p → 4K UHD',
+    fpsRangeBadge: '24 → 120 FPS',
+    qualityCombosHeading: 'Resolution & Frame Rate Presets',
+    qualityCombosSub: 'Quick presets matching standard quality, cinema cadence, smooth web motion, and 4K slow-motion.',
+    useCaseProfilesHeading: 'Production Use-Case Profiles',
+    useCaseProfilesSub: 'Choose a target medium to configure resolution and frame rate together.',
+    activeProfileLabel: 'Active Output Profile',
+    applyProfileHint: 'Click any preset or use-case to apply resolution and FPS to the project.',
   },
   fa: {
     // Top Navigation & Status
@@ -1414,6 +1425,17 @@ export const TRANSLATIONS = {
     sampleDialogueDesc: 'نمای نزدیک کاراکتر با ۱۵ کی‌فریم حرکت لب (Viseme) و اکولایزر صدا.',
     sampleSynthwaveTitle: 'پرواز غروب سینث‌ویو',
     sampleSynthwaveDesc: 'کوه‌های برداری پارالاکس چندسرعته، طلوع خورشید و پرواز سفینه با رد پلاسما.',
+
+    // Video Profiles (360p-4K & 24-120fps)
+    outputResolutionLabel: 'رزولوشن خروجی (360p تا 4K)',
+    resolutionRangeBadge: '360p ← 4K UHD',
+    fpsRangeBadge: '۲۴ ← ۱۲۰ فریم',
+    qualityCombosHeading: 'پریست‌های ترکیبی رزولوشن و فریم‌ریت',
+    qualityCombosSub: 'انتخاب سریع کیفیت و نرمی حرکت از ۷۲۰p معمولی تا ۴K اسلوموشن ۱۲۰ فریم.',
+    useCaseProfilesHeading: 'پروفیل‌های کاربردی تولید',
+    useCaseProfilesSub: 'متناسب با نوع پروژه (سینما، انیمیشن، یوتیوب، ورزشی یا اسلوموشن) خروجی را تنظیم کنید.',
+    activeProfileLabel: 'پروفیل خروجی فعال',
+    applyProfileHint: 'با کلیک روی هر گزینه، رزولوشن و نرخ فریم پروژه همگام‌سازی می‌شوند.',
   },
 } as const;
 

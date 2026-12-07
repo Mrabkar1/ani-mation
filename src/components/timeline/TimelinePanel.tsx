@@ -23,6 +23,7 @@ import {
 import { Layer, Keyframe, InterpolationType, AudioTrack, Shot } from '../../types/animation';
 import { audioEngine } from '../../engine/audioEngine';
 import { useI18n } from '../../i18n/LanguageContext';
+import { FRAME_RATE_OPTIONS } from '../../data/videoProfiles';
 
 interface TimelinePanelProps {
   layers: Layer[];
@@ -316,9 +317,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               onChange={(e) => onChangeFps(Number(e.target.value))}
               className="bg-[#1a1c26] text-zinc-200 border border-[#2b2e40] rounded px-1.5 py-0.5 outline-none font-mono"
             >
-              <option value={24}>24</option>
-              <option value={30}>30</option>
-              <option value={60}>60</option>
+              {FRAME_RATE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.value}
+                </option>
+              ))}
             </select>
           </div>
 

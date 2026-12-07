@@ -17,9 +17,12 @@ import {
   Asset,
   Shot,
   Scene,
+  ResolutionPresetId,
+  FrameRatePreset,
 } from './types/animation';
 import { INITIAL_PROJECT, INITIAL_LAYERS, INITIAL_AUDIO_TRACKS } from './data/initialProject';
 import { SAMPLE_ANIMATIONS } from './data/sampleAnimations';
+import { RESOLUTION_DIMS_MAP } from './data/videoProfiles';
 import { commandManager, ICommand } from './engine/commandManager';
 import { AiApplyResult, applyAiCommands } from './engine/aiCommands';
 import { applyPresetToLayer } from './engine/motionPresets';
@@ -180,22 +183,36 @@ export default function App() {
     project.scenes.find((s) => s.id === project.activeSceneId) || project.scenes[0];
   const activeLayer = activeScene.layers.find((l) => l.id === selectedLayerId) || null;
 
-  // Playback loop
+  // Playback loop using requestAnimationFrame accumulator (supports 24fps through 120fps accurately)
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
-    if (project.isPlaying) {
-      interval = setInterval(() => {
+    if (!project.isPlaying) return;
+    let rafId = 0;
+    let lastTime = performance.now();
+    let accumulator = 0;
+    const frameInterval = 1000 / Math.max(1, project.fps);
+
+    const tick = (now: number) => {
+      const delta = Math.min(100, now - lastTime);
+      lastTime = now;
+      accumulator += delta;
+
+      if (accumulator >= frameInterval) {
+        const steps = Math.floor(accumulator / frameInterval);
+        accumulator -= steps * frameInterval;
         setProject((prev) => {
-          let nextFrame = prev.currentFrame + 1;
+          let nextFrame = prev.currentFrame + steps;
           if (nextFrame > prev.workArea.end) {
             nextFrame = prev.loop ? prev.workArea.start : prev.workArea.end;
           }
           return { ...prev, currentFrame: nextFrame };
         });
-      }, 1000 / project.fps);
-    }
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
     return () => {
-      if (interval) clearInterval(interval);
+      if (rafId) cancelAnimationFrame(rafId);
     };
   }, [project.isPlaying, project.fps, project.loop, project.workArea]);
 
@@ -1035,6 +1052,24 @@ export default function App() {
     }));
   };
 
+  const handleUpdateOutputProfile = (
+    resolution: ResolutionPresetId,
+    fps: FrameRatePreset
+  ) => {
+    const [width, height] = RESOLUTION_DIMS_MAP[resolution] || [1920, 1080];
+    setProject((prev) => ({
+      ...prev,
+      fps,
+      settings: {
+        ...prev.settings,
+        resolution,
+        width,
+        height,
+        fps,
+      },
+    }));
+  };
+
   const handleLoadSampleAnimation = (
     sampleId: string,
     targetWorkspace: 'animation' | 'decoupage'
@@ -1292,7 +1327,11 @@ export default function App() {
           )}
 
           {activeWorkspace === 'render' && (
-            <RenderExportPage project={project} activeScene={activeScene} />
+            <RenderExportPage
+              project={project}
+              activeScene={activeScene}
+              onUpdateOutputProfile={handleUpdateOutputProfile}
+            />
           )}
 
           {activeWorkspace === 'settings' && (
@@ -1302,11 +1341,15 @@ export default function App() {
                 setProject((prev) => ({
                   ...prev,
                   ...updates,
+                  settings: updates.fps
+                    ? { ...prev.settings, fps: updates.fps as FrameRatePreset }
+                    : prev.settings,
                   workArea: updates.totalFrames
                     ? { start: prev.workArea.start, end: updates.totalFrames }
                     : prev.workArea,
                 }))
               }
+              onUpdateOutputProfile={handleUpdateOutputProfile}
             />
           )}
 
@@ -1390,7 +1433,13 @@ export default function App() {
                     }
                     onToggleLoop={() => setProject((prev) => ({ ...prev, loop: !prev.loop }))}
                     onToggleSnapping={() => setProject((prev) => ({ ...prev, snapping: !prev.snapping }))}
-                    onChangeFps={(fps) => setProject((prev) => ({ ...prev, fps }))}
+                    onChangeFps={(fps) =>
+                      setProject((prev) => ({
+                        ...prev,
+                        fps,
+                        settings: { ...prev.settings, fps: fps as FrameRatePreset },
+                      }))
+                    }
                     onAddKeyframe={addKeyframe}
                     onDeleteKeyframe={deleteKeyframe}
                     onUpdateKeyframeInterpolation={updateKeyframeInterpolation}

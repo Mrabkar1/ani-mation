@@ -267,6 +267,12 @@ export const StudioOverviewPage: React.FC<StudioOverviewPageProps> = ({
 
             <div className="divide-y divide-[#1f2230] text-xs">
               <div className="py-2.5 flex items-center justify-between">
+                <span className="text-zinc-400">{t('outputResolutionLabel')}</span>
+                <span className="font-mono-numbers text-violet-300 font-semibold" dir="ltr">
+                  {project.settings?.resolution || '1080p'} ({project.settings?.width || 1920}×{project.settings?.height || 1080})
+                </span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between">
                 <span className="text-zinc-400">{t('canvasSizeLabel')}</span>
                 <span className="font-mono-numbers text-zinc-100" dir="ltr">
                   {project.width} × {project.height}

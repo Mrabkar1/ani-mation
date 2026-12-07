@@ -275,11 +275,23 @@ export interface CameraData {
   roll: number;
 }
 
+export type ResolutionPresetId =
+  | '360p'
+  | '480p'
+  | '720p'
+  | '1080p'
+  | '1440p'
+  | '4K'
+  | 'Square'
+  | 'Story';
+
+export type FrameRatePreset = 24 | 30 | 48 | 60 | 90 | 120;
+
 export interface RenderSettings {
-  resolution: '4K' | '1080p' | '720p' | 'Square' | 'Story';
+  resolution: ResolutionPresetId;
   width: number;
   height: number;
-  fps: 24 | 30 | 60;
+  fps: FrameRatePreset;
   format: 'mp4' | 'webm' | 'gif' | 'png-seq' | 'json';
   quality: number; // 1-100
   transparent: boolean;

@@ -23,7 +23,26 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+
+function resolveServerPort(): number {
+  for (let i = 0; i < process.argv.length; i++) {
+    const arg = process.argv[i];
+    if (arg === '--port' && process.argv[i + 1]) {
+      const parsed = parseInt(process.argv[i + 1], 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    } else if (arg.startsWith('--port=')) {
+      const parsed = parseInt(arg.slice(7), 10);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
+  if (Number.isFinite(envPort) && envPort > 0 && (process.env.NODE_ENV === 'production' || envPort !== 8080)) {
+    return envPort;
+  }
+  return 3000;
+}
+
+const PORT = resolveServerPort();
 const httpServer = http.createServer(app);
 app.disable('x-powered-by');
 
@@ -46,6 +65,11 @@ async function startServer() {
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });
   }
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(`[Kinetix] HTTP server error on port ${PORT}:`, err.message);
+    process.exit(1);
+  });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Kinetix Animation Studio server running on port ${PORT}`);

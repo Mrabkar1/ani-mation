@@ -60,6 +60,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     motion: t('wsMotion'),
     graph: t('wsMotion'),
     'ai-studio': t('wsAiStudio'),
+    'reverse-engineering': t('wsReverseEng'),
     assets: t('wsAssets'),
     render: t('wsRender'),
     infra: t('wsInfra'),
@@ -76,17 +77,17 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   const Sep = dir === 'rtl' ? ChevronLeft : ChevronRight;
 
   return (
-    <header className="h-12 bg-[#0f1118] border-b border-[#1f2230] px-4 flex items-center justify-between gap-6 z-30 select-none text-xs shrink-0">
+    <header className="h-12 bg-[#292E36] border-b border-[#353C46] px-4 flex items-center justify-between gap-6 z-30 select-none text-xs shrink-0">
       {/* Zone 1: Brand Wordmark + Project & Page Breadcrumb */}
       <div className="flex items-center gap-2.5 min-w-0">
         <button
           onClick={() => onSelectWorkspace('overview')}
-          className="flex items-center gap-2 pe-3 border-e border-[#1f2230] shrink-0 whitespace-nowrap hover:opacity-90 transition-opacity"
+          className="flex items-center gap-2 pe-3 border-e border-[#353C46] shrink-0 whitespace-nowrap hover:opacity-90 transition-opacity"
         >
-          <span className="w-6 h-6 rounded-md bg-gradient-to-tr from-violet-600 to-indigo-500 flex items-center justify-center font-black text-white text-xs shadow-sm">
+          <span className="w-6 h-6 rounded-md bg-[#4B6B9B] border border-[#89A2CE]/40 flex items-center justify-center font-black text-[#F1F5FA] text-xs shadow-sm">
             K
           </span>
-          <span className="font-bold text-zinc-100 tracking-tight hidden sm:inline">
+          <span className="font-bold text-[#E4E8EE] tracking-tight hidden sm:inline">
             {t('brandName')}
           </span>
         </button>
@@ -104,7 +105,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 if (e.key === 'Escape') setIsEditingTitle(false);
               }}
               autoFocus
-              className="bg-[#161925] text-zinc-100 px-2 py-1 rounded-md border border-violet-500 outline-none text-xs font-medium w-44"
+              className="bg-[#23272F] text-[#D5DAE2] px-2 py-1 rounded-md border border-[#89A2CE] outline-none text-xs font-medium w-44"
             />
           ) : (
             <button
@@ -113,23 +114,23 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 setIsEditingTitle(true);
               }}
               title={t('clickToRename')}
-              className="font-semibold text-zinc-200 hover:text-white px-1.5 py-1 rounded-md hover:bg-[#171a26] transition-colors truncate max-w-[170px] whitespace-nowrap"
+              className="font-semibold text-[#D5DAE2] hover:text-[#E4E8EE] px-1.5 py-1 rounded-md hover:bg-[#303640] transition-colors truncate max-w-[170px] whitespace-nowrap"
             >
               {projectName}
             </button>
           )}
 
-          <Sep className="w-3.5 h-3.5 text-zinc-600 shrink-0 hidden md:block" />
+          <Sep className="w-3.5 h-3.5 text-[#7A8392] shrink-0 hidden md:block" />
 
-          <span className="hidden md:inline font-medium text-zinc-400 truncate max-w-[160px] whitespace-nowrap">
+          <span className="hidden md:inline font-medium text-[#9DA5B4] truncate max-w-[160px] whitespace-nowrap">
             {pageLabels[activeWorkspace]}
           </span>
 
-          <span className="hidden xl:inline text-zinc-600" aria-hidden="true">
+          <span className="hidden xl:inline text-[#656E7D]" aria-hidden="true">
             ·
           </span>
 
-          <span className="hidden xl:inline text-[11px] text-zinc-500 truncate max-w-[150px] whitespace-nowrap">
+          <span className="hidden xl:inline text-[11px] text-[#8E97A6] truncate max-w-[150px] whitespace-nowrap">
             {activeSceneName}
           </span>
         </div>
@@ -137,17 +138,17 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
       {/* Zone 2: Quiet Save State + History */}
       <div className="hidden lg:flex items-center gap-3 shrink-0">
-        <span className="text-[11px] text-zinc-500 font-mono-numbers whitespace-nowrap">
+        <span className="text-[11px] text-[#8E97A6] font-mono-numbers whitespace-nowrap">
           {lastSavedText}
         </span>
 
-        <div className="flex items-center bg-[#13151e] p-0.5 rounded-md border border-[#1f2230]">
+        <div className="flex items-center bg-[#23272F] p-0.5 rounded-md border border-[#353C46]">
           <button
             onClick={onUndo}
             disabled={!canUndo}
             title={t('undoTitle')}
             className={`p-1 rounded transition-colors ${
-              canUndo ? 'text-zinc-300 hover:text-white hover:bg-[#1f2230]' : 'text-zinc-600 cursor-not-allowed'
+              canUndo ? 'text-[#D5DAE2] hover:text-[#E4E8EE] hover:bg-[#303640]' : 'text-[#5C6472] cursor-not-allowed'
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -157,7 +158,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
             disabled={!canRedo}
             title={t('redoTitle')}
             className={`p-1 rounded transition-colors ${
-              canRedo ? 'text-zinc-300 hover:text-white hover:bg-[#1f2230]' : 'text-zinc-600 cursor-not-allowed'
+              canRedo ? 'text-[#D5DAE2] hover:text-[#E4E8EE] hover:bg-[#303640]' : 'text-[#5C6472] cursor-not-allowed'
             }`}
           >
             <RotateCw className="w-3.5 h-3.5" />
@@ -168,14 +169,14 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       {/* Zone 3: Language Switcher + Quick Tools + Export CTA */}
       <div className="flex items-center gap-2 shrink-0">
         <div
-          className="flex items-center bg-[#13151e] p-0.5 rounded-md border border-[#1f2230] shrink-0"
+          className="flex items-center bg-[#23272F] p-0.5 rounded-md border border-[#353C46] shrink-0"
           title={t('switchLangTitle')}
         >
-          <Languages className="w-3.5 h-3.5 text-zinc-500 mx-1 hidden xl:block" />
+          <Languages className="w-3.5 h-3.5 text-[#8E97A6] mx-1 hidden xl:block" />
           <button
             onClick={() => setLang('fa')}
             className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
-              lang === 'fa' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-white'
+              lang === 'fa' ? 'bg-[#4B6B9B] text-[#F1F5FA]' : 'text-[#9DA5B4] hover:text-[#E4E8EE]'
             }`}
           >
             فارسی
@@ -183,29 +184,29 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           <button
             onClick={() => setLang('en')}
             className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
-              lang === 'en' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-white'
+              lang === 'en' ? 'bg-[#4B6B9B] text-[#F1F5FA]' : 'text-[#9DA5B4] hover:text-[#E4E8EE]'
             }`}
           >
             EN
           </button>
         </div>
 
-        <div className="flex items-center bg-[#13151e] p-0.5 rounded-md border border-[#1f2230] shrink-0">
+        <div className="flex items-center bg-[#23272F] p-0.5 rounded-md border border-[#353C46] shrink-0">
           <button
             onClick={onOpenCommandPalette}
-            className="flex items-center gap-1.5 px-2 py-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-[#1f2230] transition-colors whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2 py-1 rounded text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640] transition-colors whitespace-nowrap"
             title={t('commandPaletteTitle')}
           >
             <Search className="w-3.5 h-3.5" />
-            <kbd className="hidden xl:inline text-[10px] text-zinc-500 font-mono">⌘K</kbd>
+            <kbd className="hidden xl:inline text-[10px] text-[#7A8392] font-mono">⌘K</kbd>
           </button>
 
           <button
             onClick={onToggleAiPanel}
             className={`p-1 rounded transition-colors ${
               isAiPanelOpen
-                ? 'bg-violet-600 text-white'
-                : 'text-zinc-400 hover:text-zinc-100 hover:bg-[#1f2230]'
+                ? 'bg-[#B194BF]/25 text-[#B194BF]'
+                : 'text-[#9DA5B4] hover:text-[#B194BF] hover:bg-[#303640]'
             }`}
             title={t('toggleAiPanelTitle')}
           >
@@ -214,7 +215,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
           <button
             onClick={onSave}
-            className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-[#1f2230] transition-colors"
+            className="p-1 rounded text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640] transition-colors"
             title={t('saveProjectTitle')}
           >
             <Save className="w-3.5 h-3.5" />
@@ -223,7 +224,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
         <button
           onClick={() => onSelectWorkspace('render')}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-[#4B6B9B] hover:bg-[#5A7CAD] text-[#F1F5FA] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0"
         >
           <Download className="w-3.5 h-3.5" />
           <span>{t('render')}</span>

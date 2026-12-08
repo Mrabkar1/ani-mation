@@ -112,7 +112,7 @@ export const SpatialCameraStage: React.FC<SpatialCameraStageProps> = ({
   };
 
   return (
-    <div className="h-[220px] p-3 flex flex-col bg-[#0b0c12] relative overflow-hidden shrink-0">
+    <div className="h-[220px] p-3 flex flex-col bg-[#202329] relative overflow-hidden shrink-0">
       <div className="flex items-center justify-between gap-2 pb-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
@@ -137,7 +137,7 @@ export const SpatialCameraStage: React.FC<SpatialCameraStageProps> = ({
 
           <button
             onClick={onResetCameraPositions}
-            className="px-2 py-0.5 rounded bg-[#13151e] hover:bg-[#1c202e] border border-[#1f2230] text-[10px] text-zinc-300 hover:text-white flex items-center gap-1 whitespace-nowrap transition-colors"
+            className="px-2 py-0.5 rounded bg-[#23272F] hover:bg-[#1c202e] border border-[#353C46] text-[10px] text-zinc-300 hover:text-white flex items-center gap-1 whitespace-nowrap transition-colors"
           >
             <RotateCcw className="w-2.5 h-2.5" />
             <span>{t('resetCamPos')}</span>
@@ -152,7 +152,7 @@ export const SpatialCameraStage: React.FC<SpatialCameraStageProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={stopDragging}
         onPointerLeave={stopDragging}
-        className="flex-1 bg-[#0f1118] rounded-lg border border-[#1f2230] relative overflow-hidden select-none touch-none"
+        className="flex-1 bg-[#292E36] rounded-lg border border-[#353C46] relative overflow-hidden select-none touch-none"
       >
         <div className="absolute inset-0 studio-grid-dots opacity-40 pointer-events-none" />
 
@@ -192,7 +192,7 @@ export const SpatialCameraStage: React.FC<SpatialCameraStageProps> = ({
           style={{ left: '50%', top: '44%' }}
           className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center z-20 pointer-events-none"
         >
-          <div className="w-7 h-7 rounded-full bg-violet-600 border-2 border-white flex items-center justify-center shadow-[0_0_12px_#8b5cf6]">
+          <div className="w-7 h-7 rounded-full bg-[#4B6B9B] border-2 border-white flex items-center justify-center shadow-[0_0_12px_#8b5cf6]">
             <span className="text-[8px] font-black text-white">{t('heroLabel')}</span>
           </div>
           <span className="text-[8px] text-zinc-400 font-mono mt-0.5">{t('subjectLabel')}</span>

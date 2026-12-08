@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Shield,
+  Sliders,
+  Layers,
   Database,
+  Bot,
   Plug,
   Cpu,
-  Bot,
-  GitMerge,
-  Globe,
-  Network,
-  ClipboardCheck,
-  ShieldCheck,
   Gauge,
+  Award,
+  ShieldCheck,
   RefreshCw,
   Play,
   CheckCircle2,
@@ -23,19 +23,21 @@ import {
   Wrench,
   FileJson,
   Activity,
+  Sparkles,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { buildCssKeyframeCss, sampleSpringTrajectory } from '../../motion/advancedEngine';
 
 type ControlModuleId =
-  | 'databases'
+  | 'ai-control'
+  | 'animation-engine'
+  | 'multimodal'
+  | 'db-intel'
+  | 'agents-workflows'
   | 'mcp'
   | 'models'
-  | 'agents'
-  | 'workflows'
-  | 'apis'
-  | 'connections'
-  | 'logs-qa'
-  | 'security'
+  | 'quality'
+  | 'security-audit'
   | 'performance';
 
 interface SecurityStatus {
@@ -84,16 +86,12 @@ interface McpServerItem {
   transport: 'internal_rpc' | 'sse' | 'streamable_http' | 'stdio';
   endpoint: string;
   authMode: 'none' | 'bearer' | 'api_key';
-  hasToken: boolean;
-  tokenMasked: string;
   timeoutMs: number;
   maxRetries: number;
   rateLimitPerMin: number;
   enabled: boolean;
   isInternal: boolean;
   discoveredTools: { name: string; description: string }[];
-  discoveredResources: { uri: string; name: string }[];
-  discoveredPrompts: { name: string; description: string }[];
   lastStatus: string;
   lastLatencyMs: number | null;
   lastError: string | null;
@@ -105,8 +103,6 @@ interface AiModelItem {
   provider: 'gemini' | 'openai' | 'anthropic' | 'ollama';
   modelId: string;
   baseUrl: string;
-  hasApiKey: boolean;
-  apiKeyMasked: string;
   temperature: number;
   maxTokens: number;
   timeoutMs: number;
@@ -137,7 +133,6 @@ interface WorkflowDef {
   name: string;
   description: string;
   steps: { id: string; label: string; kind: string }[];
-  edges: { from: string; to: string; condition?: string }[];
 }
 
 interface WorkflowRunItem {
@@ -146,11 +141,7 @@ interface WorkflowRunItem {
   agentId: string;
   status: string;
   currentNode: string;
-  input: any;
-  output: any;
   checkpoints: { node: string; status: string; timestamp: string; summary: string }[];
-  startedAt: string;
-  updatedAt: string;
 }
 
 interface QaReport {
@@ -173,12 +164,27 @@ interface OverviewPayload {
   databases: DbConnectionItem[];
   backups: BackupArtifact[];
   mcpServers: McpServerItem[];
-  mcpLogs: { id: string; serverId: string; toolName: string; agentId: string; status: string; latencyMs: number; detail: string; createdAt: string }[];
+  mcpLogs: { id: string; serverId: string; toolName: string; agentId: string; status: string; latencyMs: number; createdAt: string }[];
   models: AiModelItem[];
   agents: AiAgentItem[];
   workflows: WorkflowDef[];
   workflowRuns: WorkflowRunItem[];
   auditLogs: { id: string; actor: string; role: string; action: string; target: string; outcome: string; detail: string; createdAt: string }[];
+  gatewayImmutableRules: string[];
+  gatewayPolicies: {
+    agentId: string;
+    allowedDatabases: string[];
+    allowedTables: string[];
+    allowedTools: string[];
+    permissions: string[];
+    requireApprovalForWrite: boolean;
+    rateLimitPerMin: number;
+  }[];
+  gatewayApprovals: { id: string; agentId: string; operationType: string; toolOrResource: string; status: string; createdAt: string }[];
+  gatewayLedger: { id: string; agentId: string; operationType: string; toolOrResource: string; decision: string; reason: string; createdAt: string }[];
+  multimodalPlugins: { id: string; name: string; modalities: string[]; description: string }[];
+  multimodalHistory: { id: string; pluginId: string; confidence: number; summary: string; createdAt: string }[];
+  qualityEvaluations: { id: string; domain: string; score: number; passed: boolean; summary: string; createdAt: string }[];
   apiCatalog: { method: string; path: string; version: string; minRole: string; summary: string }[];
   servicesTopology: { id: string; name: string; protocol: string; status: string; role: string }[];
   performance: {
@@ -193,9 +199,9 @@ interface OverviewPayload {
 
 export const InfrastructureControlPage: React.FC = () => {
   const { t, dir, lang } = useI18n();
-  const [activeModule, setActiveModule] = useState<ControlModuleId>('databases');
+  const [activeModule, setActiveModule] = useState<ControlModuleId>('ai-control');
 
-  // Strict in-memory token only (never persisted to browser storage)
+  // Strict in-memory operator bearer token only
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authPrincipal, setAuthPrincipal] = useState<{ username: string; role: string } | null>(null);
   const [secStatus, setSecStatus] = useState<SecurityStatus | null>(null);
@@ -210,7 +216,16 @@ export const InfrastructureControlPage: React.FC = () => {
   const [sseConnected, setSseConnected] = useState(false);
   const [sseEventsCount, setSseEventsCount] = useState(0);
 
-  // Module-specific forms
+  // Animation Engine Interactive Simulator State
+  const [springSpec, setSpringSpec] = useState({ stiffness: 180, damping: 22, mass: 1.0 });
+  const springTrajectory = useMemo(() => sampleSpringTrajectory(springSpec, 36), [springSpec]);
+  const generatedCss = useMemo(() => buildCssKeyframeCss('kinetixNaturalIn', -48, 0, 0.94, 1), []);
+
+  // Database Intelligence & Registry State
+  const [intelDb, setIntelDb] = useState<'studio_core' | 'ai_workflows' | 'audit_security'>('studio_core');
+  const [intelSql, setIntelSql] = useState('SELECT id, name, fps, updated_at FROM projects ORDER BY updated_at DESC LIMIT 10');
+  const [intelOutput, setIntelOutput] = useState<any>(null);
+  const [backupTarget, setBackupTarget] = useState<'studio_core' | 'ai_workflows' | 'audit_security'>('studio_core');
   const [dbForm, setDbForm] = useState({
     name: '',
     serviceDomain: 'analytics_cache',
@@ -219,20 +234,26 @@ export const InfrastructureControlPage: React.FC = () => {
     port: 5432,
     databaseName: 'kinetix_analytics',
     username: 'kinetix_ro',
-    password: '',
     poolSize: 10,
     timeoutMs: 4000,
     sslEnabled: false,
     leastPrivilegeRole: 'read_write' as 'read_only' | 'read_write' | 'service_owner',
   });
-  const [backupTarget, setBackupTarget] = useState<'studio_core' | 'ai_workflows' | 'audit_security'>('studio_core');
 
+  // Multimodal State
+  const [mmInput, setMmInput] = useState({
+    textPrompt: 'Cyberpunk city chase with smooth easing and 35mm lens depth',
+    audioDurationSec: 4.5,
+    preferredPluginId: '',
+  });
+  const [mmResult, setMmResult] = useState<any>(null);
+
+  // MCP State
   const [mcpForm, setMcpForm] = useState({
     name: '',
     transport: 'streamable_http' as 'streamable_http' | 'sse' | 'stdio',
     endpoint: 'https://mcp.example.com/rpc',
-    authMode: 'bearer' as 'none' | 'bearer' | 'api_key',
-    token: '',
+    authMode: 'none' as 'none' | 'bearer',
     timeoutMs: 5000,
     maxRetries: 1,
     rateLimitPerMin: 60,
@@ -245,19 +266,20 @@ export const InfrastructureControlPage: React.FC = () => {
   });
   const [mcpResult, setMcpResult] = useState<string | null>(null);
 
+  // Model Config State (no client API key input; keys remain server-side)
   const [modelForm, setModelForm] = useState({
     id: 'model-gemini-primary',
     name: 'Gemini Studio Primary',
     provider: 'gemini' as 'gemini' | 'openai' | 'anthropic' | 'ollama',
     modelId: 'gemini-4-hydrogen',
     baseUrl: '',
-    apiKey: '',
     temperature: 0.4,
     maxTokens: 4096,
     timeoutMs: 15000,
     dailyTokenBudget: 250000,
   });
 
+  // Agent & Workflow State
   const [agentForm, setAgentForm] = useState({
     id: 'agent-studio-director',
     name: 'Studio Director Agent',
@@ -269,7 +291,6 @@ export const InfrastructureControlPage: React.FC = () => {
     requireHumanApproval: true,
     maxSteps: 6,
   });
-
   const [wfRunForm, setWfRunForm] = useState({
     workflowId: 'wf-studio-audit',
     agentId: 'agent-studio-director',
@@ -277,8 +298,11 @@ export const InfrastructureControlPage: React.FC = () => {
     bypassHitl: false,
   });
 
-  const [openApiPreview, setOpenApiPreview] = useState<string | null>(null);
+  // Quality & OpenAPI State
+  const [qualityDomain, setQualityDomain] = useState<'animation' | 'multimodal' | 'database'>('animation');
+  const [qualityResult, setQualityResult] = useState<any>(null);
   const [qaReport, setQaReport] = useState<QaReport | null>(null);
+  const [openApiPreview, setOpenApiPreview] = useState<string | null>(null);
 
   const authHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -292,16 +316,10 @@ export const InfrastructureControlPage: React.FC = () => {
         fetch('/api/v1/security/status', { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} }),
         fetch('/api/v1/overview'),
       ]);
-      if (secRes.ok) {
-        const s = await secRes.json();
-        setSecStatus(s);
-      }
-      if (ovRes.ok) {
-        const o = await ovRes.json();
-        setOverview(o);
-      }
+      if (secRes.ok) setSecStatus(await secRes.json());
+      if (ovRes.ok) setOverview(await ovRes.json());
     } catch {
-      // handled silently; status reflected in UI
+      /* status reflected in UI */
     } finally {
       setLoading(false);
     }
@@ -311,7 +329,6 @@ export const InfrastructureControlPage: React.FC = () => {
     refreshData();
   }, [refreshData]);
 
-  // Live SSE Telemetry stream
   useEffect(() => {
     const es = new EventSource('/api/v1/events/stream');
     es.addEventListener('connected', () => setSseConnected(true));
@@ -323,6 +340,8 @@ export const InfrastructureControlPage: React.FC = () => {
     es.addEventListener('workflow.checkpoint', onInfraEvent);
     es.addEventListener('workflow.approval_required', onInfraEvent);
     es.addEventListener('workflow.resolved', onInfraEvent);
+    es.addEventListener('gateway.decision', onInfraEvent);
+    es.addEventListener('copilot_stage', onInfraEvent);
     es.onerror = () => setSseConnected(false);
     return () => {
       es.close();
@@ -380,15 +399,15 @@ export const InfrastructureControlPage: React.FC = () => {
 
   const modules: { id: ControlModuleId; label: string; icon: React.ComponentType<{ className?: string }>; count?: number }[] = useMemo(
     () => [
-      { id: 'databases', label: t('infraTabDatabases'), icon: Database, count: overview?.databases.length },
+      { id: 'ai-control', label: t('infraTabAiControl'), icon: Shield, count: overview?.gatewayPolicies.length },
+      { id: 'animation-engine', label: t('infraTabAnimEngine'), icon: Sliders },
+      { id: 'multimodal', label: t('infraTabMultimodal'), icon: Layers, count: overview?.multimodalPlugins.length },
+      { id: 'db-intel', label: t('infraTabDbIntel'), icon: Database, count: overview?.databases.length },
+      { id: 'agents-workflows', label: t('infraTabAgentsWorkflows'), icon: Bot, count: overview?.agents.length },
       { id: 'mcp', label: t('infraTabMcp'), icon: Plug, count: overview?.mcpServers.length },
       { id: 'models', label: t('infraTabModels'), icon: Cpu, count: overview?.models.length },
-      { id: 'agents', label: t('infraTabAgents'), icon: Bot, count: overview?.agents.length },
-      { id: 'workflows', label: t('infraTabWorkflows'), icon: GitMerge, count: overview?.workflowRuns.length },
-      { id: 'apis', label: t('infraTabApis'), icon: Globe, count: overview?.apiCatalog.length },
-      { id: 'connections', label: t('infraTabConnections'), icon: Network, count: overview?.servicesTopology.length },
-      { id: 'logs-qa', label: t('infraTabLogsQa'), icon: ClipboardCheck, count: overview?.auditLogs.length },
-      { id: 'security', label: t('infraTabSecurity'), icon: ShieldCheck },
+      { id: 'quality', label: t('infraTabQuality'), icon: Award, count: overview?.qualityEvaluations.length },
+      { id: 'security-audit', label: t('infraTabSecurityAudit'), icon: ShieldCheck, count: overview?.auditLogs.length },
       { id: 'performance', label: t('infraTabPerformance'), icon: Gauge },
     ],
     [overview, t]
@@ -396,46 +415,45 @@ export const InfrastructureControlPage: React.FC = () => {
 
   const statusTone = (st: string) => {
     const s = st.toLowerCase();
-    if (s === 'connected' || s === 'ready' || s === 'completed' || s === 'aligned' || s === 'ok' || s === 'pass' || s === 'success') {
-      return 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10';
+    if (['connected', 'ready', 'completed', 'aligned', 'ok', 'pass', 'success', 'allowed', 'enforced', 'approved'].includes(s)) {
+      return 'text-[#85AFA1] border-[#85AFA1]/35 bg-[#3B6D5F]/20';
     }
-    if (s === 'awaiting_approval' || s === 'warn' || s === 'proxied' || s === 'embedded-control-plane') {
-      return 'text-amber-300 border-amber-500/30 bg-amber-500/10';
+    if (['awaiting_approval', 'pending', 'warn', 'proxied', 'embedded-control-plane', 'requires_approval'].includes(s)) {
+      return 'text-[#C9AD7D] border-[#C9AD7D]/35 bg-[#C9AD7D]/15';
     }
-    if (s === 'error' || s === 'fail' || s === 'denied' || s === 'rejected') {
-      return 'text-rose-400 border-rose-500/30 bg-rose-500/10';
+    if (['error', 'fail', 'denied', 'rejected', 'blocked'].includes(s)) {
+      return 'text-red-300 border-red-400/35 bg-red-500/15';
     }
-    return 'text-zinc-300 border-zinc-700 bg-zinc-800/40';
+    return 'text-[#9099A6] border-[#353C46] bg-[#23272F]';
   };
 
   return (
-    <div dir={dir} className="flex-1 h-full overflow-hidden flex flex-col bg-[#08090e] text-zinc-100">
-      {/* Header & Session Control Bar */}
-      <header className="shrink-0 border-b border-[#1f2230] bg-[#0b0c12] px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div dir={dir} className="flex-1 h-full overflow-hidden flex flex-col bg-[#202329] text-[#D5DAE2]">
+      {/* Header & Operator Session Bar */}
+      <header className="shrink-0 border-b border-[#353C46] bg-[#23272F] px-6 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-base font-bold text-white tracking-tight">{t('pageInfraTitle')}</h1>
-          <p className="text-xs text-zinc-400 mt-0.5">{t('pageInfraDesc')}</p>
+          <h1 className="text-base font-bold text-[#D5DAE2] tracking-tight">{t('pageInfraTitle')}</h1>
+          <p className="text-xs text-[#9099A6] mt-0.5">{t('pageInfraDesc')}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Live SSE Telemetry Pill (single flat indicator, no decorative pulsing) */}
-          <div className="px-2.5 py-1.5 rounded-lg border border-[#1f2230] bg-[#13151e] flex items-center gap-2 text-[11px] text-zinc-300 font-mono-numbers">
-            <Activity className={`w-3.5 h-3.5 ${sseConnected ? 'text-emerald-400' : 'text-zinc-500'}`} />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="px-2.5 py-1.5 rounded border border-[#353C46] bg-[#292E36] flex items-center gap-2 text-[11px] text-[#D5DAE2] tabular-nums">
+            <Activity className={`w-3.5 h-3.5 ${sseConnected ? 'text-[#85AFA1]' : 'text-[#9099A6]'}`} />
             <span>{t('infraSseLive')}</span>
-            <span className="text-zinc-500">({sseEventsCount})</span>
+            <span className="text-[#9099A6] font-mono">({sseEventsCount})</span>
           </div>
 
           <button
             onClick={refreshData}
-            className="px-2.5 py-1.5 rounded-lg border border-[#1f2230] bg-[#13151e] hover:bg-[#191c28] text-xs text-zinc-200 flex items-center gap-1.5 whitespace-nowrap"
+            className="px-2.5 py-1.5 rounded border border-[#353C46] bg-[#292E36] hover:bg-[#323842] text-xs text-[#D5DAE2] flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('checkHealthBtn')}</span>
           </button>
 
           {authPrincipal ? (
-            <div className="px-3 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-3 text-xs">
-              <span className="text-emerald-300 font-semibold flex items-center gap-1.5">
+            <div className="px-3 py-1.5 rounded border border-[#85AFA1]/35 bg-[#3B6D5F]/20 flex items-center gap-3 text-xs">
+              <span className="text-[#85AFA1] font-semibold flex items-center gap-1.5 whitespace-nowrap">
                 <Lock className="w-3.5 h-3.5" />
                 {t('infraAuthSignedIn')}: {authPrincipal.username} ({authPrincipal.role})
               </span>
@@ -444,7 +462,7 @@ export const InfrastructureControlPage: React.FC = () => {
                   setAuthToken(null);
                   setAuthPrincipal(null);
                 }}
-                className="text-zinc-300 hover:text-white flex items-center gap-1"
+                className="text-[#D5DAE2] hover:text-white flex items-center gap-1 whitespace-nowrap"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>{t('infraAuthSignOut')}</span>
@@ -457,18 +475,18 @@ export const InfrastructureControlPage: React.FC = () => {
                 value={authUser}
                 onChange={(e) => setAuthUser(e.target.value)}
                 aria-label="Username"
-                className="w-24 bg-[#13151e] border border-[#1f2230] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-violet-500"
+                className="w-24 bg-[#202329] border border-[#353C46] rounded px-2.5 py-1.5 text-xs text-[#D5DAE2] outline-none focus:border-[#4B6B9B]"
               />
               <input
                 type="password"
                 value={authPass}
                 onChange={(e) => setAuthPass(e.target.value)}
                 placeholder={t('infraAuthPassPlaceholder')}
-                className="w-40 bg-[#13151e] border border-[#1f2230] rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-violet-500"
+                className="w-40 bg-[#202329] border border-[#353C46] rounded px-2.5 py-1.5 text-xs text-[#D5DAE2] outline-none focus:border-[#4B6B9B]"
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white whitespace-nowrap"
+                className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-xs font-semibold text-white whitespace-nowrap shrink-0"
               >
                 {secStatus?.needsBootstrap ? t('infraAuthClaimBtn') : t('infraAuthLoginBtn')}
               </button>
@@ -479,8 +497,10 @@ export const InfrastructureControlPage: React.FC = () => {
 
       {(authError || feedback) && (
         <div
-          className={`shrink-0 px-6 py-2 text-xs border-b border-[#1f2230] flex items-center justify-between ${
-            authError || feedback?.kind === 'err' ? 'bg-rose-950/30 text-rose-300' : 'bg-emerald-950/30 text-emerald-300'
+          className={`shrink-0 px-6 py-2 text-xs border-b border-[#353C46] flex items-center justify-between ${
+            authError || feedback?.kind === 'err'
+              ? 'bg-red-500/10 text-red-300'
+              : 'bg-[#3B6D5F]/20 text-[#85AFA1]'
           }`}
         >
           <span>{authError || feedback?.text}</span>
@@ -489,16 +509,16 @@ export const InfrastructureControlPage: React.FC = () => {
               setAuthError(null);
               setFeedback(null);
             }}
-            className="text-zinc-400 hover:text-white text-[11px]"
+            className="text-[#9099A6] hover:text-[#D5DAE2] text-[11px]"
           >
             {t('done')}
           </button>
         </div>
       )}
 
-      {/* Main Split: 10-Module Switcher + Active Module Workspace */}
+      {/* 10-Module Navigation + Content */}
       <div className="flex-1 flex overflow-hidden min-h-0">
-        <aside className="w-56 shrink-0 border-e border-[#1f2230] bg-[#0b0c12] overflow-y-auto p-3 flex flex-col gap-1">
+        <aside className="w-56 shrink-0 border-e border-[#353C46] bg-[#23272F] overflow-y-auto p-3 flex flex-col gap-1">
           {modules.map((m) => {
             const Icon = m.icon;
             const active = activeModule === m.id;
@@ -506,18 +526,18 @@ export const InfrastructureControlPage: React.FC = () => {
               <button
                 key={m.id}
                 onClick={() => setActiveModule(m.id)}
-                className={`w-full px-3 py-2 rounded-lg text-xs flex items-center justify-between border transition-colors whitespace-nowrap ${
+                className={`w-full px-3 py-2 rounded text-xs flex items-center justify-between border transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-violet-600/15 border-violet-500/40 text-white font-semibold'
-                    : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-[#13151e]'
+                    ? 'bg-[#4B6B9B]/20 border-[#4B6B9B]/50 text-[#D5DAE2] font-semibold'
+                    : 'border-transparent text-[#9099A6] hover:text-[#D5DAE2] hover:bg-[#292E36]'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-violet-400' : 'text-zinc-500'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#89A2CE]' : 'text-[#9099A6]'}`} />
                   <span className="truncate">{m.label}</span>
                 </span>
                 {typeof m.count === 'number' && (
-                  <span className="text-[11px] font-mono-numbers text-zinc-500">{m.count}</span>
+                  <span className="text-[11px] font-mono tabular-nums text-[#9099A6]">{m.count}</span>
                 )}
               </button>
             );
@@ -525,14 +545,273 @@ export const InfrastructureControlPage: React.FC = () => {
         </aside>
 
         <main className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* 1. DATABASE MANAGER */}
-          {activeModule === 'databases' && (
+          {/* MODULE 1: AI EXECUTION GATEWAY & POLICIES */}
+          {activeModule === 'ai-control' && (
+            <div className="space-y-6 max-w-6xl">
+              <div>
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabAiControl')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Central governance layer enforcing agent tool ACLs, table scoping, SQL injection guards, and HITL approvals.
+                </p>
+              </div>
+
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2 text-xs">
+                <div className="font-semibold text-[#C9AD7D]">Immutable Gateway Safety Invariants</div>
+                <div className="flex flex-wrap gap-2">
+                  {(overview?.gatewayImmutableRules || []).map((rule, i) => (
+                    <span key={i} className="px-2.5 py-1 rounded bg-[#23272F] border border-[#353C46] text-[#D5DAE2] text-[11px]">
+                      {rule}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {(overview?.gatewayPolicies || []).map((pol) => (
+                  <div key={pol.agentId} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-[#89A2CE]">{pol.agentId}</span>
+                      <span className="px-2 py-0.5 rounded bg-[#23272F] border border-[#353C46] text-[10px] font-mono text-[#B194BF]">
+                        {pol.rateLimitPerMin}/min
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#9099A6]">
+                      DBs: <span className="font-mono text-[#D5DAE2]">{pol.allowedDatabases.join(', ')}</span>
+                    </div>
+                    <div className="text-[11px] text-[#9099A6]">
+                      Tables: <span className="font-mono text-[#D5DAE2]">{pol.allowedTables.join(', ')}</span>
+                    </div>
+                    <div className="text-[11px] text-[#9099A6]">
+                      Permissions: <span className="font-mono text-[#85AFA1]">{pol.permissions.join(' · ')}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Approval Queue */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] text-xs font-semibold text-[#D5DAE2]">
+                  Gateway Approval Queue ({overview?.gatewayApprovals.length ?? 0})
+                </div>
+                <div className="divide-y divide-[#353C46]">
+                  {(overview?.gatewayApprovals || []).length === 0 ? (
+                    <div className="p-4 text-xs text-[#9099A6]">No pending approval tickets.</div>
+                  ) : (
+                    overview?.gatewayApprovals.map((ap) => (
+                      <div key={ap.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <span className="font-mono text-[#89A2CE]">{ap.agentId}</span>
+                          <span className="ms-2 text-[#D5DAE2]">{ap.toolOrResource}</span>
+                          <span className={`ms-2 px-2 py-0.5 rounded border text-[10px] font-mono ${statusTone(ap.status)}`}>
+                            {ap.status}
+                          </span>
+                        </div>
+                        {ap.status === 'pending' && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() =>
+                                callMutation(`gw-app-${ap.id}`, `/api/v1/gateway/approvals/${encodeURIComponent(ap.id)}/resolve`, 'POST', {
+                                  approved: true,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded bg-[#3B6D5F] hover:bg-[#3B6D5F]/80 text-white text-[11px] font-medium"
+                            >
+                              {t('infraApproveBtn')}
+                            </button>
+                            <button
+                              onClick={() =>
+                                callMutation(`gw-rej-${ap.id}`, `/api/v1/gateway/approvals/${encodeURIComponent(ap.id)}/resolve`, 'POST', {
+                                  approved: false,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded bg-red-500/20 border border-red-400/40 text-red-300 text-[11px] font-medium"
+                            >
+                              {t('infraRejectBtn')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Execution Ledger */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] text-xs font-semibold text-[#D5DAE2]">
+                  Recent Gateway Audit Ledger
+                </div>
+                <div className="divide-y divide-[#353C46] max-h-64 overflow-y-auto">
+                  {(overview?.gatewayLedger || []).map((entry) => (
+                    <div key={entry.id} className="px-4 py-2 flex items-center justify-between gap-2 text-[11px]">
+                      <div className="min-w-0 truncate">
+                        <span className="font-mono text-[#89A2CE]">{entry.agentId}</span>
+                        <span className="ms-2 text-[#D5DAE2]">{entry.toolOrResource}</span>
+                        {entry.reason && <span className="ms-2 text-[#9099A6]">— {entry.reason}</span>}
+                      </div>
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-mono shrink-0 ${statusTone(entry.decision)}`}>
+                        {entry.decision}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MODULE 2: ADVANCED ANIMATION ENGINE LAB */}
+          {activeModule === 'animation-engine' && (
+            <div className="space-y-6 max-w-5xl">
+              <div>
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabAnimEngine')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Physics spring solver, GPU-composited @keyframes synthesizer, and concurrent property arbitration.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-[#9099A6]">Spring Stiffness (k)</span>
+                    <span className="font-mono tabular-nums text-[#89A2CE]">{springSpec.stiffness}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={40}
+                    max={450}
+                    value={springSpec.stiffness}
+                    onChange={(e) => setSpringSpec((p) => ({ ...p, stiffness: Number(e.target.value) }))}
+                    className="w-full accent-[#4B6B9B]"
+                  />
+                </div>
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-[#9099A6]">Damping (c)</span>
+                    <span className="font-mono tabular-nums text-[#85AFA1]">{springSpec.damping}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={6}
+                    max={60}
+                    value={springSpec.damping}
+                    onChange={(e) => setSpringSpec((p) => ({ ...p, damping: Number(e.target.value) }))}
+                    className="w-full accent-[#3B6D5F]"
+                  />
+                </div>
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-[#9099A6]">Mass (m)</span>
+                    <span className="font-mono tabular-nums text-[#C9AD7D]">{springSpec.mass.toFixed(1)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.4}
+                    max={3.0}
+                    step={0.1}
+                    value={springSpec.mass}
+                    onChange={(e) => setSpringSpec((p) => ({ ...p, mass: Number(e.target.value) }))}
+                    className="w-full accent-[#C9AD7D]"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3">
+                <div className="text-xs font-semibold text-[#D5DAE2]">Spring Settling Curve (36 frames @ 60fps)</div>
+                <svg viewBox="0 0 600 140" className="w-full h-36 bg-[#18191D] rounded border border-[#353C46]">
+                  <line x1="0" y1="40" x2="600" y2="40" stroke="#353C46" strokeDasharray="4 4" />
+                  <polyline
+                    fill="none"
+                    stroke="#89A2CE"
+                    strokeWidth="2.5"
+                    points={springTrajectory
+                      .map((pt, i) => `${(i / (springTrajectory.length - 1)) * 580 + 10},${125 - pt.value * 85}`)
+                      .join(' ')}
+                  />
+                </svg>
+                <pre className="bg-[#202329] border border-[#353C46] rounded p-3 text-[11px] font-mono text-[#85AFA1] overflow-x-auto">
+                  {generatedCss}
+                </pre>
+              </div>
+            </div>
+          )}
+
+          {/* MODULE 3: MULTIMODAL AI PIPELINE */}
+          {activeModule === 'multimodal' && (
+            <div className="space-y-6 max-w-6xl">
+              <div>
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabMultimodal')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Coordinate Text, Scene Context, and Audio Beat cues through Gateway-governed multimodal plugins.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(overview?.multimodalPlugins || []).map((pl) => (
+                  <div key={pl.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2 text-xs">
+                    <div className="font-semibold text-[#D5DAE2]">{pl.name}</div>
+                    <div className="font-mono text-[10px] text-[#B194BF]">{pl.modalities.join(' · ')}</div>
+                    <p className="text-[#9099A6] text-[11px]">{pl.description}</p>
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const r = await callMutation('mm-run', '/api/v1/multimodal/analyze', 'POST', {
+                    preferredPluginId: mmInput.preferredPluginId || undefined,
+                    agentId: 'agent-studio-director',
+                    bundle: {
+                      textPrompt: mmInput.textPrompt,
+                      audioDurationSec: Number(mmInput.audioDurationSec),
+                    },
+                  });
+                  if (r?.result) {
+                    setMmResult(r.result);
+                    setFeedback({ kind: 'ok', text: `Multimodal pipeline completed (${r.result.pluginId}).` });
+                  }
+                }}
+                className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+              >
+                <input
+                  value={mmInput.textPrompt}
+                  onChange={(e) => setMmInput((p) => ({ ...p, textPrompt: e.target.value }))}
+                  placeholder="Scene / Prompt Description"
+                  className="md:col-span-2 bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                />
+                <input
+                  type="number"
+                  step="0.5"
+                  value={mmInput.audioDurationSec}
+                  onChange={(e) => setMmInput((p) => ({ ...p, audioDurationSec: Number(e.target.value) }))}
+                  placeholder="Audio Duration (sec)"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Analyze Multimodal</span>
+                </button>
+              </form>
+
+              {mmResult && (
+                <pre className="bg-[#23272F] border border-[#353C46] rounded-lg p-4 text-[11px] font-mono text-[#89A2CE] overflow-x-auto">
+                  {JSON.stringify(mmResult, null, 2)}
+                </pre>
+              )}
+            </div>
+          )}
+
+          {/* MODULE 4: DATABASE INTELLIGENCE & SERVICE DATABASES */}
+          {activeModule === 'db-intel' && (
             <div className="space-y-6 max-w-6xl">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-bold text-white">{t('infraTabDatabases')}</h2>
-                  <p className="text-xs text-zinc-400">
-                    Database-per-Service isolation, encrypted credentials, live network probes, migrations, and integrity-checked backups.
+                  <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabDbIntel')}</h2>
+                  <p className="text-xs text-[#9099A6]">
+                    Isolated service databases, schema inspection, quality auditing, read-only SQL analytics, and verified backups.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -540,17 +819,17 @@ export const InfrastructureControlPage: React.FC = () => {
                     disabled={busyAction === 'migrate'}
                     onClick={async () => {
                       const r = await callMutation('migrate', '/api/v1/databases/migrate', 'POST', {});
-                      if (r) setFeedback({ kind: 'ok', text: 'Schema migrations verified & applied across service DBs.' });
+                      if (r) setFeedback({ kind: 'ok', text: 'Schema migrations verified across service DBs.' });
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[#1f2230] bg-[#13151e] hover:bg-[#1a1d2b] text-xs font-medium text-zinc-200 flex items-center gap-1.5"
+                    className="px-3 py-1.5 rounded border border-[#353C46] bg-[#292E36] hover:bg-[#323842] text-xs font-medium text-[#D5DAE2] flex items-center gap-1.5"
                   >
-                    <Wrench className="w-3.5 h-3.5 text-violet-400" />
+                    <Wrench className="w-3.5 h-3.5 text-[#89A2CE]" />
                     <span>{t('infraMigrateBtn')}</span>
                   </button>
                   <select
                     value={backupTarget}
                     onChange={(e) => setBackupTarget(e.target.value as any)}
-                    className="bg-[#13151e] border border-[#1f2230] rounded-lg px-2 py-1.5 text-xs text-zinc-200"
+                    className="bg-[#292E36] border border-[#353C46] rounded px-2 py-1.5 text-xs text-[#D5DAE2]"
                   >
                     <option value="studio_core">studio_core</option>
                     <option value="ai_workflows">ai_workflows</option>
@@ -562,7 +841,7 @@ export const InfrastructureControlPage: React.FC = () => {
                       const r = await callMutation('backup', '/api/v1/databases/backup', 'POST', { serviceDb: backupTarget });
                       if (r?.backup) setFeedback({ kind: 'ok', text: `Hot backup created: ${r.backup.fileName}` });
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white flex items-center gap-1.5"
+                    className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-xs font-semibold text-white flex items-center gap-1.5"
                   >
                     <HardDriveDownload className="w-3.5 h-3.5" />
                     <span>{t('infraBackupBtn')}</span>
@@ -570,60 +849,106 @@ export const InfrastructureControlPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* DB Registry Table */}
-              <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
+              {/* Safe DB Intelligence Inspector */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#D5DAE2]">Database Intelligence & Safe Read-Only SQL</span>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={intelDb}
+                      onChange={(e) => setIntelDb(e.target.value as any)}
+                      className="bg-[#202329] border border-[#353C46] rounded px-2.5 py-1 text-[#D5DAE2]"
+                    >
+                      <option value="studio_core">studio_core</option>
+                      <option value="ai_workflows">ai_workflows</option>
+                      <option value="audit_security">audit_security</option>
+                    </select>
+                    <button
+                      onClick={async () => {
+                        const r = await callMutation('db-schema', '/api/v1/db-intel/schema', 'POST', { serviceDb: intelDb });
+                        if (r?.schema) setIntelOutput(r.schema);
+                      }}
+                      className="px-2.5 py-1 rounded bg-[#23272F] hover:bg-[#323842] border border-[#353C46] text-[#89A2CE]"
+                    >
+                      Inspect Schema
+                    </button>
+                    <button
+                      onClick={async () => {
+                        const r = await callMutation('db-analyze', '/api/v1/db-intel/analyze', 'POST', { serviceDb: intelDb });
+                        if (r?.analysis) setIntelOutput(r.analysis);
+                      }}
+                      className="px-2.5 py-1 rounded bg-[#23272F] hover:bg-[#323842] border border-[#353C46] text-[#85AFA1]"
+                    >
+                      Quality Audit
+                    </button>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={intelSql}
+                    onChange={(e) => setIntelSql(e.target.value)}
+                    className="flex-1 bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 font-mono text-[#D5DAE2]"
+                  />
+                  <button
+                    onClick={async () => {
+                      const r = await callMutation('db-query', '/api/v1/db-intel/query', 'POST', {
+                        serviceDb: intelDb,
+                        sql: intelSql,
+                      });
+                      if (r?.queryResult) setIntelOutput(r.queryResult);
+                    }}
+                    className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold whitespace-nowrap"
+                  >
+                    Run SELECT
+                  </button>
+                </div>
+                {intelOutput && (
+                  <pre className="bg-[#202329] border border-[#353C46] rounded p-3 text-[11px] font-mono text-[#89A2CE] max-h-60 overflow-auto">
+                    {JSON.stringify(intelOutput, null, 2)}
+                  </pre>
+                )}
+              </div>
+
+              {/* Service DB Table */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
                 <table className="w-full text-xs text-start">
-                  <thead className="bg-[#13151e] border-b border-[#1f2230] text-zinc-400">
+                  <thead className="bg-[#23272F] border-b border-[#353C46] text-[#9099A6]">
                     <tr>
                       <th className="px-4 py-2.5 text-start font-medium">Name / Domain</th>
                       <th className="px-4 py-2.5 text-start font-medium">Engine</th>
                       <th className="px-4 py-2.5 text-start font-medium">Endpoint</th>
-                      <th className="px-4 py-2.5 text-start font-medium">Pool / SSL / Role</th>
                       <th className="px-4 py-2.5 text-start font-medium">Status</th>
                       <th className="px-4 py-2.5 text-end font-medium">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#1f2230]">
+                  <tbody className="divide-y divide-[#353C46]">
                     {(overview?.databases || []).map((db) => (
-                      <tr key={db.id} className="hover:bg-[#13151e]/60">
+                      <tr key={db.id} className="hover:bg-[#23272F]/60">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-white">{db.name}</div>
-                          <div className="text-[11px] text-zinc-500 font-mono">{db.serviceDomain}</div>
+                          <div className="font-semibold text-[#D5DAE2]">{db.name}</div>
+                          <div className="text-[11px] text-[#9099A6] font-mono">{db.serviceDomain}</div>
                         </td>
-                        <td className="px-4 py-3 font-mono text-violet-300 uppercase">{db.engine}</td>
-                        <td className="px-4 py-3 font-mono text-zinc-300">
+                        <td className="px-4 py-3 font-mono text-[#89A2CE] uppercase">{db.engine}</td>
+                        <td className="px-4 py-3 font-mono text-[#D5DAE2]">
                           {db.host}:{db.port} / {db.databaseName}
                         </td>
-                        <td className="px-4 py-3 text-zinc-400 font-mono-numbers">
-                          pool:{db.poolSize} · {db.sslEnabled ? 'TLS' : 'plain'} · {db.leastPrivilegeRole}
-                        </td>
                         <td className="px-4 py-3">
-                          <span className={`px-2 py-0.5 rounded border text-[11px] font-mono-numbers ${statusTone(db.lastStatus)}`}>
+                          <span className={`px-2 py-0.5 rounded border text-[11px] font-mono tabular-nums ${statusTone(db.lastStatus)}`}>
                             {db.lastStatus}
                             {db.lastLatencyMs !== null ? ` (${db.lastLatencyMs}ms)` : ''}
                           </span>
-                          {db.lastError && <div className="text-[11px] text-rose-400 mt-1">{db.lastError}</div>}
                         </td>
                         <td className="px-4 py-3 text-end space-x-2">
                           <button
-                            onClick={async () => {
-                              const r = await callMutation(`test-db-${db.id}`, `/api/v1/databases/${encodeURIComponent(db.id)}/test`, 'POST');
-                              if (r?.database) {
-                                setFeedback({
-                                  kind: r.database.lastStatus === 'connected' ? 'ok' : 'err',
-                                  text: `${r.database.name}: ${r.database.lastStatus} (${r.database.lastLatencyMs ?? 0}ms)`,
-                                });
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded border border-[#1f2230] bg-[#13151e] hover:bg-[#1b1e2b] text-zinc-200"
+                            onClick={() => callMutation(`test-db-${db.id}`, `/api/v1/databases/${encodeURIComponent(db.id)}/test`, 'POST')}
+                            className="px-2.5 py-1 rounded border border-[#353C46] bg-[#23272F] hover:bg-[#323842] text-[#D5DAE2]"
                           >
                             {t('infraTestConnBtn')}
                           </button>
                           {!db.isBuiltin && (
                             <button
                               onClick={() => callMutation(`del-db-${db.id}`, `/api/v1/databases/${encodeURIComponent(db.id)}`, 'DELETE')}
-                              className="p-1.5 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/10 inline-flex"
-                              title="Delete"
+                              className="p-1.5 rounded border border-red-400/35 text-red-300 hover:bg-red-500/10 inline-flex"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -635,7 +960,7 @@ export const InfrastructureControlPage: React.FC = () => {
                 </table>
               </div>
 
-              {/* Register External / Service Database Form */}
+              {/* Register External Read-Only / Service DB Connection (without client password storage) */}
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -647,192 +972,258 @@ export const InfrastructureControlPage: React.FC = () => {
                   });
                   if (r?.database) {
                     setFeedback({ kind: 'ok', text: `Saved DB config: ${r.database.name}` });
-                    setDbForm((p) => ({ ...p, name: '', password: '' }));
+                    setDbForm((p) => ({ ...p, name: '' }));
                   }
                 }}
-                className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+                className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
               >
-                <div className="md:col-span-4 font-semibold text-white">Register / Update Database Connection</div>
+                <div className="md:col-span-4 font-semibold text-[#D5DAE2]">Register Service Database Connection</div>
                 <input
                   required
                   placeholder="Connection Name"
                   value={dbForm.name}
                   onChange={(e) => setDbForm((p) => ({ ...p, name: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 />
                 <input
                   required
-                  placeholder="Service Domain (e.g. render_queue)"
+                  placeholder="Service Domain"
                   value={dbForm.serviceDomain}
                   onChange={(e) => setDbForm((p) => ({ ...p, serviceDomain: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 />
-                <select
-                  value={dbForm.engine}
-                  onChange={(e) => {
-                    const eng = e.target.value as any;
-                    const port = eng === 'postgresql' ? 5432 : eng === 'mysql' ? 3306 : eng === 'redis' ? 6379 : 0;
-                    setDbForm((p) => ({ ...p, engine: eng, port }));
-                  }}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                >
-                  <option value="postgresql">PostgreSQL</option>
-                  <option value="mysql">MySQL</option>
-                  <option value="sqlite">SQLite</option>
-                  <option value="redis">Redis</option>
-                </select>
-                <select
-                  value={dbForm.leastPrivilegeRole}
-                  onChange={(e) => setDbForm((p) => ({ ...p, leastPrivilegeRole: e.target.value as any }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                >
-                  <option value="read_only">Role: read_only</option>
-                  <option value="read_write">Role: read_write</option>
-                  <option value="service_owner">Role: service_owner</option>
-                </select>
                 <input
                   required
                   placeholder="Host"
                   value={dbForm.host}
                   onChange={(e) => setDbForm((p) => ({ ...p, host: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 />
-                <input
-                  type="number"
-                  placeholder="Port"
-                  value={dbForm.port}
-                  onChange={(e) => setDbForm((p) => ({ ...p, port: Number(e.target.value) }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  placeholder="Database / Schema Name"
-                  value={dbForm.databaseName}
-                  onChange={(e) => setDbForm((p) => ({ ...p, databaseName: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  placeholder="Username"
-                  value={dbForm.username}
-                  onChange={(e) => setDbForm((p) => ({ ...p, username: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  type="password"
-                  placeholder="Password (write-only, AES-256-GCM)"
-                  value={dbForm.password}
-                  onChange={(e) => setDbForm((p) => ({ ...p, password: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  type="number"
-                  placeholder="Pool Size"
-                  value={dbForm.poolSize}
-                  onChange={(e) => setDbForm((p) => ({ ...p, poolSize: Number(e.target.value) }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <label className="flex items-center gap-2 px-3 py-2 bg-[#13151e] border border-[#1f2230] rounded-lg text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={dbForm.sslEnabled}
-                    onChange={(e) => setDbForm((p) => ({ ...p, sslEnabled: e.target.checked }))}
-                  />
-                  <span>Require SSL/TLS</span>
-                </label>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold"
-                >
+                <button type="submit" className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold">
                   {t('infraSaveBtn')}
                 </button>
               </form>
 
-              {/* Backups & Verified Restore */}
-              <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
-                <div className="px-4 py-3 bg-[#13151e] border-b border-[#1f2230] text-xs font-semibold text-white">
-                  Hot Backup Snapshots & Verified Restore
+              {/* Backups */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] text-xs font-semibold text-[#D5DAE2]">
+                  Hot Backup Snapshots
                 </div>
-                <div className="divide-y divide-[#1f2230]">
-                  {(overview?.backups || []).length === 0 ? (
-                    <div className="p-4 text-xs text-zinc-500">No backup snapshots created yet.</div>
-                  ) : (
-                    overview?.backups.map((b) => (
-                      <div key={b.fileName} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div>
-                          <span className="font-mono text-white">{b.fileName}</span>
-                          <span className="ms-3 text-zinc-500 font-mono-numbers">
-                            {(b.sizeBytes / 1024).toFixed(1)} KB · {b.serviceDb} · {new Date(b.createdAt).toLocaleString()}
-                          </span>
-                        </div>
-                        <button
-                          onClick={async () => {
-                            const r = await callMutation(`restore-${b.fileName}`, '/api/v1/databases/restore', 'POST', {
-                              fileName: b.fileName,
-                            });
-                            if (r?.restoredDb) setFeedback({ kind: 'ok', text: `Verified & restored ${r.restoredDb}` });
-                          }}
-                          className="px-2.5 py-1 rounded border border-[#1f2230] bg-[#13151e] hover:bg-[#1a1d2b] text-zinc-200 flex items-center gap-1.5"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>{t('infraRestoreBtn')}</span>
-                        </button>
+                <div className="divide-y divide-[#353C46]">
+                  {(overview?.backups || []).map((b) => (
+                    <div key={b.fileName} className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span className="font-mono text-[#D5DAE2]">{b.fileName}</span>
+                        <span className="ms-3 text-[#9099A6] font-mono tabular-nums">
+                          {(b.sizeBytes / 1024).toFixed(1)} KB · {b.serviceDb}
+                        </span>
                       </div>
-                    ))
-                  )}
+                      <button
+                        onClick={() => callMutation(`restore-${b.fileName}`, '/api/v1/databases/restore', 'POST', { fileName: b.fileName })}
+                        className="px-2.5 py-1 rounded border border-[#353C46] bg-[#23272F] hover:bg-[#323842] text-[#85AFA1] flex items-center gap-1.5"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{t('infraRestoreBtn')}</span>
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
           )}
 
-          {/* 2. MCP SERVER HUB */}
+          {/* MODULE 5: AGENTS & LANGGRAPH WORKFLOWS */}
+          {activeModule === 'agents-workflows' && (
+            <div className="space-y-6 max-w-6xl">
+              <div>
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabAgentsWorkflows')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Configure studio agents, allowed MCP/tool scopes, and run checkpointed LangGraph workflows with HITL gates.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(overview?.agents || []).map((ag) => (
+                  <div key={ag.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-semibold text-[#D5DAE2]">{ag.name}</div>
+                        <div className="text-[11px] text-[#9099A6]">{ag.roleTitle}</div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-[#23272F] border border-[#353C46] text-[#89A2CE] font-mono text-[10px]">
+                        {ag.modelConfigId}
+                      </span>
+                    </div>
+                    <p className="text-[#9099A6]">{ag.systemPrompt}</p>
+                    <div className="text-[11px] font-mono text-[#9099A6]">
+                      HITL: {ag.requireHumanApproval ? 'enabled' : 'bypass'} · maxSteps: {ag.maxSteps}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const r = await callMutation('save-agent', '/api/v1/agents', 'POST', {
+                    ...agentForm,
+                    allowedMcpServers: agentForm.allowedMcpServers.split(',').map((s) => s.trim()).filter(Boolean),
+                    allowedTools: agentForm.allowedTools.split(',').map((s) => s.trim()).filter(Boolean),
+                  });
+                  if (r?.agent) setFeedback({ kind: 'ok', text: `Saved agent: ${r.agent.name}` });
+                }}
+                className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+              >
+                <input
+                  required
+                  value={agentForm.name}
+                  onChange={(e) => setAgentForm((p) => ({ ...p, name: e.target.value }))}
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                />
+                <input
+                  value={agentForm.allowedTools}
+                  onChange={(e) => setAgentForm((p) => ({ ...p, allowedTools: e.target.value }))}
+                  className="md:col-span-2 bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
+                />
+                <button type="submit" className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold">
+                  {t('infraSaveBtn')}
+                </button>
+              </form>
+
+              {/* Launch Workflow */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+                <select
+                  value={wfRunForm.workflowId}
+                  onChange={(e) => setWfRunForm((p) => ({ ...p, workflowId: e.target.value }))}
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                >
+                  {(overview?.workflows || []).map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={wfRunForm.agentId}
+                  onChange={(e) => setWfRunForm((p) => ({ ...p, agentId: e.target.value }))}
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                >
+                  {(overview?.agents || []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={wfRunForm.inputJson}
+                  onChange={(e) => setWfRunForm((p) => ({ ...p, inputJson: e.target.value }))}
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
+                />
+                <button
+                  onClick={async () => {
+                    let parsed = {};
+                    try {
+                      parsed = JSON.parse(wfRunForm.inputJson || '{}');
+                    } catch {
+                      setFeedback({ kind: 'err', text: 'Invalid JSON input' });
+                      return;
+                    }
+                    await callMutation('run-wf', '/api/v1/workflows/run', 'POST', {
+                      workflowId: wfRunForm.workflowId,
+                      agentId: wfRunForm.agentId,
+                      input: parsed,
+                      bypassHitl: wfRunForm.bypassHitl,
+                    });
+                  }}
+                  className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>{t('infraStartRunBtn')}</span>
+                </button>
+              </div>
+
+              {(overview?.workflowRuns || []).map((run) => (
+                <div key={run.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[#D5DAE2]">
+                      {run.workflowId} · {run.id.slice(0, 8)}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-mono ${statusTone(run.status)}`}>
+                        {run.status}
+                      </span>
+                      {run.status === 'awaiting_approval' && (
+                        <>
+                          <button
+                            onClick={() =>
+                              callMutation(`approve-${run.id}`, `/api/v1/workflows/runs/${encodeURIComponent(run.id)}/resolve`, 'POST', {
+                                approved: true,
+                              })
+                            }
+                            className="px-2.5 py-1 rounded bg-[#3B6D5F] text-white font-semibold"
+                          >
+                            {t('infraApproveBtn')}
+                          </button>
+                          <button
+                            onClick={() =>
+                              callMutation(`reject-${run.id}`, `/api/v1/workflows/runs/${encodeURIComponent(run.id)}/resolve`, 'POST', {
+                                approved: false,
+                              })
+                            }
+                            className="px-2.5 py-1 rounded bg-red-500/20 border border-red-400/40 text-red-300 font-semibold"
+                          >
+                            {t('infraRejectBtn')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* MODULE 6: MCP SERVER HUB */}
           {activeModule === 'mcp' && (
             <div className="space-y-6 max-w-6xl">
               <div>
-                <h2 className="text-sm font-bold text-white">{t('infraTabMcp')}</h2>
-                <p className="text-xs text-zinc-400">
-                  Manage internal and external MCP JSON-RPC 2.0 servers, discover tools/resources/prompts, enforce Agent ACLs, and test invocations.
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabMcp')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  MCP JSON-RPC 2.0 server hub with tool discovery, agent ACLs, and live tool testing.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {(overview?.mcpServers || []).map((srv) => (
-                  <div key={srv.id} className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-3 text-xs">
+                  <div key={srv.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-semibold text-white">{srv.name}</div>
-                        <div className="font-mono text-[11px] text-zinc-500">{srv.endpoint}</div>
+                        <div className="font-semibold text-[#D5DAE2]">{srv.name}</div>
+                        <div className="font-mono text-[11px] text-[#9099A6]">{srv.endpoint}</div>
                       </div>
                       <span className={`px-2 py-0.5 rounded border text-[11px] font-mono ${statusTone(srv.lastStatus)}`}>
                         {srv.lastStatus}
                       </span>
                     </div>
-                    <div className="text-[11px] text-zinc-400 font-mono-numbers">
-                      transport: {srv.transport} · rate: {srv.rateLimitPerMin}/min · retries: {srv.maxRetries} · tools:{' '}
-                      {srv.discoveredTools.length}
+                    <div className="bg-[#202329] border border-[#353C46] rounded p-2.5 space-y-1">
+                      {srv.discoveredTools.map((tool) => (
+                        <div key={tool.name} className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[#89A2CE]">{tool.name}</span>
+                          <span className="text-[#9099A6] truncate">{tool.description}</span>
+                        </div>
+                      ))}
                     </div>
-                    {srv.discoveredTools.length > 0 && (
-                      <div className="bg-[#13151e] border border-[#1f2230] rounded-lg p-2.5 space-y-1">
-                        {srv.discoveredTools.map((tool) => (
-                          <div key={tool.name} className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-violet-300">{tool.name}</span>
-                            <span className="text-zinc-500 truncate">{tool.description}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                     <div className="flex items-center justify-end gap-2">
                       <button
-                        onClick={async () => {
-                          const r = await callMutation(`probe-${srv.id}`, `/api/v1/mcp/servers/${encodeURIComponent(srv.id)}/probe`, 'POST');
-                          if (r?.server) setFeedback({ kind: 'ok', text: `Probed ${r.server.name}: ${r.server.discoveredTools.length} tools synced` });
-                        }}
-                        className="px-2.5 py-1 rounded border border-[#1f2230] bg-[#13151e] hover:bg-[#1a1d2b] text-zinc-200"
+                        onClick={() => callMutation(`probe-${srv.id}`, `/api/v1/mcp/servers/${encodeURIComponent(srv.id)}/probe`, 'POST')}
+                        className="px-2.5 py-1 rounded border border-[#353C46] bg-[#23272F] hover:bg-[#323842] text-[#D5DAE2]"
                       >
                         Probe Handshake
                       </button>
                       {!srv.isInternal && (
                         <button
                           onClick={() => callMutation(`del-mcp-${srv.id}`, `/api/v1/mcp/servers/${encodeURIComponent(srv.id)}`, 'DELETE')}
-                          className="p-1.5 rounded border border-rose-500/30 text-rose-400 hover:bg-rose-500/10"
+                          className="p-1.5 rounded border border-red-400/35 text-red-300"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -842,76 +1233,43 @@ export const InfrastructureControlPage: React.FC = () => {
                 ))}
               </div>
 
-              {/* Register External MCP Server */}
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const r = await callMutation('add-mcp', '/api/v1/mcp/servers', 'POST', mcpForm);
                   if (r?.server) {
                     setFeedback({ kind: 'ok', text: `Registered MCP server: ${r.server.name}` });
-                    setMcpForm((p) => ({ ...p, name: '', token: '' }));
+                    setMcpForm((p) => ({ ...p, name: '' }));
                   }
                 }}
-                className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+                className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
               >
-                <div className="md:col-span-4 font-semibold text-white">Register External MCP Server</div>
                 <input
                   required
                   placeholder="Server Name"
                   value={mcpForm.name}
                   onChange={(e) => setMcpForm((p) => ({ ...p, name: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 />
-                <select
-                  value={mcpForm.transport}
-                  onChange={(e) => setMcpForm((p) => ({ ...p, transport: e.target.value as any }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                >
-                  <option value="streamable_http">streamable_http</option>
-                  <option value="sse">sse</option>
-                  <option value="stdio">stdio</option>
-                </select>
                 <input
                   required
                   placeholder="HTTPS Endpoint URI"
                   value={mcpForm.endpoint}
                   onChange={(e) => setMcpForm((p) => ({ ...p, endpoint: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white md:col-span-2"
+                  className="md:col-span-2 bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 />
-                <input
-                  type="password"
-                  placeholder="Bearer / API Key (encrypted)"
-                  value={mcpForm.token}
-                  onChange={(e) => setMcpForm((p) => ({ ...p, token: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  type="number"
-                  placeholder="Rate Limit / min"
-                  value={mcpForm.rateLimitPerMin}
-                  onChange={(e) => setMcpForm((p) => ({ ...p, rateLimitPerMin: Number(e.target.value) }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  type="number"
-                  placeholder="Timeout ms"
-                  value={mcpForm.timeoutMs}
-                  onChange={(e) => setMcpForm((p) => ({ ...p, timeoutMs: Number(e.target.value) }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <button type="submit" className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold">
+                <button type="submit" className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold">
                   {t('infraSaveBtn')}
                 </button>
               </form>
 
-              {/* Interactive Tool Runner */}
-              <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-3 text-xs">
-                <div className="font-semibold text-white">Interactive MCP Tool Runner (Agent ACL Enforced)</div>
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
+                <div className="font-semibold text-[#D5DAE2]">Interactive MCP Tool Runner</div>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <select
                     value={mcpInvoke.serverId}
                     onChange={(e) => setMcpInvoke((p) => ({ ...p, serverId: e.target.value }))}
-                    className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                   >
                     {(overview?.mcpServers || []).map((s) => (
                       <option key={s.id} value={s.id}>
@@ -922,21 +1280,13 @@ export const InfrastructureControlPage: React.FC = () => {
                   <input
                     value={mcpInvoke.toolName}
                     onChange={(e) => setMcpInvoke((p) => ({ ...p, toolName: e.target.value }))}
-                    placeholder="Tool Name"
-                    className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white font-mono"
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
                   />
-                  <select
-                    value={mcpInvoke.agentId}
-                    onChange={(e) => setMcpInvoke((p) => ({ ...p, agentId: e.target.value }))}
-                    className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                  >
-                    <option value="">(Direct Operator)</option>
-                    {(overview?.agents || []).map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    value={mcpInvoke.argsJson}
+                    onChange={(e) => setMcpInvoke((p) => ({ ...p, argsJson: e.target.value }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
+                  />
                   <button
                     onClick={async () => {
                       let argsObj = {};
@@ -954,20 +1304,14 @@ export const InfrastructureControlPage: React.FC = () => {
                       });
                       if (r) setMcpResult(JSON.stringify(r.result, null, 2));
                     }}
-                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center justify-center gap-1.5"
+                    className="px-4 py-2 rounded bg-[#3B6D5F] hover:bg-[#3B6D5F]/85 text-white font-semibold flex items-center justify-center gap-1.5"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Invoke Tool</span>
                   </button>
                 </div>
-                <input
-                  value={mcpInvoke.argsJson}
-                  onChange={(e) => setMcpInvoke((p) => ({ ...p, argsJson: e.target.value }))}
-                  placeholder="Arguments JSON"
-                  className="w-full bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white font-mono"
-                />
                 {mcpResult && (
-                  <pre className="bg-[#08090e] border border-[#1f2230] rounded-lg p-3 text-[11px] font-mono text-emerald-300 overflow-x-auto">
+                  <pre className="bg-[#202329] border border-[#353C46] rounded p-3 text-[11px] font-mono text-[#85AFA1] overflow-x-auto">
                     {mcpResult}
                   </pre>
                 )}
@@ -975,23 +1319,23 @@ export const InfrastructureControlPage: React.FC = () => {
             </div>
           )}
 
-          {/* 3. AI MODEL MANAGER */}
+          {/* MODULE 7: AI MODELS (SERVER-SIDE ENV CREDENTIALS ONLY) */}
           {activeModule === 'models' && (
             <div className="space-y-6 max-w-6xl">
               <div>
-                <h2 className="text-sm font-bold text-white">{t('infraTabModels')}</h2>
-                <p className="text-xs text-zinc-400">
-                  Provider-agnostic model registry (Gemini, OpenAI, Anthropic, Ollama) with write-only encrypted keys, token budgets, and live health probes.
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabModels')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Model routing, sampling budgets, and live server health checks. Provider credentials are managed exclusively on the server via environment configuration.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {(overview?.models || []).map((m) => (
-                  <div key={m.id} className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-2.5 text-xs">
+                  <div key={m.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="font-semibold text-white">{m.name}</div>
-                        <div className="font-mono text-[11px] text-violet-300">
+                        <div className="font-semibold text-[#D5DAE2]">{m.name}</div>
+                        <div className="font-mono text-[11px] text-[#89A2CE]">
                           {m.provider} · {m.modelId}
                         </div>
                       </div>
@@ -999,10 +1343,9 @@ export const InfrastructureControlPage: React.FC = () => {
                         {m.lastStatus}
                       </span>
                     </div>
-                    <div className="text-[11px] text-zinc-400 font-mono-numbers">
-                      temp:{m.temperature} · maxTokens:{m.maxTokens} · budget:{m.tokensUsed}/{m.dailyTokenBudget} · key: {m.apiKeyMasked}
+                    <div className="text-[11px] text-[#9099A6] font-mono tabular-nums">
+                      temp:{m.temperature} · maxTokens:{m.maxTokens} · budget:{m.tokensUsed}/{m.dailyTokenBudget}
                     </div>
-                    {m.lastError && <div className="text-[11px] text-amber-300">{m.lastError}</div>}
                     <div className="flex justify-end gap-2">
                       <button
                         onClick={() =>
@@ -1012,23 +1355,19 @@ export const InfrastructureControlPage: React.FC = () => {
                             provider: m.provider,
                             modelId: m.modelId,
                             baseUrl: m.baseUrl,
-                            apiKey: '',
                             temperature: m.temperature,
                             maxTokens: m.maxTokens,
                             timeoutMs: m.timeoutMs,
                             dailyTokenBudget: m.dailyTokenBudget,
                           })
                         }
-                        className="px-2.5 py-1 rounded border border-[#1f2230] bg-[#13151e] text-zinc-300 hover:text-white"
+                        className="px-2.5 py-1 rounded border border-[#353C46] bg-[#23272F] text-[#D5DAE2]"
                       >
                         Edit
                       </button>
                       <button
-                        onClick={async () => {
-                          const r = await callMutation(`test-m-${m.id}`, `/api/v1/models/${encodeURIComponent(m.id)}/test`, 'POST');
-                          if (r?.model) setFeedback({ kind: r.model.lastStatus === 'ready' ? 'ok' : 'err', text: `${r.model.name}: ${r.model.lastStatus}` });
-                        }}
-                        className="px-2.5 py-1 rounded bg-violet-600 hover:bg-violet-500 text-white font-semibold"
+                        onClick={() => callMutation(`test-m-${m.id}`, `/api/v1/models/${encodeURIComponent(m.id)}/test`, 'POST')}
+                        className="px-2.5 py-1 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold"
                       >
                         {t('infraTestConnBtn')}
                       </button>
@@ -1041,312 +1380,135 @@ export const InfrastructureControlPage: React.FC = () => {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const r = await callMutation('save-model', '/api/v1/models', 'POST', modelForm);
-                  if (r?.model) {
-                    setFeedback({ kind: 'ok', text: `Saved model config: ${r.model.name}` });
-                    setModelForm((p) => ({ ...p, apiKey: '' }));
-                  }
+                  if (r?.model) setFeedback({ kind: 'ok', text: `Saved model config: ${r.model.name}` });
                 }}
-                className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
+                className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs"
               >
-                <div className="md:col-span-4 font-semibold text-white">Configure AI Provider / Model</div>
                 <input
                   required
                   placeholder="Display Name"
                   value={modelForm.name}
                   onChange={(e) => setModelForm((p) => ({ ...p, name: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 />
                 <select
                   value={modelForm.provider}
                   onChange={(e) => setModelForm((p) => ({ ...p, provider: e.target.value as any }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 >
                   <option value="gemini">Google Gemini</option>
                   <option value="openai">OpenAI</option>
                   <option value="anthropic">Anthropic</option>
-                  <option value="ollama">Ollama (Local)</option>
+                  <option value="ollama">Ollama</option>
                 </select>
                 <input
                   required
                   placeholder="Model ID"
                   value={modelForm.modelId}
                   onChange={(e) => setModelForm((p) => ({ ...p, modelId: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white font-mono"
+                  className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
                 />
-                <input
-                  type="password"
-                  placeholder="Write-Only API Key"
-                  value={modelForm.apiKey}
-                  onChange={(e) => setModelForm((p) => ({ ...p, apiKey: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  placeholder="Optional Custom Base URL"
-                  value={modelForm.baseUrl}
-                  onChange={(e) => setModelForm((p) => ({ ...p, baseUrl: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white md:col-span-2"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="2"
-                  placeholder="Temperature"
-                  value={modelForm.temperature}
-                  onChange={(e) => setModelForm((p) => ({ ...p, temperature: Number(e.target.value) }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <button type="submit" className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold">
+                <button type="submit" className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold">
                   {t('infraSaveBtn')}
                 </button>
               </form>
             </div>
           )}
 
-          {/* 4. AGENT MANAGER */}
-          {activeModule === 'agents' && (
+          {/* MODULE 8: QUALITY INTELLIGENCE & 10-MODULE ACCEPTANCE QA */}
+          {activeModule === 'quality' && (
             <div className="space-y-6 max-w-6xl">
-              <div>
-                <h2 className="text-sm font-bold text-white">{t('infraTabAgents')}</h2>
-                <p className="text-xs text-zinc-400">
-                  Bind Agents to models, enforce least-privilege MCP Server/Tool ACLs, and toggle Human-in-the-Loop approval gates.
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabQuality')}</h2>
+                  <p className="text-xs text-[#9099A6]">
+                    Domain quality evaluation (animation/multimodal/database) and automated 10-module acceptance benchmark.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={qualityDomain}
+                    onChange={(e) => setQualityDomain(e.target.value as any)}
+                    className="bg-[#292E36] border border-[#353C46] rounded px-2.5 py-1.5 text-xs text-[#D5DAE2]"
+                  >
+                    <option value="animation">animation</option>
+                    <option value="multimodal">multimodal</option>
+                    <option value="database">database</option>
+                  </select>
+                  <button
+                    onClick={async () => {
+                      const r = await callMutation('q-eval', '/api/v1/quality/evaluate', 'POST', {
+                        domain: qualityDomain,
+                        autoRefineSafe: true,
+                      });
+                      if (r?.evaluation) setQualityResult(r.evaluation);
+                    }}
+                    className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-xs font-semibold text-white"
+                  >
+                    Evaluate Domain
+                  </button>
+                  <button
+                    disabled={busyAction === 'qa-run'}
+                    onClick={async () => {
+                      const r = await callMutation('qa-run', '/api/v1/qa/run', 'POST');
+                      if (r?.report) setQaReport(r.report);
+                    }}
+                    className="px-3 py-1.5 rounded bg-[#3B6D5F] hover:bg-[#3B6D5F]/85 text-xs font-semibold text-white"
+                  >
+                    {t('infraRunQaBtn')}
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(overview?.agents || []).map((ag) => (
-                  <div key={ag.id} className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="font-semibold text-white">{ag.name}</div>
-                        <div className="text-[11px] text-zinc-400">{ag.roleTitle}</div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded border border-violet-500/30 bg-violet-500/10 text-violet-300 font-mono text-[11px]">
-                        {ag.modelConfigId}
-                      </span>
-                    </div>
-                    <p className="text-zinc-400">{ag.systemPrompt}</p>
-                    <div className="text-[11px] font-mono text-zinc-500">
-                      HITL: {ag.requireHumanApproval ? 'enabled' : 'bypass'} · maxSteps: {ag.maxSteps} · tools: {ag.allowedTools.join(', ')}
-                    </div>
+              {qualityResult && (
+                <pre className="bg-[#23272F] border border-[#353C46] rounded-lg p-4 text-[11px] font-mono text-[#85AFA1] overflow-x-auto">
+                  {JSON.stringify(qualityResult, null, 2)}
+                </pre>
+              )}
+
+              {qaReport && (
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
+                  <div className="px-4 py-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#D5DAE2]">
+                      Acceptance Report: {qaReport.passedCount}/{qaReport.totalCount} Passed
+                    </span>
+                    <span className={`px-2 py-0.5 rounded border font-mono text-[11px] ${statusTone(qaReport.overallStatus)}`}>
+                      {qaReport.overallStatus}
+                    </span>
                   </div>
-                ))}
-              </div>
-
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const r = await callMutation('save-agent', '/api/v1/agents', 'POST', {
-                    ...agentForm,
-                    allowedMcpServers: agentForm.allowedMcpServers.split(',').map((s) => s.trim()).filter(Boolean),
-                    allowedTools: agentForm.allowedTools.split(',').map((s) => s.trim()).filter(Boolean),
-                  });
-                  if (r?.agent) setFeedback({ kind: 'ok', text: `Saved agent: ${r.agent.name}` });
-                }}
-                className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs"
-              >
-                <div className="md:col-span-3 font-semibold text-white">Create / Update Agent Policy</div>
-                <input
-                  required
-                  placeholder="Agent Name"
-                  value={agentForm.name}
-                  onChange={(e) => setAgentForm((p) => ({ ...p, name: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <input
-                  placeholder="Role Title"
-                  value={agentForm.roleTitle}
-                  onChange={(e) => setAgentForm((p) => ({ ...p, roleTitle: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                />
-                <select
-                  value={agentForm.modelConfigId}
-                  onChange={(e) => setAgentForm((p) => ({ ...p, modelConfigId: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                >
-                  {(overview?.models || []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.provider})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  placeholder="Allowed MCP Server IDs (comma-separated)"
-                  value={agentForm.allowedMcpServers}
-                  onChange={(e) => setAgentForm((p) => ({ ...p, allowedMcpServers: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white font-mono"
-                />
-                <input
-                  placeholder="Allowed Tools (comma-separated)"
-                  value={agentForm.allowedTools}
-                  onChange={(e) => setAgentForm((p) => ({ ...p, allowedTools: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white font-mono md:col-span-2"
-                />
-                <input
-                  placeholder="System Prompt"
-                  value={agentForm.systemPrompt}
-                  onChange={(e) => setAgentForm((p) => ({ ...p, systemPrompt: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white md:col-span-2"
-                />
-                <label className="flex items-center gap-2 px-3 py-2 bg-[#13151e] border border-[#1f2230] rounded-lg text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={agentForm.requireHumanApproval}
-                    onChange={(e) => setAgentForm((p) => ({ ...p, requireHumanApproval: e.target.checked }))}
-                  />
-                  <span>Require Human Approval (HITL)</span>
-                </label>
-                <button type="submit" className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold">
-                  {t('infraSaveBtn')}
-                </button>
-              </form>
-            </div>
-          )}
-
-          {/* 5. LANGGRAPH WORKFLOW MANAGER */}
-          {activeModule === 'workflows' && (
-            <div className="space-y-6 max-w-6xl">
-              <div>
-                <h2 className="text-sm font-bold text-white">{t('infraTabWorkflows')}</h2>
-                <p className="text-xs text-zinc-400">
-                  Stateful LangGraph execution with parallel branches, persistent SQLite checkpoints, and Human-in-the-Loop approval gates.
-                </p>
-              </div>
-
-              {/* Graph Definitions */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {(overview?.workflows || []).map((wf) => (
-                  <div key={wf.id} className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-3 text-xs">
-                    <div className="font-semibold text-white">{wf.name}</div>
-                    <p className="text-zinc-400">{wf.description}</p>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {wf.steps.map((s) => (
-                        <span key={s.id} className="px-2 py-1 rounded bg-[#13151e] border border-[#1f2230] font-mono text-[11px] text-zinc-200">
-                          {s.label} ({s.kind})
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Launch Run */}
-              <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-                <select
-                  value={wfRunForm.workflowId}
-                  onChange={(e) => setWfRunForm((p) => ({ ...p, workflowId: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                >
-                  {(overview?.workflows || []).map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={wfRunForm.agentId}
-                  onChange={(e) => setWfRunForm((p) => ({ ...p, agentId: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white"
-                >
-                  {(overview?.agents || []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  value={wfRunForm.inputJson}
-                  onChange={(e) => setWfRunForm((p) => ({ ...p, inputJson: e.target.value }))}
-                  className="bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-white font-mono"
-                />
-                <button
-                  onClick={async () => {
-                    let parsed = {};
-                    try {
-                      parsed = JSON.parse(wfRunForm.inputJson || '{}');
-                    } catch {
-                      setFeedback({ kind: 'err', text: 'Invalid JSON input' });
-                      return;
-                    }
-                    const r = await callMutation('run-wf', '/api/v1/workflows/run', 'POST', {
-                      workflowId: wfRunForm.workflowId,
-                      agentId: wfRunForm.agentId,
-                      input: parsed,
-                      bypassHitl: wfRunForm.bypassHitl,
-                    });
-                    if (r?.run) setFeedback({ kind: 'ok', text: `Workflow run ${r.run.id.slice(0, 8)}: ${r.run.status}` });
-                  }}
-                  className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold flex items-center justify-center gap-1.5"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>{t('infraStartRunBtn')}</span>
-                </button>
-              </div>
-
-              {/* Workflow Runs + Checkpoint Trace */}
-              <div className="space-y-3">
-                {(overview?.workflowRuns || []).map((run) => (
-                  <div key={run.id} className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-mono text-white">
-                        {run.workflowId} · <span className="text-zinc-400">{run.id.slice(0, 8)}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded border text-[11px] font-mono ${statusTone(run.status)}`}>
-                          {run.status}
-                        </span>
-                        {run.status === 'awaiting_approval' && (
-                          <>
-                            <button
-                              onClick={() =>
-                                callMutation(`approve-${run.id}`, `/api/v1/workflows/runs/${encodeURIComponent(run.id)}/resolve`, 'POST', {
-                                  approved: true,
-                                  note: 'Approved from Control Center',
-                                })
-                              }
-                              className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
-                            >
-                              {t('infraApproveBtn')}
-                            </button>
-                            <button
-                              onClick={() =>
-                                callMutation(`reject-${run.id}`, `/api/v1/workflows/runs/${encodeURIComponent(run.id)}/resolve`, 'POST', {
-                                  approved: false,
-                                  note: 'Rejected from Control Center',
-                                })
-                              }
-                              className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold"
-                            >
-                              {t('infraRejectBtn')}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="space-y-1 bg-[#13151e] border border-[#1f2230] rounded-lg p-3">
-                      {run.checkpoints.map((cp, idx) => (
-                        <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-mono text-violet-300">
-                            #{idx + 1} {cp.node} [{cp.status}]
-                          </span>
-                          <span className="text-zinc-400 truncate">{cp.summary}</span>
+                  <div className="divide-y divide-[#353C46]">
+                    {qaReport.results.map((c, idx) => (
+                      <div key={idx} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {c.status === 'pass' ? (
+                            <CheckCircle2 className="w-4 h-4 text-[#85AFA1] shrink-0" />
+                          ) : c.status === 'warn' ? (
+                            <AlertTriangle className="w-4 h-4 text-[#C9AD7D] shrink-0" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-red-400 shrink-0" />
+                          )}
+                          <div>
+                            <span className="font-semibold text-[#D5DAE2]">{c.module}</span>
+                            <span className="text-[#9099A6] ms-2">{lang === 'fa' ? c.titleFa : c.titleEn}</span>
+                          </div>
                         </div>
-                      ))}
-                    </div>
+                        <span className="font-mono tabular-nums text-[11px] text-[#9099A6]">{c.latencyMs}ms</span>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* 6. API MANAGER */}
-          {activeModule === 'apis' && (
+          {/* MODULE 9: SECURITY, API CATALOG & AUDIT TRAIL */}
+          {activeModule === 'security-audit' && (
             <div className="space-y-6 max-w-6xl">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-bold text-white">{t('infraTabApis')}</h2>
-                  <p className="text-xs text-zinc-400">
-                    Versioned /api/v1 endpoints with RBAC policy enforcement, rate limiting, and live OpenAPI 3.1 schema.
+                  <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabSecurityAudit')}</h2>
+                  <p className="text-xs text-[#9099A6]">
+                    RBAC matrices, API v1 OpenAPI 3.1 schema, and immutable audit trail.
                   </p>
                 </div>
                 <button
@@ -1354,261 +1516,103 @@ export const InfrastructureControlPage: React.FC = () => {
                     const res = await fetch('/api/v1/openapi.json');
                     if (res.ok) setOpenApiPreview(JSON.stringify(await res.json(), null, 2));
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-xs font-semibold text-white flex items-center gap-1.5"
                 >
                   <FileJson className="w-3.5 h-3.5" />
-                  <span>Inspect OpenAPI 3.1 Spec</span>
+                  <span>OpenAPI 3.1</span>
                 </button>
               </div>
 
-              <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
-                <table className="w-full text-xs">
-                  <thead className="bg-[#13151e] border-b border-[#1f2230] text-zinc-400">
-                    <tr>
-                      <th className="px-4 py-2.5 text-start">Method</th>
-                      <th className="px-4 py-2.5 text-start">Endpoint Path</th>
-                      <th className="px-4 py-2.5 text-start">Min Role</th>
-                      <th className="px-4 py-2.5 text-start">Description</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1f2230]">
-                    {(overview?.apiCatalog || []).map((ep, idx) => (
-                      <tr key={idx} className="hover:bg-[#13151e]/60">
-                        <td className="px-4 py-2.5 font-mono font-semibold text-violet-300">{ep.method}</td>
-                        <td className="px-4 py-2.5 font-mono text-white">{ep.path}</td>
-                        <td className="px-4 py-2.5 font-mono text-zinc-400">{ep.minRole}</td>
-                        <td className="px-4 py-2.5 text-zinc-300">{ep.summary}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] text-xs font-semibold text-[#D5DAE2]">
+                  RBAC Role Policy Matrix ({secStatus?.encryptionMode || 'aes-256-gcm'})
+                </div>
+                <div className="divide-y divide-[#353C46]">
+                  {(secStatus?.rbacPolicies || []).map((rp) => (
+                    <div key={rp.role} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-semibold text-[#89A2CE] uppercase">{rp.role}</span>
+                      <span className="font-mono text-[11px] text-[#9099A6]">{rp.permissions.join(' · ')}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] text-xs font-semibold text-[#D5DAE2]">
+                  Audit Trail ({overview?.auditLogs.length ?? 0})
+                </div>
+                <div className="divide-y divide-[#353C46] max-h-64 overflow-y-auto">
+                  {(overview?.auditLogs || []).map((log) => (
+                    <div key={log.id} className="px-4 py-2 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0 truncate">
+                        <span className="font-mono text-[#89A2CE]">{log.action}</span>
+                        <span className="text-[#9099A6] ms-2">{log.target}</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-mono ${statusTone(log.outcome)}`}>
+                        {log.outcome}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {openApiPreview && (
-                <pre className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 text-[11px] font-mono text-emerald-300 max-h-96 overflow-auto">
+                <pre className="bg-[#23272F] border border-[#353C46] rounded-lg p-4 text-[11px] font-mono text-[#85AFA1] max-h-80 overflow-auto">
                   {openApiPreview}
                 </pre>
               )}
             </div>
           )}
 
-          {/* 7. CONNECTION MONITOR */}
-          {activeModule === 'connections' && (
-            <div className="space-y-6 max-w-6xl">
-              <div>
-                <h2 className="text-sm font-bold text-white">{t('infraTabConnections')}</h2>
-                <p className="text-xs text-zinc-400">
-                  Live architectural boundary map across Django, FastAPI, separated SQLite WAL DBs, LangChain, LangGraph, and MCP Hub.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {(overview?.servicesTopology || []).map((svc) => (
-                  <div key={svc.id} className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold text-white">{svc.name}</div>
-                      <span className={`px-2 py-0.5 rounded border text-[11px] font-mono ${statusTone(svc.status)}`}>
-                        {svc.status}
-                      </span>
-                    </div>
-                    <div className="font-mono text-[11px] text-violet-300">{svc.protocol}</div>
-                    <div className="text-zinc-400">{svc.role}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 8. SYSTEM LOGS & SECTION 8 TECHNICAL ACCEPTANCE SUITE */}
-          {activeModule === 'logs-qa' && (
-            <div className="space-y-6 max-w-6xl">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-bold text-white">{t('infraTabLogsQa')}</h2>
-                  <p className="text-xs text-zinc-400">
-                    Live Section 8 multi-module verification suite, security audit trail, and MCP JSON-RPC invocation logs.
-                  </p>
-                </div>
-                <button
-                  disabled={busyAction === 'qa-run'}
-                  onClick={async () => {
-                    const r = await callMutation('qa-run', '/api/v1/qa/run', 'POST');
-                    if (r?.report) setQaReport(r.report);
-                  }}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white flex items-center gap-1.5"
-                >
-                  <ClipboardCheck className="w-4 h-4" />
-                  <span>{t('infraRunQaBtn')}</span>
-                </button>
-              </div>
-
-              {qaReport && (
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
-                  <div className="px-4 py-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between text-xs">
-                    <span className="font-semibold text-white">
-                      Acceptance Report: {qaReport.passedCount}/{qaReport.totalCount} Passed
-                    </span>
-                    <span className={`px-2 py-0.5 rounded border font-mono text-[11px] ${statusTone(qaReport.overallStatus)}`}>
-                      {qaReport.overallStatus}
-                    </span>
-                  </div>
-                  <div className="divide-y divide-[#1f2230]">
-                    {qaReport.results.map((c, idx) => (
-                      <div key={idx} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {c.status === 'pass' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          ) : c.status === 'warn' ? (
-                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                          ) : (
-                            <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                          )}
-                          <div>
-                            <span className="font-semibold text-white">{c.module}</span>
-                            <span className="text-zinc-300 ms-2">{lang === 'fa' ? c.titleFa : c.titleEn}</span>
-                            <div className="text-[11px] text-zinc-500">{lang === 'fa' ? c.detailFa : c.detailEn}</div>
-                          </div>
-                        </div>
-                        <span className="font-mono-numbers text-[11px] text-zinc-400 shrink-0">{c.latencyMs}ms</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#13151e] border-b border-[#1f2230] text-xs font-semibold text-white">
-                  Security & Infrastructure Audit Trail (audit_security.db)
-                </div>
-                <div className="divide-y divide-[#1f2230] max-h-72 overflow-y-auto">
-                  {(overview?.auditLogs || []).map((log) => (
-                    <div key={log.id} className="px-4 py-2 flex items-center justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-mono text-violet-300">{log.action}</span>
-                        <span className="text-zinc-400 ms-2">{log.target}</span>
-                        {log.detail && <span className="text-zinc-500 ms-2">— {log.detail}</span>}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[11px] text-zinc-500">{log.actor}</span>
-                        <span className={`px-2 py-0.5 rounded border text-[10px] font-mono ${statusTone(log.outcome)}`}>
-                          {log.outcome}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 9. SECURITY CENTER */}
-          {activeModule === 'security' && (
-            <div className="space-y-6 max-w-5xl">
-              <div>
-                <h2 className="text-sm font-bold text-white">{t('infraTabSecurity')}</h2>
-                <p className="text-xs text-zinc-400">
-                  AES-256-GCM encrypted credential vault, scrypt password verification, signed Bearer sessions, and RBAC permission boundaries.
-                </p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-1">
-                  <div className="text-zinc-400">Credential Vault</div>
-                  <div className="font-mono font-semibold text-emerald-400">{secStatus?.encryptionMode || 'aes-256-gcm'}</div>
-                </div>
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-1">
-                  <div className="text-zinc-400">Auth Session State</div>
-                  <div className="font-semibold text-white">
-                    {authPrincipal ? `${authPrincipal.username} (${authPrincipal.role})` : 'Public Read-Only'}
-                  </div>
-                </div>
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 space-y-1">
-                  <div className="text-zinc-400">Outbound Guard</div>
-                  <div className="font-semibold text-emerald-400">HTTPS/Allowlisted Hosts Enforced</div>
-                </div>
-              </div>
-
-              <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#13151e] border-b border-[#1f2230] text-xs font-semibold text-white">
-                  RBAC Role Policy Matrix
-                </div>
-                <div className="divide-y divide-[#1f2230]">
-                  {(secStatus?.rbacPolicies || []).map((rp) => (
-                    <div key={rp.role} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-mono font-semibold text-violet-300 uppercase">{rp.role}</span>
-                      <span className="font-mono text-[11px] text-zinc-400">{rp.permissions.join(' · ')}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 10. PERFORMANCE MONITOR */}
+          {/* MODULE 10: PERFORMANCE & SERVICE TOPOLOGY */}
           {activeModule === 'performance' && (
-            <div className="space-y-6 max-w-5xl">
+            <div className="space-y-6 max-w-6xl">
               <div>
-                <h2 className="text-sm font-bold text-white">{t('infraTabPerformance')}</h2>
-                <p className="text-xs text-zinc-400">
-                  Live runtime memory footprint, API v1 request throughput, database probe latencies, and AI token accounting.
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabPerformance')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Live runtime footprint, service architecture boundaries, and throughput telemetry.
                 </p>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4">
-                  <div className="text-zinc-400">Uptime</div>
-                  <div className="text-lg font-bold font-mono-numbers text-white mt-1">
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4">
+                  <div className="text-[#9099A6]">Uptime</div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#D5DAE2] mt-1">
                     {overview?.performance.uptimeSeconds ?? 0}s
                   </div>
                 </div>
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4">
-                  <div className="text-zinc-400">API v1 Requests</div>
-                  <div className="text-lg font-bold font-mono-numbers text-violet-300 mt-1">
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4">
+                  <div className="text-[#9099A6]">API v1 Requests</div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#89A2CE] mt-1">
                     {overview?.performance.totalV1Requests ?? 0}
                   </div>
                 </div>
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4">
-                  <div className="text-zinc-400">Heap Used</div>
-                  <div className="text-lg font-bold font-mono-numbers text-emerald-400 mt-1">
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4">
+                  <div className="text-[#9099A6]">Heap Used</div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#85AFA1] mt-1">
                     {overview?.performance.heapUsedMb ?? 0} MB
                   </div>
                 </div>
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4">
-                  <div className="text-zinc-400">Process RSS</div>
-                  <div className="text-lg font-bold font-mono-numbers text-zinc-200 mt-1">
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4">
+                  <div className="text-[#9099A6]">Process RSS</div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#D5DAE2] mt-1">
                     {overview?.performance.rssMb ?? 0} MB
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
-                  <div className="px-4 py-2.5 bg-[#13151e] border-b border-[#1f2230] font-semibold text-white">
-                    Database Latency Breakdown
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {(overview?.servicesTopology || []).map((svc) => (
+                  <div key={svc.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-semibold text-[#D5DAE2]">{svc.name}</div>
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-mono ${statusTone(svc.status)}`}>
+                        {svc.status}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-[#89A2CE]">{svc.protocol}</div>
+                    <div className="text-[#9099A6]">{svc.role}</div>
                   </div>
-                  <div className="divide-y divide-[#1f2230]">
-                    {(overview?.databases || []).map((db) => (
-                      <div key={db.id} className="px-4 py-2.5 flex items-center justify-between">
-                        <span className="text-zinc-200">{db.name}</span>
-                        <span className="font-mono-numbers text-zinc-400">
-                          {db.lastLatencyMs !== null ? `${db.lastLatencyMs} ms` : '—'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl overflow-hidden">
-                  <div className="px-4 py-2.5 bg-[#13151e] border-b border-[#1f2230] font-semibold text-white">
-                    AI Model Token & Request Accounting
-                  </div>
-                  <div className="divide-y divide-[#1f2230]">
-                    {(overview?.models || []).map((m) => (
-                      <div key={m.id} className="px-4 py-2.5 flex items-center justify-between">
-                        <span className="text-zinc-200">{m.name}</span>
-                        <span className="font-mono-numbers text-zinc-400">
-                          {m.requestsCount} req · {m.tokensUsed} / {m.dailyTokenBudget} tok
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
           )}

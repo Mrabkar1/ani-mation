@@ -12,6 +12,7 @@ import {
   Download,
   Settings,
   Server,
+  ScanSearch,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -84,6 +85,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
       label: t('navCatAiAssets'),
       items: [
         { id: 'ai-studio', label: t('wsAiStudio'), icon: Sparkles },
+        { id: 'reverse-engineering', label: t('wsReverseEng'), icon: ScanSearch },
         { id: 'assets', label: t('wsAssets'), icon: FolderOpen, meta: totalAssets },
       ],
     },
@@ -101,7 +103,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   return (
     <aside
       aria-label="Studio Navigation"
-      className={`h-full bg-[#0b0c12] border-e border-[#1f2230] flex flex-col justify-between select-none shrink-0 transition-[width] duration-150 ${
+      className={`h-full bg-[#242830] border-e border-[#353C46] flex flex-col justify-between select-none shrink-0 transition-[width] duration-150 ${
         collapsed ? 'w-14' : 'w-56'
       }`}
     >
@@ -110,16 +112,21 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
         {groups.map((group, gIdx) => (
           <div key={group.id} className="flex flex-col gap-1">
             {!collapsed ? (
-              <div className="px-2.5 pb-1 text-[11px] font-semibold text-zinc-500 tracking-tight truncate">
+              <div className="px-2.5 pb-1 text-[11px] font-semibold text-[#8E97A6] tracking-tight truncate">
                 {group.label}
               </div>
             ) : (
-              gIdx > 0 && <div className="mx-2 my-0.5 h-px bg-[#1c1f2c]" />
+              gIdx > 0 && <div className="mx-2 my-0.5 h-px bg-[#353C46]" />
             )}
 
             {group.items.map((item) => {
               const Icon = item.icon;
               const isActive = normalizedPage === item.id;
+              const isAiOrRig =
+                item.id === 'ai-studio' ||
+                item.id === 'reverse-engineering' ||
+                item.id === 'character' ||
+                item.id === 'motion';
               return (
                 <button
                   key={item.id}
@@ -130,14 +137,14 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                     collapsed ? 'justify-center px-0 py-2' : 'justify-between px-2.5 py-2'
                   } rounded-lg text-xs transition-colors border whitespace-nowrap ${
                     isActive
-                      ? 'bg-violet-600/15 border-violet-500/40 text-white font-semibold'
-                      : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-[#141621] font-medium'
+                      ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/45 text-[#E4E8EE] font-semibold'
+                      : 'border-transparent text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#292E36] font-medium'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        isActive ? 'text-violet-400' : 'text-zinc-500'
+                        isActive ? 'text-[#89A2CE]' : isAiOrRig ? 'text-[#B194BF]/85' : 'text-[#8E97A6]'
                       }`}
                     />
                     {!collapsed && <span className="truncate">{item.label}</span>}
@@ -146,7 +153,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                   {!collapsed && typeof item.meta === 'number' && (
                     <span
                       className={`text-[11px] font-mono-numbers shrink-0 ${
-                        isActive ? 'text-violet-300' : 'text-zinc-500'
+                        isActive ? 'text-[#89A2CE]' : 'text-[#8E97A6]'
                       }`}
                     >
                       {item.meta}
@@ -160,16 +167,16 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
       </nav>
 
       {/* Bottom Active Scene Context + Collapse Toggle */}
-      <div className="border-t border-[#1f2230] p-2 flex flex-col gap-2 bg-[#0d0e15]">
+      <div className="border-t border-[#353C46] p-2 flex flex-col gap-2 bg-[#202329]">
         {!collapsed && (
           <div className="px-1.5 flex flex-col gap-1">
-            <label className="text-[10px] font-medium text-zinc-500">
+            <label className="text-[10px] font-medium text-[#8E97A6]">
               {t('activeSceneLabel')}
             </label>
             <select
               value={activeScene.id}
               onChange={(e) => onSelectScene(e.target.value)}
-              className="w-full bg-[#13151e] border border-[#1f2230] rounded-md px-2 py-1.5 text-[11px] text-zinc-200 outline-none focus:border-violet-500 truncate"
+              className="w-full bg-[#292E36] border border-[#353C46] rounded-md px-2 py-1.5 text-[11px] text-[#D5DAE2] outline-none focus:border-[#89A2CE] truncate"
             >
               {scenes.map((sc) => (
                 <option key={sc.id} value={sc.id}>
@@ -185,7 +192,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
           title={collapsed ? t('expandSidebar') : t('collapseSidebar')}
           className={`w-full flex items-center ${
             collapsed ? 'justify-center py-2' : 'justify-between px-2.5 py-1.5'
-          } rounded-lg text-[11px] text-zinc-400 hover:text-zinc-100 hover:bg-[#161925] transition-colors whitespace-nowrap`}
+          } rounded-lg text-[11px] text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#292E36] transition-colors whitespace-nowrap`}
         >
           {!collapsed && <span>{t('collapseSidebar')}</span>}
           {collapsed ? (

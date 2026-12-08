@@ -206,17 +206,17 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-[#0f1118] border border-[#1f2230] rounded-xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200 max-h-[88vh]">
+      <div className="bg-[#292E36] border border-[#353C46] rounded-xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200 max-h-[88vh]">
         {/* Header */}
-        <div className="h-14 px-5 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between">
+        <div className="h-14 px-5 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-violet-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow">
+            <div className="w-8 h-8 rounded-lg bg-[#4B6B9B] flex items-center justify-center shadow">
               <Clapperboard className="w-4 h-4 text-white" />
             </div>
             <div>
               <h2 className="font-bold text-white text-sm flex items-center gap-2">
                 <span>{t('directorConsoleTitle')}</span>
-                <span className="text-violet-300 font-mono text-[10px]" dir="ltr">
+                <span className="text-[#89A2CE] font-mono text-[10px]" dir="ltr">
                   DIRECTOR v3.0
                 </span>
               </h2>
@@ -226,12 +226,12 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
 
           {/* Mode Switcher Tabs */}
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 bg-[#090a0f] p-1 rounded-lg border border-[#1f2230]">
+            <div className="flex items-center gap-1 bg-[#202329] p-1 rounded-lg border border-[#353C46]">
               <button
                 onClick={() => setActiveTab('prompt-engineering')}
                 className={`flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'prompt-engineering'
-                    ? 'bg-violet-600 text-white shadow-sm'
+                    ? 'bg-[#4B6B9B] text-white shadow-sm'
                     : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
                 }`}
               >
@@ -242,7 +242,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                 onClick={() => setActiveTab('manual')}
                 className={`flex items-center gap-1.5 px-3 py-1 rounded-md font-medium transition-colors ${
                   activeTab === 'manual'
-                    ? 'bg-violet-600 text-white shadow-sm'
+                    ? 'bg-[#4B6B9B] text-white shadow-sm'
                     : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
                 }`}
               >
@@ -262,8 +262,8 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
 
         {/* Feedback Alert Bar */}
         {generationFeedback && (
-          <div className="bg-violet-950/40 border-b border-violet-500/40 px-5 py-2 flex items-center gap-2 text-violet-200 text-xs">
-            <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0" />
+          <div className="bg-[#4B6B9B]/18 border-b border-[#89A2CE]/45 px-5 py-2 flex items-center gap-2 text-[#D5DAE2] text-xs">
+            <CheckCircle2 className="w-4 h-4 text-[#89A2CE] shrink-0" />
             <span>{generationFeedback}</span>
           </div>
         )}
@@ -271,12 +271,12 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
         {/* Modal Body */}
         <div className="flex flex-1 overflow-hidden">
           {/* Scene Hierarchy Tree (Width: 260px) */}
-          <div className="w-64 bg-[#090a0f] border-e border-[#1f2230] p-3 flex flex-col gap-3 shrink-0 overflow-y-auto">
+          <div className="w-64 bg-[#202329] border-e border-[#353C46] p-3 flex flex-col gap-3 shrink-0 overflow-y-auto">
             <div className="flex items-center justify-between text-zinc-400 font-semibold text-[11px] uppercase tracking-wider">
               <span>{t('sceneHierarchy')}</span>
               <button
                 onClick={() => onAddScene()}
-                className="px-2 py-0.5 rounded bg-violet-600/30 hover:bg-violet-600 text-violet-200 hover:text-white flex items-center gap-1 text-[10px] transition-colors"
+                className="px-2 py-0.5 rounded bg-[#4B6B9B]/30 hover:bg-[#4B6B9B] text-[#D5DAE2] hover:text-white flex items-center gap-1 text-[10px] transition-colors"
                 title={t('addNewSceneTitle')}
               >
                 <Plus className="w-3 h-3" />
@@ -294,7 +294,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                     onClick={() => onSelectScene(scene.id)}
                     className={`p-2.5 rounded-lg border cursor-pointer transition-all flex flex-col gap-1.5 ${
                       isActive
-                        ? 'bg-violet-950/40 border-violet-500 text-white shadow-sm'
+                        ? 'bg-[#4B6B9B]/18 border-[#89A2CE] text-white shadow-sm'
                         : 'bg-[#151722] border-[#222536] text-zinc-400 hover:bg-[#1a1c27] hover:text-zinc-200'
                     }`}
                   >
@@ -347,7 +347,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
               <div className="flex flex-col gap-5">
                 <div>
                   <h3 className="text-sm font-bold text-white mb-0.5 flex items-center gap-1.5">
-                    <Wand2 className="w-4 h-4 text-violet-400" />
+                    <Wand2 className="w-4 h-4 text-[#89A2CE]" />
                     <span>{t('promptEngStudioTitle')}</span>
                   </h3>
                   <p className="text-zinc-400 text-xs">{t('promptEngStudioDesc')}</p>
@@ -365,7 +365,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                         onClick={() => setDirectorStyle(style.name)}
                         className={`p-2.5 rounded-lg border text-start flex flex-col gap-1 transition-all ${
                           directorStyle === style.name
-                            ? 'bg-violet-600/25 border-violet-500 text-white shadow-sm'
+                            ? 'bg-[#4B6B9B]/25 border-[#89A2CE] text-white shadow-sm'
                             : 'bg-[#161824] border-[#252839] text-zinc-400 hover:bg-[#1d1f2e]'
                         }`}
                       >
@@ -388,7 +388,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                     value={rawPrompt}
                     onChange={(e) => setRawPrompt(e.target.value)}
                     placeholder={t('directorConceptPlaceholder')}
-                    className="w-full bg-[#161824] border border-[#272b3c] rounded-lg p-3 outline-none text-zinc-100 text-xs leading-relaxed focus:border-violet-500"
+                    className="w-full bg-[#161824] border border-[#272b3c] rounded-lg p-3 outline-none text-zinc-100 text-xs leading-relaxed focus:border-[#89A2CE]"
                   />
 
                   {/* Clickable Directorial Grammar Chips */}
@@ -412,7 +412,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                     <button
                       onClick={handleCompilePrompt}
                       disabled={!rawPrompt.trim() || isCompilingPrompt}
-                      className="px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 text-white font-bold flex items-center gap-2 shadow disabled:opacity-40"
+                      className="px-4 py-2 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white font-bold flex items-center gap-2 shadow disabled:opacity-40"
                     >
                       <Wand2 className="w-4 h-4" />
                       <span>{t('engineerPromptBtn')}</span>
@@ -429,9 +429,9 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
 
                 {/* Engineered Output Specification Preview */}
                 {engineeredPrompt && (
-                  <div className="bg-[#151722] border border-violet-500/50 rounded-lg p-4 flex flex-col gap-3">
+                  <div className="bg-[#151722] border border-[#89A2CE]/55 rounded-lg p-4 flex flex-col gap-3">
                     <div className="flex items-center justify-between text-zinc-200 font-bold text-xs">
-                      <span className="flex items-center gap-1.5 text-violet-400">
+                      <span className="flex items-center gap-1.5 text-[#89A2CE]">
                         <Check className="w-4 h-4" />
                         <span>{t('engineeredSpecTitle')}</span>
                       </span>
@@ -484,7 +484,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                       type="text"
                       value={activeScene.name}
                       onChange={(e) => onUpdateScene(activeScene.id, { name: e.target.value })}
-                      className="bg-[#101117] border border-[#272b3c] rounded p-2 text-zinc-100 text-xs outline-none focus:border-violet-500"
+                      className="bg-[#101117] border border-[#272b3c] rounded p-2 text-zinc-100 text-xs outline-none focus:border-[#89A2CE]"
                     />
                   </div>
 
@@ -533,8 +533,8 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                           }
                           className={`p-2.5 rounded-lg border text-center flex flex-col items-center gap-1.5 transition-colors ${
                             atmosphere.lighting === preset.id
-                              ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                              : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#161925]'
+                              ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/70 text-white'
+                              : 'bg-[#202329] border-[#353C46] text-zinc-400 hover:bg-[#292E36]'
                           }`}
                         >
                           <PresetIcon className="w-4 h-4" style={{ color: preset.color }} />
@@ -589,7 +589,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                             atmosphere: { ...atmosphere, vignette: parseFloat(e.target.value) },
                           })
                         }
-                        className="w-full accent-violet-500 cursor-pointer"
+                        className="w-full accent-[#4B6B9B] cursor-pointer"
                         dir="ltr"
                       />
                     </div>

@@ -30,7 +30,7 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
       name: t('presetElasticScale'),
       category: t('presetElasticScaleCat'),
       icon: Zap,
-      accent: 'text-violet-400 bg-violet-500/10 border-violet-500/20',
+      accent: 'text-[#89A2CE] bg-[#89A2CE]/12 border-[#89A2CE]/20',
       desc: t('presetElasticScaleDesc'),
     },
     {
@@ -60,11 +60,11 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
   ];
 
   return (
-    <div className="flex flex-col h-full bg-[#0f1118] border-s border-[#1f2230] select-none text-xs w-72 shrink-0 overflow-y-auto">
+    <div className="flex flex-col h-full bg-[#292E36] border-s border-[#353C46] select-none text-xs w-72 shrink-0 overflow-y-auto">
       {/* Header */}
-      <div className="h-9 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between font-semibold text-zinc-200">
+      <div className="h-9 px-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between font-semibold text-zinc-200">
         <div className="flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-violet-400" />
+          <Sparkles className="w-3.5 h-3.5 text-[#89A2CE]" />
           <span>{t('motionPresetsTitle')}</span>
         </div>
       </div>
@@ -72,7 +72,7 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
       <div className="p-3 flex flex-col gap-4">
         {/* Notice if no layer selected */}
         {!selectedLayer && (
-          <div className="p-2.5 rounded bg-[#13151e] border border-[#1f2230] text-zinc-400 text-[11px]">
+          <div className="p-2.5 rounded bg-[#23272F] border border-[#353C46] text-zinc-400 text-[11px]">
             {t('motionSelectLayerTip', { frame: currentFrame })}
           </div>
         )}
@@ -84,7 +84,7 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
             return (
               <div
                 key={preset.id}
-                className="bg-[#13151e] border border-[#1f2230] hover:border-violet-500/50 p-2.5 rounded-lg transition-colors flex flex-col gap-2 group"
+                className="bg-[#23272F] border border-[#353C46] hover:border-[#89A2CE]/55 p-2.5 rounded-lg transition-colors flex flex-col gap-2 group"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -92,7 +92,7 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
                       <Icon className="w-3.5 h-3.5" />
                     </div>
                     <div className="min-w-0">
-                      <div className="font-semibold text-zinc-200 text-xs group-hover:text-violet-300 transition-colors truncate">
+                      <div className="font-semibold text-zinc-200 text-xs group-hover:text-[#89A2CE] transition-colors truncate">
                         {preset.name}
                       </div>
                       <div className="text-[10px] text-zinc-500 font-mono truncate">{preset.category}</div>
@@ -102,7 +102,7 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
                   <button
                     disabled={!selectedLayer}
                     onClick={() => selectedLayer && onApplyPreset(selectedLayer.id, preset.id, currentFrame)}
-                    className="px-2.5 py-1 rounded bg-violet-600 hover:bg-violet-500 text-white font-medium text-[11px] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                    className="px-2.5 py-1 rounded bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white font-medium text-[11px] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
                   >
                     {t('apply')}
                   </button>
@@ -115,13 +115,13 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
         </div>
 
         {/* Real-time Particle Generator Settings */}
-        <div className="border-t border-[#1f2230] pt-3">
+        <div className="border-t border-[#353C46] pt-3">
           <div className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-2 flex items-center gap-1">
             <Flame className="w-3 h-3 text-amber-400" />
             <span>{t('particleFxGenerator')}</span>
           </div>
 
-          <div className="bg-[#13151e] p-2.5 rounded-lg border border-[#1f2230] flex flex-col gap-2.5 text-[11px]">
+          <div className="bg-[#23272F] p-2.5 rounded-lg border border-[#353C46] flex flex-col gap-2.5 text-[11px]">
             <div className="flex items-center justify-between text-zinc-300">
               <span>{t('emissionRate')}</span>
               <span className="font-mono-numbers text-zinc-400" dir="ltr">120 p/s</span>

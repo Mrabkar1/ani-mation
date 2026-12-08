@@ -36,13 +36,13 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
   const totalSecs = (shots.reduce((acc, s) => acc + s.duration, 0) / Math.max(1, fps)).toFixed(1);
 
   return (
-    <div className="flex-1 flex bg-[#090a0f] overflow-hidden select-none text-xs">
+    <div className="flex-1 flex bg-[#202329] overflow-hidden select-none text-xs">
       {/* Shots Grid View */}
       <div className="flex-1 p-5 overflow-y-auto">
-        <div className="flex items-center justify-between gap-4 mb-5 pb-3 border-b border-[#1f2230]">
+        <div className="flex items-center justify-between gap-4 mb-5 pb-3 border-b border-[#353C46]">
           <div>
             <h2 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
-              <Film className="w-4 h-4 text-violet-400 shrink-0" />
+              <Film className="w-4 h-4 text-[#89A2CE] shrink-0" />
               <span>{t('storyboardTitle')}</span>
             </h2>
             <p className="text-zinc-400 text-[11px] mt-0.5 font-mono-numbers">
@@ -52,7 +52,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
 
           <button
             onClick={onAddShot}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-500 text-white rounded-md font-semibold shadow-sm transition-colors text-xs whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white rounded-md font-semibold shadow-sm transition-colors text-xs whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t('addShotBeat')}</span>
@@ -67,7 +67,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
             <p className="text-[11px] max-w-sm">{t('noShotsDesc')}</p>
             <button
               onClick={onAddShot}
-              className="mt-2 px-3 py-1.5 rounded-md bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5"
+              className="mt-2 px-3 py-1.5 rounded-md bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white text-xs font-semibold flex items-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t('addShotBeat')}</span>
@@ -85,18 +85,18 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
                 <div
                   key={shot.id}
                   onClick={() => setSelectedShotId(shot.id)}
-                  className={`bg-[#0f1118] border rounded-xl overflow-hidden cursor-pointer transition-colors flex flex-col ${
+                  className={`bg-[#292E36] border rounded-xl overflow-hidden cursor-pointer transition-colors flex flex-col ${
                     isSelected
-                      ? 'border-violet-500 ring-1 ring-violet-500/40'
-                      : 'border-[#1f2230] hover:border-[#2e3348]'
+                      ? 'border-[#89A2CE] ring-1 ring-[#89A2CE]/45'
+                      : 'border-[#353C46] hover:border-[#2e3348]'
                   }`}
                 >
                   {/* Cinematic Frame Preview Canvas */}
                   <div
                     style={{
-                      background: `radial-gradient(circle at 50% 45%, ${shot.thumbnailColor || '#1e1b4b'}cc 0%, #090a0f 100%)`,
+                      background: `radial-gradient(circle at 50% 45%, ${shot.thumbnailColor || '#1e1b4b'}cc 0%, #202329 100%)`,
                     }}
-                    className="h-36 relative flex items-center justify-center p-4 border-b border-[#1f2230] overflow-hidden"
+                    className="h-36 relative flex items-center justify-center p-4 border-b border-[#353C46] overflow-hidden"
                   >
                     {/* Subtle Rule-of-Thirds Wireframe */}
                     <div className="absolute inset-3 border border-white/10 pointer-events-none grid grid-cols-3 grid-rows-3 opacity-50">
@@ -113,7 +113,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
 
                     {/* Top Meta Bar (Unboxed Clean Typography) */}
                     <div className="absolute top-2 inset-x-3 flex items-center justify-between text-[10px] font-mono-numbers text-zinc-300">
-                      <span className="font-bold text-violet-300">
+                      <span className="font-bold text-[#89A2CE]">
                         {t('shotBadge', { num: String(idx + 1).padStart(2, '0') })}
                       </span>
                       <span className="text-cyan-300" dir="ltr">
@@ -144,7 +144,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
                   </div>
 
                   {/* Shot Details Body */}
-                  <div className="p-3 flex flex-col gap-2 flex-1 justify-between bg-[#13151e]">
+                  <div className="p-3 flex flex-col gap-2 flex-1 justify-between bg-[#23272F]">
                     <div>
                       <div className="flex items-center gap-1.5 text-zinc-300 text-[11px] mb-1">
                         <Camera className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
@@ -156,7 +156,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-[#1f2230] pt-2 mt-1">
+                    <div className="flex items-center justify-between border-t border-[#353C46] pt-2 mt-1">
                       <div className="flex items-center gap-1 text-[10px] text-zinc-400 truncate max-w-[180px]">
                         <User className="w-3 h-3 shrink-0" />
                         <span className="truncate">
@@ -198,8 +198,8 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
 
       {/* Right Shot Inspector Editor Panel */}
       {selectedShot && (
-        <aside className="w-80 bg-[#0f1118] border-s border-[#1f2230] p-4 flex flex-col gap-3.5 overflow-y-auto shrink-0">
-          <div className="flex items-center justify-between border-b border-[#1f2230] pb-2.5 font-bold text-zinc-100">
+        <aside className="w-80 bg-[#292E36] border-s border-[#353C46] p-4 flex flex-col gap-3.5 overflow-y-auto shrink-0">
+          <div className="flex items-center justify-between border-b border-[#353C46] pb-2.5 font-bold text-zinc-100">
             <span>{t('editShotTitle', { num: selectedShot.shotNumber })}</span>
             <span className="text-[10px] font-mono-numbers text-zinc-500" dir="ltr">
               {selectedShot.id}
@@ -212,7 +212,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
               type="text"
               value={selectedShot.title}
               onChange={(e) => onUpdateShot(selectedShot.id, { title: e.target.value })}
-              className="bg-[#151722] text-zinc-100 border border-[#25293b] rounded-md p-2 outline-none font-medium text-xs focus:border-violet-500"
+              className="bg-[#151722] text-zinc-100 border border-[#25293b] rounded-md p-2 outline-none font-medium text-xs focus:border-[#89A2CE]"
             />
           </div>
 
@@ -224,7 +224,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
                 onChange={(e) =>
                   onUpdateShot(selectedShot.id, { shotType: e.target.value as Shot['shotType'] })
                 }
-                className="bg-[#13151e] text-zinc-100 border border-[#1f2230] rounded-md p-1.5 outline-none text-xs focus:border-violet-500"
+                className="bg-[#23272F] text-zinc-100 border border-[#353C46] rounded-md p-1.5 outline-none text-xs focus:border-[#89A2CE]"
               >
                 <option value="Wide">{t('shotTypeWide')}</option>
                 <option value="Medium">{t('shotTypeMedium')}</option>
@@ -261,7 +261,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
               value={selectedShot.cameraMove}
               onChange={(e) => onUpdateShot(selectedShot.id, { cameraMove: e.target.value })}
               placeholder={t('cameraMovementPlaceholder')}
-              className="bg-[#151722] text-zinc-100 border border-[#25293b] rounded-md p-2 outline-none text-xs focus:border-violet-500"
+              className="bg-[#151722] text-zinc-100 border border-[#25293b] rounded-md p-2 outline-none text-xs focus:border-[#89A2CE]"
             />
           </div>
 
@@ -274,7 +274,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
               value={selectedShot.action}
               onChange={(e) => onUpdateShot(selectedShot.id, { action: e.target.value })}
               placeholder={t('actionPlaceholder')}
-              className="bg-[#151722] text-zinc-100 border border-[#25293b] rounded-md p-2 outline-none text-xs resize-none focus:border-violet-500 leading-relaxed"
+              className="bg-[#151722] text-zinc-100 border border-[#25293b] rounded-md p-2 outline-none text-xs resize-none focus:border-[#89A2CE] leading-relaxed"
             />
           </div>
 
@@ -285,7 +285,7 @@ export const StoryboardWorkspace: React.FC<StoryboardWorkspaceProps> = ({
               value={selectedShot.dialogue || ''}
               onChange={(e) => onUpdateShot(selectedShot.id, { dialogue: e.target.value })}
               placeholder={t('dialoguePlaceholder')}
-              className="bg-[#151722] text-amber-100 border border-[#25293b] rounded-md p-2 outline-none text-xs resize-none focus:border-violet-500 leading-relaxed"
+              className="bg-[#151722] text-amber-100 border border-[#25293b] rounded-md p-2 outline-none text-xs resize-none focus:border-[#89A2CE] leading-relaxed"
             />
           </div>
         </aside>

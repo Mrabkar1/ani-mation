@@ -5,6 +5,7 @@ import {
   listStudioProjectsSummary,
   listAuditLogs,
 } from './dbManager.ts';
+import { executeThroughGateway, writeGatewayAuditEntry } from './aiGateway.ts';
 import {
   decryptSecret,
   encryptSecret,
@@ -67,6 +68,22 @@ const INTERNAL_TOOLS: McpToolDef[] = [
       required: ['resolution', 'fps'],
     },
   },
+  {
+    name: 'studio.inspect_schema',
+    description: 'Read non-sensitive table and column metadata from studio_core or ai_workflows',
+    inputSchema: {
+      type: 'object',
+      properties: { serviceDb: { type: 'string', enum: ['studio_core', 'ai_workflows'] } },
+    },
+  },
+  {
+    name: 'studio.analyze_quality',
+    description: 'Compute studio project keyframe smoothness & data integrity summary',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
 ];
 
 const INTERNAL_RESOURCES = [
@@ -118,6 +135,13 @@ export function seedInternalMcpServer() {
     JSON.stringify(INTERNAL_TOOLS),
     JSON.stringify(INTERNAL_RESOURCES),
     JSON.stringify(INTERNAL_PROMPTS)
+  );
+  // Keep built-in tool catalog synchronized on restarts
+  db.prepare('UPDATE mcp_servers SET tools_json = ?, resources_json = ?, prompts_json = ? WHERE id = ?').run(
+    JSON.stringify(INTERNAL_TOOLS),
+    JSON.stringify(INTERNAL_RESOURCES),
+    JSON.stringify(INTERNAL_PROMPTS),
+    'mcp-kinetix-internal'
   );
 }
 
@@ -363,6 +387,30 @@ function executeInternalMcpRpc(method: string, params: any = {}): any {
         ],
       };
     }
+    if (toolName === 'studio.inspect_schema') {
+      const targetDb = args.serviceDb === 'ai_workflows' ? 'ai_workflows' : 'studio_core';
+      const targetHandle = getServiceDb(targetDb);
+      const tables = targetHandle
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC")
+        .all() as { name: string }[];
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ serviceDb: targetDb, tables: tables.map((t) => t.name) }) }],
+      };
+    }
+    if (toolName === 'studio.analyze_quality') {
+      const projects = listStudioProjectsSummary();
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              projectCount: projects.length,
+              healthyConnections: listDbConnections().filter((c) => c.lastStatus === 'connected').length,
+            }),
+          },
+        ],
+      };
+    }
     throw new Error(`Unknown internal MCP tool: ${toolName}`);
   }
   throw new Error(`Unsupported MCP JSON-RPC method: ${method}`);
@@ -540,6 +588,7 @@ export async function invokeMcpTool(params: {
   toolName: string;
   argumentsObj?: Record<string, unknown>;
   agentId?: string;
+  requestedBy?: string;
 }): Promise<{ ok: true; result: unknown; latencyMs: number } | { ok: false; error: string; code: string }> {
   const db = getServiceDb('ai_workflows');
   const server = db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(params.serverId) as any;
@@ -568,9 +617,33 @@ export async function invokeMcpTool(params: {
     const allowedMcpIds: string[] = JSON.parse(agent.allowed_mcp_ids_json || '[]');
     const allowedAgentTools: string[] = JSON.parse(agent.allowed_tools_json || '[]');
     if (!allowedMcpIds.includes(params.serverId) && !allowedMcpIds.includes('*')) {
+      writeGatewayAuditEntry({
+        agentId: params.agentId,
+        requestedBy: params.requestedBy || 'agent-runtime',
+        toolOrResource: `mcp:${params.serverId}/${params.toolName}`,
+        operationType: 'execute',
+        tier: 'tier1_read',
+        requestPayload: params.argumentsObj,
+        responsePayload: { denied: 'MCP server outside agent ACL' },
+        durationMs: 0,
+        approvalStatus: 'denied',
+        outcome: 'blocked',
+      });
       return { ok: false, error: `Agent "${agent.name}" lacks access to MCP server`, code: 'forbidden' };
     }
     if (!allowedAgentTools.includes('*') && !allowedAgentTools.includes(params.toolName)) {
+      writeGatewayAuditEntry({
+        agentId: params.agentId,
+        requestedBy: params.requestedBy || 'agent-runtime',
+        toolOrResource: `mcp:${params.serverId}/${params.toolName}`,
+        operationType: 'execute',
+        tier: 'tier1_read',
+        requestPayload: params.argumentsObj,
+        responsePayload: { denied: `Tool ${params.toolName} outside agent ACL` },
+        durationMs: 0,
+        approvalStatus: 'denied',
+        outcome: 'blocked',
+      });
       return { ok: false, error: `Agent "${agent.name}" lacks permission for tool "${params.toolName}"`, code: 'forbidden' };
     }
   }
@@ -579,10 +652,15 @@ export async function invokeMcpTool(params: {
     return { ok: false, error: 'MCP server rate limit exceeded', code: 'rate_limited' };
   }
 
-  const start = Date.now();
-  try {
-    const result =
-      server.transport === 'internal'
+  const gwOut = await executeThroughGateway({
+    agentId: params.agentId || 'direct-operator',
+    requestedBy: params.requestedBy || 'mcp-hub',
+    operationType: 'execute',
+    tier: 'tier1_read',
+    toolOrResource: `mcp:${params.serverId}/${params.toolName}`,
+    payload: params.argumentsObj || {},
+    executor: async () => {
+      return server.transport === 'internal'
         ? executeInternalMcpRpc('tools/call', {
             name: params.toolName,
             arguments: params.argumentsObj || {},
@@ -591,31 +669,32 @@ export async function invokeMcpTool(params: {
             name: params.toolName,
             arguments: params.argumentsObj || {},
           });
-    const latencyMs = Date.now() - start;
-    logMcpCall({
-      serverId: params.serverId,
-      agentId: params.agentId,
-      method: 'tools/call',
-      toolName: params.toolName,
-      status: 'ok',
-      latencyMs,
-      requestPreview: params.argumentsObj,
-      responsePreview: result,
-    });
-    return { ok: true, result, latencyMs };
-  } catch (err: any) {
-    const latencyMs = Date.now() - start;
-    const msg = String(err?.message || 'MCP tool call failed');
+    },
+  });
+
+  if (!gwOut.ok) {
     logMcpCall({
       serverId: params.serverId,
       agentId: params.agentId,
       method: 'tools/call',
       toolName: params.toolName,
       status: 'error',
-      latencyMs,
+      latencyMs: 0,
       requestPreview: params.argumentsObj,
-      responsePreview: { error: msg },
+      responsePreview: { error: gwOut.error },
     });
-    return { ok: false, error: msg, code: 'mcp_error' };
+    return { ok: false, error: gwOut.error, code: gwOut.code === 'forbidden' ? 'forbidden' : 'mcp_error' };
   }
+
+  logMcpCall({
+    serverId: params.serverId,
+    agentId: params.agentId,
+    method: 'tools/call',
+    toolName: params.toolName,
+    status: 'ok',
+    latencyMs: gwOut.durationMs,
+    requestPreview: params.argumentsObj,
+    responsePreview: gwOut.data,
+  });
+  return { ok: true, result: gwOut.data, latencyMs: gwOut.durationMs };
 }

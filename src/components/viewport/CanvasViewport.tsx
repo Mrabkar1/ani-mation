@@ -234,12 +234,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       onMouseUp={handleMouseUp}
       onMouseLeave={() => setParallaxOffset({ x: 0, y: 0 })}
       onWheel={handleWheel}
-      className="relative flex-1 h-full bg-[#0a0b0f] overflow-hidden select-none cursor-default flex items-center justify-center"
+      className="relative flex-1 h-full bg-[#141518] overflow-hidden select-none cursor-default flex items-center justify-center"
     >
       {/* Viewport Control Bar Header */}
       <div className="absolute top-2 left-3 right-3 flex items-center justify-between z-30 pointer-events-none">
         {/* Left: View Mode Selector */}
-        <div className="flex items-center gap-1 bg-[#13141b]/90 backdrop-blur border border-[#232635] p-1 rounded-md pointer-events-auto text-[11px] shadow-lg">
+        <div className="flex items-center gap-1 bg-[#292E36]/95 backdrop-blur border border-[#353C46] p-1 rounded-md pointer-events-auto text-[11px] shadow-lg">
           {([
             { id: 'design', label: t('viewModeDesign') },
             { id: 'animation', label: t('viewModeAnimation') },
@@ -252,8 +252,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               onClick={() => onChangeViewMode(mode.id)}
               className={`px-2 py-0.5 rounded capitalize font-medium transition-colors ${
                 viewMode === mode.id
-                  ? 'bg-violet-600 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1e202e]'
+                  ? 'bg-[#4B6B9B] text-[#F1F5FA]'
+                  : 'text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640]'
               }`}
             >
               {mode.label}
@@ -262,15 +262,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         </div>
 
         {/* Center / Right: Overlays, Guides & Zoom Controls */}
-        <div className="flex items-center gap-1.5 bg-[#13141b]/90 backdrop-blur border border-[#232635] p-1 rounded-md pointer-events-auto text-xs shadow-lg">
+        <div className="flex items-center gap-1.5 bg-[#292E36]/95 backdrop-blur border border-[#353C46] p-1 rounded-md pointer-events-auto text-xs shadow-lg">
           {/* Onion Skin */}
           <button
             onClick={onToggleOnionSkin}
             title={t('onionSkinTitle')}
             className={`px-2 py-0.5 rounded flex items-center gap-1 text-[11px] font-medium transition-colors ${
               onionSkinEnabled
-                ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'bg-[#85AFA1]/20 text-[#85AFA1] border border-[#85AFA1]/45'
+                : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -282,7 +282,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             onClick={onToggleGrid}
             title={t('gridTitle')}
             className={`p-1 rounded transition-colors ${
-              showGrid ? 'bg-violet-600/30 text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
+              showGrid ? 'bg-[#4B6B9B]/35 text-[#89A2CE]' : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
             }`}
           >
             <Grid className="w-3.5 h-3.5" />
@@ -293,7 +293,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             onClick={onToggleSafeAreas}
             title={t('safeAreasTitle')}
             className={`p-1 rounded transition-colors ${
-              showSafeAreas ? 'bg-violet-600/30 text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
+              showSafeAreas ? 'bg-[#C9AD7D]/25 text-[#C9AD7D]' : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
             }`}
           >
             <Crosshair className="w-3.5 h-3.5" />
@@ -304,30 +304,30 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             onClick={onToggleMotionPath}
             title={t('motionPathTitle')}
             className={`p-1 rounded transition-colors ${
-              showMotionPath ? 'bg-violet-600/30 text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
+              showMotionPath ? 'bg-[#B194BF]/25 text-[#B194BF]' : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
             }`}
           >
             <Compass className="w-3.5 h-3.5" />
           </button>
 
-          <span className="w-px h-3.5 bg-[#252838]"></span>
+          <span className="w-px h-3.5 bg-[#353C46]"></span>
 
           {/* Zoom In / Out / Reset */}
           <button
             onClick={() => setZoom((z) => Math.max(0.2, z - 0.1))}
-            className="p-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230]"
+            className="p-1 rounded text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640]"
             title={t('zoomOutTitle')}
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
 
-          <span className="text-[11px] font-mono text-zinc-300 min-w-10 text-center">
+          <span className="text-[11px] font-mono text-[#D5DAE2] min-w-10 text-center">
             {Math.round(zoom * 100)}%
           </span>
 
           <button
             onClick={() => setZoom((z) => Math.min(3, z + 0.1))}
-            className="p-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-[#1f2230]"
+            className="p-1 rounded text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640]"
             title={t('zoomInTitle')}
           >
             <ZoomIn className="w-3.5 h-3.5" />
@@ -338,7 +338,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               setZoom(0.85);
               setPan({ x: 0, y: 0 });
             }}
-            className="px-1.5 py-0.5 text-[10px] text-zinc-400 hover:text-white rounded hover:bg-[#1e202e]"
+            className="px-1.5 py-0.5 text-[10px] text-[#9DA5B4] hover:text-[#E4E8EE] rounded hover:bg-[#303640]"
             title={t('fitTitle')}
           >
             {t('fit')}
@@ -346,16 +346,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         </div>
       </div>
 
-      {/* Main Transformable Canvas Container (always LTR for stage coordinates) */}
+      {/* Main Transformable Canvas Container (achromatic neutral stage for true-color artwork accuracy) */}
       <div
         dir="ltr"
         style={{
-          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          transform: `translate(${pan.x + (camera?.panX || 0)}px, ${pan.y + (camera?.panY || 0)}px) rotate(${camera?.roll || 0}deg) scale(${zoom * (camera?.zoom || 1)})`,
           transformOrigin: 'center center',
           width: canvasWidth,
           height: canvasHeight,
         }}
-        className="relative bg-[#0d0e14] shadow-2xl transition-transform duration-75 ease-out select-none border border-[#222536]"
+        className="relative bg-[#18191D] shadow-2xl transition-transform duration-75 ease-out select-none border border-[#353C46]"
       >
         {/* Background Grid Pattern if active */}
         {showGrid && (
@@ -530,7 +530,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             .filter((eff) => eff.enabled)
             .map((eff) => {
               if (eff.type === 'blur') return `blur(${eff.intensity * 12}px)`;
-              if (eff.type === 'glow') return `drop-shadow(0 0 ${eff.intensity * 16}px ${layer.fill || '#8b5cf6'})`;
+              if (eff.type === 'glow') return `drop-shadow(0 0 ${eff.intensity * 16}px ${layer.fill || '#89A2CE'})`;
+              if (eff.type === 'dropShadow') return `drop-shadow(0 ${Math.round(eff.intensity * 8)}px ${Math.round(eff.intensity * 14)}px rgba(0,0,0,0.65))`;
+              if (eff.type === 'colorAdjust') return `contrast(${(1 + (eff.intensity - 0.5) * 0.45).toFixed(2)}) saturate(${(1 + eff.intensity * 0.35).toFixed(2)})`;
+              if (eff.type === 'glitch') return `hue-rotate(${Math.round(eff.intensity * 35)}deg) contrast(1.15)`;
               return '';
             })
             .filter(Boolean);
@@ -556,7 +559,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 filter: effectFilters.length > 0 ? effectFilters.join(' ') : undefined,
               }}
               className={`transition-opacity duration-75 ${
-                viewMode === 'wireframe' ? 'border border-violet-400 bg-transparent' : ''
+                viewMode === 'wireframe' ? 'border border-[#89A2CE] bg-transparent' : ''
               }`}
             >
               {renderLayerGraphic(layer, t, currentFrame, false)}
@@ -580,15 +583,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         )}
       </div>
 
-      {/* Viewport Footer Status: Frame info, resolution */}
-      <div className="absolute bottom-2 start-3 flex items-center gap-3 text-[11px] text-zinc-500 font-mono select-none bg-[#12131a]/80 px-2 py-0.5 rounded border border-[#232635]">
+      {/* Viewport Footer Status: Frame info, resolution, True-Color guarantee */}
+      <div className="absolute bottom-2 start-3 flex items-center gap-3 text-[11px] text-[#9DA5B4] font-mono select-none bg-[#292E36]/90 px-2.5 py-1 rounded border border-[#353C46]">
         <span dir="ltr">{canvasWidth} × {canvasHeight}</span>
         <span>·</span>
         <span>{t('frameWord')} {currentFrame} / {totalFrames}</span>
+        <span>·</span>
+        <span className="text-[#85AFA1] font-sans">{t('trueColorPreviewBadge')}</span>
         {selectedLayer && (
           <>
             <span>·</span>
-            <span className="text-violet-400 font-sans truncate max-w-44">
+            <span className="text-[#89A2CE] font-sans truncate max-w-44">
               {selectedLayer.name}
             </span>
           </>
@@ -694,11 +699,28 @@ function renderLayerGraphic(
           ? 'w-4 h-0.5 rounded-full bg-cyan-400'
           : 'w-3.5 h-0.5 rounded-full bg-zinc-500';
 
+      if (layer.imageSrc) {
+        return (
+          <img
+            src={layer.imageSrc}
+            alt={layer.name}
+            draggable={false}
+            style={{
+              width: `${layer.width || 160}px`,
+              height: `${layer.height || 220}px`,
+              objectFit: 'contain',
+              borderRadius: '10px',
+            }}
+            className="pointer-events-auto select-none shadow-md"
+          />
+        );
+      }
+
       // Procedural stylized Cyberpunk character vector puppet
       return (
         <div className="relative w-40 h-64 pointer-events-auto">
           {/* Head & Glowing Visor */}
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-violet-500 shadow-md flex flex-col items-center justify-center gap-1.5 pt-1">
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-[#89A2CE] shadow-md flex flex-col items-center justify-center gap-1.5 pt-1">
             {/* Cyber Visor */}
             <div className="w-9 h-3.5 bg-cyan-400 rounded-sm shadow-[0_0_8px_#06b6d4] flex items-center justify-between px-1">
               <span className="w-1 h-1 bg-white rounded-full" />
@@ -713,7 +735,7 @@ function renderLayerGraphic(
           {/* Torso & Armor Vest */}
           <div className="absolute top-16 left-1/2 -translate-x-1/2 w-20 h-24 bg-gradient-to-b from-zinc-900 to-zinc-950 rounded-xl border border-zinc-700 shadow-xl overflow-hidden">
             {/* Power Core */}
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-violet-600 border border-violet-300 flex items-center justify-center shadow-[0_0_12px_#8b5cf6]">
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-[#4B6B9B] border border-[#89A2CE] flex items-center justify-center shadow-[0_0_12px_#4B6B9B]">
               <div className="w-2 h-2 rounded-full bg-white" />
             </div>
             {/* Cybernetic Straps */}
@@ -726,6 +748,24 @@ function renderLayerGraphic(
         </div>
       );
     }
+
+    case 'raster':
+      if (layer.imageSrc) {
+        return (
+          <img
+            src={layer.imageSrc}
+            alt={layer.name}
+            draggable={false}
+            style={{
+              width: `${layer.width || 320}px`,
+              height: `${layer.height || 180}px`,
+              objectFit: 'contain',
+            }}
+            className="pointer-events-auto select-none"
+          />
+        );
+      }
+      return null;
 
     case 'vector':
       if (layer.id === 'layer-ground-grid') {
@@ -865,7 +905,7 @@ function TransformBoundingBox({
         height: `${h}px`,
         transform: `translate(-${t.anchorX * 100}%, -${t.anchorY * 100}%) rotate(${t.rotation}deg)`,
       }}
-      className="pointer-events-none z-40 border border-violet-500 shadow-[0_0_10px_rgba(139,92,246,0.3)]"
+      className="pointer-events-none z-40 border border-[#89A2CE] shadow-[0_0_8px_rgba(137,162,206,0.28)]"
     >
       {/* Center Drag Pivot / Move area */}
       <div
@@ -878,28 +918,28 @@ function TransformBoundingBox({
       <div className="absolute -top-7 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-auto">
         <div
           onMouseDown={(e) => onStartDrag('rotate', e)}
-          className="w-4 h-4 rounded-full bg-violet-600 border-2 border-white cursor-grab hover:scale-125 transition-transform shadow-md"
+          className="w-4 h-4 rounded-full bg-[#4B6B9B] border-2 border-[#D5DAE2] cursor-grab hover:scale-125 transition-transform shadow-md"
           title="Drag to rotate"
         />
-        <div className="w-px h-3 bg-violet-500"></div>
+        <div className="w-px h-3 bg-[#89A2CE]"></div>
       </div>
 
       {/* 4 Corner Resize Handles */}
       <div
         onMouseDown={(e) => onStartDrag('nw', e)}
-        className="absolute -top-1.5 -left-1.5 w-3 h-3 bg-white border border-violet-600 pointer-events-auto cursor-nwse-resize"
+        className="absolute -top-1.5 -left-1.5 w-3 h-3 bg-[#D5DAE2] border border-[#4B6B9B] pointer-events-auto cursor-nwse-resize"
       />
       <div
         onMouseDown={(e) => onStartDrag('ne', e)}
-        className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-white border border-violet-600 pointer-events-auto cursor-nesw-resize"
+        className="absolute -top-1.5 -right-1.5 w-3 h-3 bg-[#D5DAE2] border border-[#4B6B9B] pointer-events-auto cursor-nesw-resize"
       />
       <div
         onMouseDown={(e) => onStartDrag('sw', e)}
-        className="absolute -bottom-1.5 -left-1.5 w-3 h-3 bg-white border border-violet-600 pointer-events-auto cursor-nesw-resize"
+        className="absolute -bottom-1.5 -left-1.5 w-3 h-3 bg-[#D5DAE2] border border-[#4B6B9B] pointer-events-auto cursor-nesw-resize"
       />
       <div
         onMouseDown={(e) => onStartDrag('se', e)}
-        className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-white border border-violet-600 pointer-events-auto cursor-nwse-resize"
+        className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-[#D5DAE2] border border-[#4B6B9B] pointer-events-auto cursor-nwse-resize"
       />
 
       {/* Center Anchor Point Crosshair */}
@@ -908,9 +948,9 @@ function TransformBoundingBox({
           left: `${t.anchorX * 100}%`,
           top: `${t.anchorY * 100}%`,
         }}
-        className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border border-pink-500 flex items-center justify-center pointer-events-none"
+        className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border border-[#C9AD7D] flex items-center justify-center pointer-events-none"
       >
-        <div className="w-1.5 h-1.5 rounded-full bg-pink-500"></div>
+        <div className="w-1.5 h-1.5 rounded-full bg-[#C9AD7D]"></div>
       </div>
     </div>
   );

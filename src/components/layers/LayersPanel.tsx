@@ -63,7 +63,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
       case 'shape':
         return <Square className="w-3.5 h-3.5 text-cyan-400" />;
       case 'character':
-        return <GitBranch className="w-3.5 h-3.5 text-violet-400" />;
+        return <GitBranch className="w-3.5 h-3.5 text-[#89A2CE]" />;
       case 'camera':
         return <Camera className="w-3.5 h-3.5 text-amber-400" />;
       case 'audio':
@@ -74,11 +74,11 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#0f1118] border-s border-[#1f2230] select-none text-xs w-72 shrink-0">
+    <div className="flex flex-col h-full bg-[#292E36] border-s border-[#353C46] select-none text-xs w-72 shrink-0">
       {/* Header */}
-      <div className="h-9 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between font-semibold text-zinc-200">
+      <div className="h-9 px-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between font-semibold text-zinc-200">
         <div className="flex items-center gap-1.5">
-          <LayersIcon className="w-3.5 h-3.5 text-violet-400" />
+          <LayersIcon className="w-3.5 h-3.5 text-[#89A2CE]" />
           <span>{t('layerInspector')}</span>
         </div>
 
@@ -118,7 +118,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
               onClick={() => onSelectLayer(layer.id)}
               className={`p-2 flex flex-col gap-1.5 cursor-pointer transition-colors ${
                 isSelected
-                  ? 'bg-violet-500/15 text-white'
+                  ? 'bg-[#89A2CE]/15 text-white'
                   : 'hover:bg-[#171925]'
               }`}
             >
@@ -163,7 +163,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                       onToggleSolo(layer.id);
                     }}
                     className={`p-0.5 rounded hover:text-white ${
-                      layer.solo ? 'text-violet-400' : 'text-zinc-500'
+                      layer.solo ? 'text-[#89A2CE]' : 'text-zinc-500'
                     }`}
                     title={t('soloLayer')}
                   >
@@ -225,7 +225,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     onChange={(e) =>
                       onUpdateLayer(layer.id, { opacity: parseFloat(e.target.value) })
                     }
-                    className="w-14 accent-violet-600 cursor-pointer"
+                    className="w-14 accent-[#4B6B9B] cursor-pointer"
                   />
                 </div>
 
@@ -257,7 +257,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
 
       {/* Selected Layer Properties Inspector Box */}
       {selectedLayer && (
-        <div className="p-3 bg-[#13151e] border-t border-[#1f2230] flex flex-col gap-2">
+        <div className="p-3 bg-[#23272F] border-t border-[#353C46] flex flex-col gap-2">
           <div className="flex items-center justify-between text-zinc-300 font-medium">
             <span className="truncate">{t('transformLabel', { name: selectedLayer.name })}</span>
             <div className="flex items-center gap-1">
@@ -280,7 +280,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
 
           {/* Coordinate numerical inputs (X, Y, Rotation, Scale) */}
           <div className="grid grid-cols-2 gap-2 text-[11px] font-mono-numbers" dir="ltr">
-            <div className="flex items-center gap-1 bg-[#090a0f] p-1 rounded border border-[#1f2230]">
+            <div className="flex items-center gap-1 bg-[#202329] p-1 rounded border border-[#353C46]">
               <span className="text-zinc-500">X:</span>
               <input
                 type="number"

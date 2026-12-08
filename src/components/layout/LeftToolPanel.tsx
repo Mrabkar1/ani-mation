@@ -108,7 +108,7 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
   };
 
   return (
-    <aside className="w-12 bg-[#0f1118] border-e border-[#1f2230] flex flex-col items-center py-2 select-none z-20 justify-between shrink-0">
+    <aside className="w-12 bg-[#292E36] border-e border-[#353C46] flex flex-col items-center py-2 select-none z-20 justify-between shrink-0">
       {/* Grouped Tool Icons */}
       <div className="flex flex-col items-center gap-1.5 w-full px-1 overflow-y-auto">
         {toolGroups.map((grp, gIdx) => (
@@ -130,7 +130,7 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
                       }}
                       className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors ${
                         isActive
-                          ? 'bg-violet-600 text-white shadow-sm'
+                          ? 'bg-[#4B6B9B] text-white shadow-sm'
                           : 'text-zinc-400 hover:text-zinc-100 hover:bg-[#1b1e2b]'
                       }`}
                       title={`${tool.label} (${tool.shortcut})`}
@@ -155,7 +155,7 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
                           }}
                           className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors ${
                             activeShapeSubtype === 'rect'
-                              ? 'bg-violet-600 text-white'
+                              ? 'bg-[#4B6B9B] text-white'
                               : 'text-zinc-300 hover:bg-[#232739]'
                           }`}
                         >
@@ -170,7 +170,7 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
                           }}
                           className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors ${
                             activeShapeSubtype === 'circle'
-                              ? 'bg-violet-600 text-white'
+                              ? 'bg-[#4B6B9B] text-white'
                               : 'text-zinc-300 hover:bg-[#232739]'
                           }`}
                         >
@@ -185,7 +185,7 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
                           }}
                           className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors ${
                             activeShapeSubtype === 'polygon'
-                              ? 'bg-violet-600 text-white'
+                              ? 'bg-[#4B6B9B] text-white'
                               : 'text-zinc-300 hover:bg-[#232739]'
                           }`}
                         >
@@ -203,7 +203,7 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
       </div>
 
       {/* Bottom: Color Fill / Stroke Swatches & Interactive Stroke Width */}
-      <div className="flex flex-col items-center gap-2 pt-2 border-t border-[#1f2230] w-full px-2 shrink-0">
+      <div className="flex flex-col items-center gap-2 pt-2 border-t border-[#353C46] w-full px-2 shrink-0">
         <div className="relative w-8 h-8">
           <label
             className="absolute top-0 left-0 w-5 h-5 rounded border border-zinc-400/70 shadow cursor-pointer z-10 hover:scale-105 transition-transform"
@@ -234,7 +234,7 @@ export const LeftToolPanel: React.FC<LeftToolPanelProps> = ({
 
         <button
           onClick={cycleStrokeWidth}
-          className="px-1.5 py-0.5 rounded bg-[#161822] hover:bg-[#202434] border border-[#25293b] text-[10px] text-zinc-300 font-mono-numbers transition-colors"
+          className="px-1.5 py-0.5 rounded bg-[#292E36] hover:bg-[#202434] border border-[#25293b] text-[10px] text-zinc-300 font-mono-numbers transition-colors"
           title={t('strokeWidth')}
         >
           {strokeWidth}px

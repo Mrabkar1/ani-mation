@@ -18,8 +18,8 @@ export const CharacterRigPanel: React.FC<CharacterRigPanelProps> = ({
 
   if (!layer || layer.type !== 'character' || !layer.rig) {
     return (
-      <div className="flex flex-col items-center justify-center h-full p-6 text-center text-zinc-500 text-xs bg-[#0f1118] border-s border-[#1f2230] w-72 shrink-0">
-        <GitBranch className="w-8 h-8 mb-2 text-violet-400 opacity-40" />
+      <div className="flex flex-col items-center justify-center h-full p-6 text-center text-zinc-500 text-xs bg-[#292E36] border-s border-[#353C46] w-72 shrink-0">
+        <GitBranch className="w-8 h-8 mb-2 text-[#89A2CE] opacity-40" />
         <p className="font-medium text-zinc-400">{t('noRigSelected')}</p>
         <p className="mt-1 text-[11px]">{t('noRigDesc')}</p>
       </div>
@@ -74,11 +74,11 @@ export const CharacterRigPanel: React.FC<CharacterRigPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#0f1118] border-s border-[#1f2230] select-none text-xs w-72 shrink-0 overflow-y-auto">
+    <div className="flex flex-col h-full bg-[#292E36] border-s border-[#353C46] select-none text-xs w-72 shrink-0 overflow-y-auto">
       {/* Header */}
-      <div className="h-9 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between font-semibold text-zinc-200">
+      <div className="h-9 px-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between font-semibold text-zinc-200">
         <div className="flex items-center gap-1.5">
-          <GitBranch className="w-3.5 h-3.5 text-violet-400" />
+          <GitBranch className="w-3.5 h-3.5 text-[#89A2CE]" />
           <span>{t('riggingAndPoses')}</span>
         </div>
         <span className="text-[10px] text-zinc-500 font-mono-numbers">FK/IK ENGINE</span>
@@ -98,8 +98,8 @@ export const CharacterRigPanel: React.FC<CharacterRigPanelProps> = ({
                 onClick={() => handleApplyPose(p.id)}
                 className={`p-2 rounded border text-start transition-colors ${
                   rig.activePose === p.id
-                    ? 'bg-violet-600/20 border-violet-500/70 text-violet-100'
-                    : 'bg-[#13151e] border-[#1f2230] text-zinc-300 hover:bg-[#191c28]'
+                    ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/70 text-[#E4E8EE]'
+                    : 'bg-[#23272F] border-[#353C46] text-zinc-300 hover:bg-[#191c28]'
                 }`}
               >
                 <div className="font-medium text-[11px]">{p.name}</div>
@@ -115,7 +115,7 @@ export const CharacterRigPanel: React.FC<CharacterRigPanelProps> = ({
             <Smile className="w-3 h-3 text-cyan-400" />
             <span>{t('facialLipSync')}</span>
           </div>
-          <div className="flex items-center gap-1 bg-[#13151e] p-1 rounded border border-[#1f2230]" dir="ltr">
+          <div className="flex items-center gap-1 bg-[#23272F] p-1 rounded border border-[#353C46]" dir="ltr">
             {phonemes.map((ph) => (
               <button
                 key={ph}
@@ -136,7 +136,7 @@ export const CharacterRigPanel: React.FC<CharacterRigPanelProps> = ({
         <div>
           <div className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-2 flex items-center justify-between">
             <div className="flex items-center gap-1">
-              <Activity className="w-3 h-3 text-violet-400" />
+              <Activity className="w-3 h-3 text-[#89A2CE]" />
               <span>{t('boneAnglesFk')}</span>
             </div>
             <span className="text-[10px] text-zinc-500 font-mono-numbers">
@@ -148,7 +148,7 @@ export const CharacterRigPanel: React.FC<CharacterRigPanelProps> = ({
             {rig.bones.slice(1).map((bone) => (
               <div
                 key={bone.id}
-                className="bg-[#13151e] p-2 rounded border border-[#1f2230] flex flex-col gap-1"
+                className="bg-[#23272F] p-2 rounded border border-[#353C46] flex flex-col gap-1"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
@@ -169,7 +169,7 @@ export const CharacterRigPanel: React.FC<CharacterRigPanelProps> = ({
                   max="180"
                   value={bone.currentAngle}
                   onChange={(e) => onUpdateBoneAngle(bone.id, Number(e.target.value))}
-                  className="w-full accent-violet-500 cursor-pointer"
+                  className="w-full accent-[#4B6B9B] cursor-pointer"
                   dir="ltr"
                 />
               </div>

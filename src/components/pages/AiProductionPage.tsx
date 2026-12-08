@@ -507,20 +507,20 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
   ];
 
   return (
-    <div className="flex-1 bg-[#090a0f] overflow-y-auto text-zinc-200 select-none">
+    <div className="flex-1 bg-[#202329] overflow-y-auto text-zinc-200 select-none">
       <div className="max-w-6xl mx-auto px-6 py-7 flex flex-col gap-6">
         {/* Page Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#1f2230] pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#353C46] pb-5">
           <div>
             <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-violet-400" />
+              <Sparkles className="w-5 h-5 text-[#89A2CE]" />
               <span>{t('pageAiStudioTitle')}</span>
             </h1>
             <p className="text-xs text-zinc-400 mt-1">{t('pageAiStudioDesc')}</p>
           </div>
           <div className="text-xs text-zinc-400 font-mono-numbers flex items-center gap-2">
             <span>{t('activeTargetLayer')}</span>
-            <span className="text-violet-300 font-semibold">
+            <span className="text-[#89A2CE] font-semibold">
               {activeLayer ? activeLayer.name : t('projectGlobal')}
             </span>
             <span aria-hidden="true">·</span>
@@ -531,7 +531,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
         {/* Sub-Navigation & Content Split */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
           {/* Sub-module Selector */}
-          <nav className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-2 flex flex-col gap-1">
+          <nav className="bg-[#292E36] border border-[#353C46] rounded-xl p-2 flex flex-col gap-1">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -541,11 +541,11 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                   onClick={() => setActiveTab(tab.id)}
                   className={`px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-start transition-colors whitespace-nowrap ${
                     isActive
-                      ? 'bg-violet-600/20 border border-violet-500/40 text-white font-semibold'
-                      : 'border border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-[#141722]'
+                      ? 'bg-[#4B6B9B]/22 border border-[#89A2CE]/45 text-white font-semibold'
+                      : 'border border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-[#2C323B]'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-violet-400' : 'text-zinc-500'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#89A2CE]' : 'text-zinc-500'}`} />
                   <span className="truncate">{tab.label}</span>
                 </button>
               );
@@ -553,10 +553,10 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
           </nav>
 
           {/* Module Canvas */}
-          <section className="lg:col-span-3 bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-5">
+          <section className="lg:col-span-3 bg-[#292E36] border border-[#353C46] rounded-xl p-5 flex flex-col gap-5">
             {feedback && (
-              <div className="p-3 rounded-lg bg-violet-950/35 border border-violet-500/40 flex items-start gap-2 text-violet-200 text-xs">
-                <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-[#4B6B9B]/18 border border-[#89A2CE]/45 flex items-start gap-2 text-[#D5DAE2] text-xs">
+                <CheckCircle2 className="w-4 h-4 text-[#89A2CE] shrink-0 mt-0.5" />
                 <span className="leading-relaxed">{feedback}</span>
               </div>
             )}
@@ -579,20 +579,20 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={t('agentPlaceholder')}
-                  className="w-full bg-[#090a0f] border border-[#1f2230] rounded-lg p-3 outline-none text-zinc-100 text-xs leading-relaxed focus:border-violet-500"
+                  className="w-full bg-[#202329] border border-[#353C46] rounded-lg p-3 outline-none text-zinc-100 text-xs leading-relaxed focus:border-[#89A2CE]"
                 />
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[11px] text-zinc-500">{t('supportsBilingual')}</span>
                   <button
                     onClick={() => handleAgentSubmit(prompt)}
                     disabled={!prompt.trim() || isAgentLoading}
-                    className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-40 whitespace-nowrap"
+                    className="px-4 py-2 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-40 whitespace-nowrap"
                   >
                     {isAgentLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     <span>{t('executeActionBtn')}</span>
                   </button>
                 </div>
-                <div className="border-t border-[#1f2230] pt-4">
+                <div className="border-t border-[#353C46] pt-4">
                   <span className="text-xs font-medium text-zinc-400 block mb-2.5">
                     {t('oneClickRecipes')}
                   </span>
@@ -604,7 +604,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                           setPrompt(recipe);
                           handleAgentSubmit(recipe);
                         }}
-                        className="p-2.5 bg-[#090a0f] border border-[#1f2230] hover:border-violet-500/50 rounded-lg text-start text-xs text-zinc-300 hover:text-white transition-colors"
+                        className="p-2.5 bg-[#202329] border border-[#353C46] hover:border-[#89A2CE]/55 rounded-lg text-start text-xs text-zinc-300 hover:text-white transition-colors"
                       >
                         {recipe}
                       </button>
@@ -628,8 +628,8 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                       onClick={() => setDirectorStyle(style.name)}
                       className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-colors ${
                         directorStyle === style.name
-                          ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                          : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#141722]'
+                          ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/70 text-white'
+                          : 'bg-[#202329] border-[#353C46] text-zinc-400 hover:bg-[#2C323B]'
                       }`}
                     >
                       <span className="font-semibold text-xs text-zinc-100">{style.name.split('(')[0]}</span>
@@ -642,7 +642,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                   value={rawPrompt}
                   onChange={(e) => setRawPrompt(e.target.value)}
                   placeholder={t('directorConceptPlaceholder')}
-                  className="w-full bg-[#090a0f] border border-[#1f2230] rounded-lg p-3 outline-none text-zinc-100 text-xs focus:border-violet-500"
+                  className="w-full bg-[#202329] border border-[#353C46] rounded-lg p-3 outline-none text-zinc-100 text-xs focus:border-[#89A2CE]"
                 />
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-[11px] text-zinc-500">{t('cinematicChips')}</span>
@@ -650,7 +650,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                     <button
                       key={idx}
                       onClick={() => setRawPrompt((prev) => (prev ? `${prev}, ${chip}` : chip))}
-                      className="px-2 py-1 rounded-md bg-[#13151e] hover:bg-[#1b1e2c] border border-[#1f2230] text-zinc-300 text-[11px] transition-colors"
+                      className="px-2 py-1 rounded-md bg-[#23272F] hover:bg-[#303640] border border-[#353C46] text-zinc-300 text-[11px] transition-colors"
                     >
                       + {chip}
                     </button>
@@ -660,15 +660,15 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                   <button
                     onClick={handleCompilePrompt}
                     disabled={!rawPrompt.trim() || isCompilingPrompt}
-                    className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-40 whitespace-nowrap"
+                    className="px-4 py-2 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-40 whitespace-nowrap"
                   >
                     {isCompilingPrompt ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
                     <span>{t('engineerPromptBtn')}</span>
                   </button>
                 </div>
                 {engineeredPrompt && (
-                  <div className="bg-[#090a0f] border border-[#1f2230] rounded-lg p-4 flex flex-col gap-3">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-violet-300">
+                  <div className="bg-[#202329] border border-[#353C46] rounded-lg p-4 flex flex-col gap-3">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#89A2CE]">
                       <Check className="w-4 h-4" />
                       <span>{t('engineeredSpecTitle')}</span>
                     </div>
@@ -685,7 +685,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                           onAddScene(name);
                           setFeedback(t('createdSceneFeedback', { name }));
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[#161925] hover:bg-[#1f2334] border border-[#1f2230] text-xs font-medium text-zinc-200"
+                        className="px-3 py-1.5 rounded-lg bg-[#292E36] hover:bg-[#353C46] border border-[#353C46] text-xs font-medium text-zinc-200"
                       >
                         {t('createNewSceneBtn')}
                       </button>
@@ -709,12 +709,12 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                     <h2 className="text-sm font-semibold text-white">{t('motionHeading')}</h2>
                     <p className="text-xs text-zinc-400 mt-1">{t('motionDesc')}</p>
                   </div>
-                  <div className="flex items-center bg-[#090a0f] p-1 rounded-lg border border-[#1f2230]">
+                  <div className="flex items-center bg-[#202329] p-1 rounded-lg border border-[#353C46]">
                     <button
                       onClick={() => setMotionSubMode('intelligent')}
                       className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
                         motionSubMode === 'intelligent'
-                          ? 'bg-violet-600 text-white font-semibold'
+                          ? 'bg-[#4B6B9B] text-white font-semibold'
                           : 'text-zinc-400 hover:text-zinc-100'
                       }`}
                     >
@@ -724,7 +724,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                       onClick={() => setMotionSubMode('cycles')}
                       className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
                         motionSubMode === 'cycles'
-                          ? 'bg-violet-600 text-white font-semibold'
+                          ? 'bg-[#4B6B9B] text-white font-semibold'
                           : 'text-zinc-400 hover:text-zinc-100'
                       }`}
                     >
@@ -735,7 +735,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
 
                 {motionSubMode === 'intelligent' ? (
                   <div className="flex flex-col gap-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#090a0f] p-4 rounded-lg border border-[#1f2230]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#202329] p-4 rounded-lg border border-[#353C46]">
                       <div>
                         <label className="text-[11px] text-zinc-400 block mb-1.5">
                           {t('aiComposerRoleLabel')}
@@ -743,7 +743,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                         <select
                           value={composerRole}
                           onChange={(e) => setComposerRole(e.target.value as SemanticRole)}
-                          className="w-full bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-xs text-zinc-100 outline-none focus:border-violet-500"
+                          className="w-full bg-[#23272F] border border-[#353C46] rounded-lg px-3 py-2 text-xs text-zinc-100 outline-none focus:border-[#89A2CE]"
                         >
                           <option value="auto">
                             {t('aiComposerRoleAuto')}
@@ -764,7 +764,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                         <select
                           value={composerIntent}
                           onChange={(e) => setComposerIntent(e.target.value as MotionIntent)}
-                          className="w-full bg-[#13151e] border border-[#1f2230] rounded-lg px-3 py-2 text-xs text-zinc-100 outline-none focus:border-violet-500"
+                          className="w-full bg-[#23272F] border border-[#353C46] rounded-lg px-3 py-2 text-xs text-zinc-100 outline-none focus:border-[#89A2CE]"
                         >
                           <option value="natural-entrance">{t('aiComposerIntentEntrance')}</option>
                           <option value="cinematic-reveal">{t('aiComposerIntentReveal')}</option>
@@ -791,8 +791,8 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                             onClick={() => setComposerTiming(tf.id)}
                             className={`py-2 px-3 rounded-lg border text-xs font-medium transition-colors ${
                               composerTiming === tf.id
-                                ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                                : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:text-zinc-100'
+                                ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/70 text-white'
+                                : 'bg-[#202329] border-[#353C46] text-zinc-400 hover:text-zinc-100'
                             }`}
                           >
                             {tf.label}
@@ -804,7 +804,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                     <button
                       onClick={handleComposeIntelligentMotion}
                       disabled={!activeLayer}
-                      className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
+                      className="py-2.5 px-4 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
                     >
                       <Sparkles className="w-4 h-4" />
                       <span>{t('aiComposerGenerateBtn')}</span>
@@ -824,8 +824,8 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                           onClick={() => setMotionType(m.id as any)}
                           className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-colors ${
                             motionType === m.id
-                              ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                              : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#141722]'
+                              ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/70 text-white'
+                              : 'bg-[#202329] border-[#353C46] text-zinc-400 hover:bg-[#2C323B]'
                           }`}
                         >
                           <span className="font-semibold text-zinc-100 text-xs">{m.label}</span>
@@ -833,7 +833,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                         </button>
                       ))}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#090a0f] p-3.5 rounded-lg border border-[#1f2230]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#202329] p-3.5 rounded-lg border border-[#353C46]">
                       <div>
                         <label className="text-zinc-400 text-xs block mb-1">
                           {t('cycleDurationLabel', {
@@ -848,7 +848,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                           step="12"
                           value={motionDuration}
                           onChange={(e) => setMotionDuration(Number(e.target.value))}
-                          className="w-full accent-violet-600 cursor-pointer"
+                          className="w-full accent-[#4B6B9B] cursor-pointer"
                           dir="ltr"
                         />
                       </div>
@@ -862,7 +862,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                           max="50"
                           value={motionBounceIntensity}
                           onChange={(e) => setMotionBounceIntensity(Number(e.target.value))}
-                          className="w-full accent-violet-600 cursor-pointer"
+                          className="w-full accent-[#4B6B9B] cursor-pointer"
                           dir="ltr"
                         />
                       </div>
@@ -870,7 +870,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                     <button
                       onClick={handleGenerateCharacterMotion}
                       disabled={!activeLayer}
-                      className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
+                      className="py-2.5 px-4 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
                     >
                       <User className="w-4 h-4" />
                       <span>{t('generateKeyframesBtn')}</span>
@@ -891,7 +891,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                   type="text"
                   value={dialogueText}
                   onChange={(e) => setDialogueText(e.target.value)}
-                  className="w-full bg-[#090a0f] border border-[#1f2230] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-violet-500"
+                  className="w-full bg-[#202329] border border-[#353C46] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-[#89A2CE]"
                 />
                 <button
                   onClick={handleGenerateLipSync}
@@ -903,7 +903,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                 </button>
 
                 {generatedPhonemes && (
-                  <div className="bg-[#090a0f] p-3.5 rounded-lg border border-[#1f2230] flex flex-col gap-2.5">
+                  <div className="bg-[#202329] p-3.5 rounded-lg border border-[#353C46] flex flex-col gap-2.5">
                     <span className="font-semibold text-zinc-200 text-xs">
                       {t('phonemeSeqLabel', { count: generatedPhonemes.length })}
                     </span>
@@ -914,7 +914,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                       {generatedPhonemes.map((ph, idx) => (
                         <div
                           key={idx}
-                          className="flex flex-col items-center px-2 py-1.5 bg-[#13151e] border border-[#1f2230] rounded shrink-0"
+                          className="flex flex-col items-center px-2 py-1.5 bg-[#23272F] border border-[#353C46] rounded shrink-0"
                         >
                           <span className="text-cyan-400 font-bold font-mono text-xs">{ph.phoneme}</span>
                           <span className="text-[10px] text-zinc-500 font-mono-numbers">F{ph.frame}</span>
@@ -943,12 +943,12 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                   rows={3}
                   value={storyPremise}
                   onChange={(e) => setStoryPremise(e.target.value)}
-                  className="w-full bg-[#090a0f] border border-[#1f2230] rounded-lg p-3 outline-none text-zinc-100 text-xs focus:border-violet-500"
+                  className="w-full bg-[#202329] border border-[#353C46] rounded-lg p-3 outline-none text-zinc-100 text-xs focus:border-[#89A2CE]"
                 />
                 <button
                   onClick={handleGenerateStoryboard}
                   disabled={isStoryLoading}
-                  className="self-end px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-40"
+                  className="self-end px-4 py-2 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white text-xs font-semibold flex items-center gap-2 disabled:opacity-40"
                 >
                   {isStoryLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Film className="w-4 h-4" />}
                   <span>{t('generateShotsBtn')}</span>
@@ -969,13 +969,13 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                       {storyResult.map((shot, idx) => (
                         <div
                           key={shot.id}
-                          className="p-3 bg-[#090a0f] border border-[#1f2230] rounded-lg flex flex-col gap-1"
+                          className="p-3 bg-[#202329] border border-[#353C46] rounded-lg flex flex-col gap-1"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-zinc-100 text-xs truncate">
                               {t('shotNumTitle', { num: idx + 1, title: shot.title })}
                             </span>
-                            <span className="text-violet-300 text-[11px] font-mono shrink-0">
+                            <span className="text-[#89A2CE] text-[11px] font-mono shrink-0">
                               {shot.shotType}
                             </span>
                           </div>
@@ -1002,7 +1002,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                   type="text"
                   value={bgPrompt}
                   onChange={(e) => setBgPrompt(e.target.value)}
-                  className="w-full bg-[#090a0f] border border-[#1f2230] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-violet-500"
+                  className="w-full bg-[#202329] border border-[#353C46] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-[#89A2CE]"
                 />
                 <button
                   onClick={handleGenerateBackground}
@@ -1032,8 +1032,8 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                       onClick={() => setCameraPreset(cp.id as any)}
                       className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-colors ${
                         cameraPreset === cp.id
-                          ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                          : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#141722]'
+                          ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/70 text-white'
+                          : 'bg-[#202329] border-[#353C46] text-zinc-400 hover:bg-[#2C323B]'
                       }`}
                     >
                       <span className="font-semibold text-zinc-100 text-xs">{cp.label}</span>
@@ -1043,7 +1043,7 @@ export const AiProductionPage: React.FC<AiProductionPageProps> = ({
                 </div>
                 <button
                   onClick={handleApplyCameraChoreography}
-                  className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center justify-center gap-2"
+                  className="py-2.5 px-4 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white text-xs font-semibold flex items-center justify-center gap-2"
                 >
                   <Camera className="w-4 h-4" />
                   <span>{t('applyCamMoveBtn')}</span>

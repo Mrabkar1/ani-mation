@@ -128,7 +128,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
         {/* Modal Header */}
         <div className="h-12 px-4 bg-[#181a24] border-b border-[#252838] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2 font-bold text-white text-sm">
-            <Film className="w-4 h-4 text-violet-400" />
+            <Film className="w-4 h-4 text-[#89A2CE]" />
             <span>{t('renderModalTitle')}</span>
           </div>
           <button onClick={onClose} className="p-1 rounded text-zinc-400 hover:text-white">
@@ -166,7 +166,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                     !AVAILABLE.has(fmt) ? 'opacity-50 ' : ''
                   }${
                     format === fmt
-                      ? 'bg-violet-600 text-white shadow-sm'
+                      ? 'bg-[#4B6B9B] text-white shadow-sm'
                       : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
                   }`}
                 >
@@ -188,7 +188,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                   onClick={() => setResolution(res.id)}
                   className={`p-2 rounded border text-start transition-all ${
                     resolution === res.id
-                      ? 'bg-violet-600/20 border-violet-500 text-white'
+                      ? 'bg-[#4B6B9B]/22 border-[#89A2CE] text-white'
                       : 'bg-[#181a25] border-[#252839] text-zinc-400 hover:bg-[#202333]'
                   }`}
                 >
@@ -232,7 +232,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                 max="100"
                 value={quality}
                 onChange={(e) => setQuality(Number(e.target.value))}
-                className="w-full mt-2 accent-violet-600 cursor-pointer"
+                className="w-full mt-2 accent-[#4B6B9B] cursor-pointer"
                 dir="ltr"
               />
             </div>
@@ -256,7 +256,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
           {isRendering && (
             <div className="bg-[#101117] p-3 rounded-lg border border-[#222536] flex flex-col gap-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 text-violet-400 font-medium">
+                <span className="flex items-center gap-1.5 text-[#89A2CE] font-medium">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>{t('encodingFrame', { cur: currentRenderFrame, total: project.totalFrames })}</span>
                 </span>
@@ -265,7 +265,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
               <div className="w-full bg-[#1e202e] h-2 rounded-full overflow-hidden" dir="ltr">
                 <div
                   style={{ width: `${progress}%` }}
-                  className="bg-gradient-to-r from-violet-600 to-pink-500 h-full transition-all duration-75"
+                  className="bg-[#4B6B9B] h-full transition-all duration-75"
                 />
               </div>
             </div>
@@ -328,7 +328,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
             <button
               onClick={startRender}
               disabled={isRendering || !AVAILABLE.has(format)}
-              className="flex items-center gap-2 px-4 py-1.5 rounded bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold disabled:opacity-50 transition-all shadow"
+              className="flex items-center gap-2 px-4 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white font-bold disabled:opacity-50 transition-all shadow"
             >
               <Download className="w-4 h-4" />
               <span>

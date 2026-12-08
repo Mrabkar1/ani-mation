@@ -2,17 +2,22 @@
 
 @layer base {
   :root {
-    --bg-workspace: #090a0f;
-    --bg-panel: #11131a;
-    --bg-panel-elevated: #171a24;
-    --bg-toolbar: #13151e;
-    --border-subtle: #1f2230;
-    --border-strong: #2c3144;
-    --accent-purple: #8b5cf6;
-    --accent-violet: #7c3aed;
-    --accent-blue: #3b82f6;
-    --accent-cyan: #06b6d4;
-    --accent-magenta: #ec4899;
+    --studio-bg: #202329;
+    --studio-panel: #292E36;
+    --studio-well: #23272F;
+    --studio-elevated: #303640;
+    --studio-preview: #141518;
+    --studio-border: #353C46;
+    --studio-border-strong: #444D5A;
+    --studio-text: #D5DAE2;
+    --studio-text-bright: #E4E8EE;
+    --studio-text-muted: #8E97A6;
+    --studio-accent-blue: #89A2CE;
+    --studio-accent-blue-fill: #4B6B9B;
+    --studio-accent-green: #85AFA1;
+    --studio-accent-amber: #C9AD7D;
+    --studio-accent-purple: #B194BF;
+    --studio-accent-danger: #CF7A83;
   }
 
   html {
@@ -22,47 +27,52 @@
   body {
     font-family: 'Plus Jakarta Sans', 'Vazirmatn', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    color: #e4e4e7;
-    background-color: #090a0f;
+    color: #D5DAE2;
+    background-color: #202329;
     user-select: none;
     -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Accessible keyboard focus indicator across studio controls */
+  /* Soft Blue focus outline matching Dark Professional studio ergonomics */
   button:focus-visible,
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid rgba(139, 92, 246, 0.75);
+    outline: 2px solid rgba(137, 162, 206, 0.78);
     outline-offset: 1px;
   }
 
-  /* Custom high-density creative software scrollbar */
+  /* Custom high-density Dark Professional scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #0c0d13;
+    background: #202329;
   }
   ::-webkit-scrollbar-thumb {
-    background: #242838;
+    background: #353C46;
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #383e56;
+    background: #48515E;
   }
 
-  /* Refined range inputs for dark studio UI */
+  /* Refined range inputs for Dark Professional UI */
   input[type="range"] {
     height: 4px;
     border-radius: 9999px;
-    background: #232738;
+    background: #353C46;
+    accent-color: #89A2CE;
   }
 
-  /* Font Mono for timecodes and numbers */
+  input[type="checkbox"] {
+    accent-color: #4B6B9B;
+  }
+
+  /* Font Mono for timecodes and tabular numbers */
   .font-mono-numbers {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
@@ -85,15 +95,15 @@
   }
 }
 
-/* Custom dark creative software utilities */
+/* Neutral achromatic stage grids for accurate color preview */
 .studio-grid-bg {
   background-size: 24px 24px;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    linear-gradient(to right, rgba(213, 218, 226, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(213, 218, 226, 0.045) 1px, transparent 1px);
 }
 
 .studio-grid-dots {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 0);
+  background-image: radial-gradient(rgba(213, 218, 226, 0.1) 1px, transparent 0);
   background-size: 20px 20px;
 }

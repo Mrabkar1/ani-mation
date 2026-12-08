@@ -31,12 +31,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { label: t('wsReports'), category: t('navCatManagement'), action: () => onSelectWorkspace('reports'), icon: <BarChart3 className="w-4 h-4 text-cyan-400" /> },
     { label: t('wsDecoupage'), category: t('navCatPreProd'), action: () => onSelectWorkspace('decoupage'), icon: <Film className="w-4 h-4 text-cyan-400" /> },
     { label: t('wsStoryboard'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('storyboard'), icon: <Film className="w-4 h-4 text-blue-400" /> },
-    { label: t('wsAnimation'), category: t('navCatProduction'), action: () => onSelectWorkspace('animation'), icon: <Layers className="w-4 h-4 text-violet-400" /> },
+    { label: t('wsAnimation'), category: t('navCatProduction'), action: () => onSelectWorkspace('animation'), icon: <Layers className="w-4 h-4 text-[#89A2CE]" /> },
     { label: t('cmdWsRigging'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('character'), icon: <Layers className="w-4 h-4 text-amber-400" /> },
-    { label: t('cmdWsMotion'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('motion'), icon: <Sliders className="w-4 h-4 text-violet-400" /> },
+    { label: t('cmdWsMotion'), category: t('cmdCatWorkspace'), action: () => onSelectWorkspace('motion'), icon: <Sliders className="w-4 h-4 text-[#89A2CE]" /> },
     { label: t('wsAiStudio'), category: t('cmdCatAi'), action: () => onSelectWorkspace('ai-studio'), icon: <Sparkles className="w-4 h-4 text-pink-400" /> },
     { label: t('wsAssets'), category: t('navCatAiAssets'), action: () => onSelectWorkspace('assets'), icon: <Layers className="w-4 h-4 text-emerald-400" /> },
-    { label: t('cmdOpenRender'), category: t('cmdCatExport'), action: onOpenRenderModal, icon: <Download className="w-4 h-4 text-violet-400" /> },
+    { label: t('cmdOpenRender'), category: t('cmdCatExport'), action: onOpenRenderModal, icon: <Download className="w-4 h-4 text-[#89A2CE]" /> },
     { label: t('wsInfra'), category: t('navCatOutputSystem'), action: () => onSelectWorkspace('infra'), icon: <Server className="w-4 h-4 text-emerald-400" /> },
     { label: t('wsSettings'), category: t('navCatOutputSystem'), action: () => onSelectWorkspace('settings'), icon: <Sliders className="w-4 h-4 text-zinc-400" /> },
     { label: t('cmdPlayPause'), category: t('cmdCatPlayback'), action: onTogglePlay, icon: <Play className="w-4 h-4 text-emerald-400" /> },
@@ -63,9 +63,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <MotionModalBackdrop className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-24 p-4">
-      <MotionModalCard className="bg-[#0f1118] border border-[#1f2230] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
+      <MotionModalCard className="bg-[#292E36] border border-[#353C46] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
         {/* Search Input Bar */}
-        <div className="h-12 px-4 bg-[#13151e] border-b border-[#1f2230] flex items-center gap-3">
+        <div className="h-12 px-4 bg-[#23272F] border-b border-[#353C46] flex items-center gap-3">
           <Search className="w-4 h-4 text-zinc-400" />
           <input
             type="text"
@@ -90,7 +90,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   cmd.action();
                   onClose();
                 }}
-                className="p-2.5 rounded-lg hover:bg-violet-600 hover:text-white flex items-center justify-between text-start transition-colors group"
+                className="p-2.5 rounded-lg hover:bg-[#4B6B9B] hover:text-white flex items-center justify-between text-start transition-colors group"
               >
                 <div className="flex items-center gap-2.5">
                   {cmd.icon}
@@ -98,7 +98,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     {cmd.label}
                   </span>
                 </div>
-                <span className="text-[10px] font-mono text-zinc-500 group-hover:text-violet-200 uppercase">
+                <span className="text-[10px] font-mono text-zinc-500 group-hover:text-[#D5DAE2] uppercase">
                   {cmd.category}
                 </span>
               </button>

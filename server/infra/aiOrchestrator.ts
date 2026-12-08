@@ -654,6 +654,7 @@ export async function startWorkflowRun(params: {
   agentId: string;
   inputObj?: Record<string, unknown>;
   bypassHitl?: boolean;
+  requestedBy?: string;
 }) {
   const db = getServiceDb('ai_workflows');
   const wf = listWorkflowDefinitions().find((w) => w.id === params.workflowId);
@@ -661,26 +662,44 @@ export async function startWorkflowRun(params: {
   if (!wf || !wf.enabled) throw new Error('Workflow definition not found or disabled');
   if (!agent || !agent.enabled) throw new Error('Agent not found or disabled');
 
-  const runId = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const state: Record<string, unknown> = { input: params.inputObj || {} };
+  const { executeThroughGateway } = await import('./aiGateway.ts');
+  const gwCheck = await executeThroughGateway({
+    agentId: agent.id,
+    requestedBy: params.requestedBy || 'workflow-runner',
+    operationType: 'execute',
+    tier: 'tier1_read',
+    toolOrResource: `langgraph:${wf.id}`,
+    databaseTarget: 'ai_workflows',
+    tableTarget: 'workflow_runs',
+    payload: params.inputObj || {},
+    executor: async () => {
+      const runId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const state: Record<string, unknown> = { input: params.inputObj || {} };
 
-  db.prepare(`
-    INSERT INTO workflow_runs (id, workflow_id, agent_id, status, input_json, state_json, current_node, started_at, updated_at)
-    VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?)
-  `).run(
-    runId,
-    wf.id,
-    agent.id,
-    JSON.stringify(params.inputObj || {}),
-    JSON.stringify(state),
-    wf.nodes[0]?.id || null,
-    now,
-    now
-  );
+      db.prepare(`
+        INSERT INTO workflow_runs (id, workflow_id, agent_id, status, input_json, state_json, current_node, started_at, updated_at)
+        VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?)
+      `).run(
+        runId,
+        wf.id,
+        agent.id,
+        JSON.stringify(params.inputObj || {}),
+        JSON.stringify(state),
+        wf.nodes[0]?.id || null,
+        now,
+        now
+      );
 
-  await advanceWorkflowFromNode(runId, wf, agent, 0, state, Boolean(params.bypassHitl));
-  return listWorkflowRuns(20).find((r) => r.id === runId);
+      await advanceWorkflowFromNode(runId, wf, agent, 0, state, Boolean(params.bypassHitl));
+      return listWorkflowRuns(20).find((r) => r.id === runId);
+    },
+  });
+
+  if (!gwCheck.ok) {
+    throw new Error(gwCheck.error);
+  }
+  return gwCheck.data;
 }
 
 export async function resolveWorkflowApproval(params: {

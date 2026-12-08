@@ -203,6 +203,88 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
         CREATE INDEX IF NOT EXISTS idx_wf_checkpoints_run ON workflow_checkpoints(run_id, step_index);
       `,
     },
+    {
+      version: '0003_multimodal_quality',
+      description: 'Create multimodal results cache, plugin registry, and quality evaluation history',
+      sql: `
+        CREATE TABLE IF NOT EXISTS multimodal_results (
+          id TEXT PRIMARY KEY,
+          modalities_json TEXT NOT NULL,
+          provider_id TEXT NOT NULL,
+          input_summary TEXT NOT NULL,
+          extracted_features_json TEXT NOT NULL,
+          cross_modal_links_json TEXT NOT NULL,
+          validation_ok INTEGER NOT NULL DEFAULT 1,
+          confidence REAL NOT NULL DEFAULT 0.0,
+          latency_ms INTEGER NOT NULL DEFAULT 0,
+          reusable_key TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_mm_reusable ON multimodal_results(reusable_key);
+        CREATE TABLE IF NOT EXISTS quality_evaluations (
+          id TEXT PRIMARY KEY,
+          domain TEXT NOT NULL,
+          target_id TEXT NOT NULL,
+          score REAL NOT NULL,
+          passed INTEGER NOT NULL,
+          metrics_json TEXT NOT NULL,
+          findings_json TEXT NOT NULL,
+          applied_fixes_json TEXT NOT NULL,
+          iteration INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
+      `,
+    },
+    {
+      version: '0004_copilot_memory',
+      description: 'Create Animation Co-Pilot conversation history and user preference memory tables',
+      sql: `
+        CREATE TABLE IF NOT EXISTS copilot_conversations (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          message TEXT NOT NULL,
+          intent TEXT,
+          risk_level TEXT,
+          plan_json TEXT NOT NULL DEFAULT '[]',
+          applied_status TEXT NOT NULL DEFAULT 'pending',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_copilot_conv_session ON copilot_conversations(session_id, created_at);
+        CREATE TABLE IF NOT EXISTS copilot_preferences (
+          session_id TEXT NOT NULL,
+          pref_key TEXT NOT NULL,
+          value_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (session_id, pref_key)
+        );
+      `,
+    },
+    {
+      version: '0005_reverse_engineering',
+      description: 'Create AI Animation Reverse Engineering jobs and checkpoint state table',
+      sql: `
+        CREATE TABLE IF NOT EXISTS reverse_eng_jobs (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          file_size_bytes INTEGER NOT NULL,
+          status TEXT NOT NULL DEFAULT 'ingested',
+          stage TEXT NOT NULL DEFAULT 'ingest',
+          progress_pct INTEGER NOT NULL DEFAULT 0,
+          pause_requested INTEGER NOT NULL DEFAULT 0,
+          rights_confirmed INTEGER NOT NULL DEFAULT 0,
+          metadata_json TEXT NOT NULL DEFAULT '{}',
+          result_json TEXT,
+          error_text TEXT,
+          retention_expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_re_jobs_session ON reverse_eng_jobs(session_id, created_at DESC);
+      `,
+    },
   ],
   audit_security: [
     {
@@ -247,6 +329,78 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
           created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+      `,
+    },
+    {
+      version: '0002_ai_gateway_governance',
+      description: 'Create AI Execution Gateway policies, workflow leases, approval queue, and audit ledger',
+      sql: `
+        CREATE TABLE IF NOT EXISTS gateway_agent_policies (
+          agent_id TEXT PRIMARY KEY,
+          can_read INTEGER NOT NULL DEFAULT 1,
+          can_write INTEGER NOT NULL DEFAULT 0,
+          can_update INTEGER NOT NULL DEFAULT 0,
+          can_delete INTEGER NOT NULL DEFAULT 0,
+          can_execute INTEGER NOT NULL DEFAULT 1,
+          allowed_databases_json TEXT NOT NULL DEFAULT '["studio_core","ai_workflows"]',
+          allowed_tables_json TEXT NOT NULL DEFAULT '["projects","workflow_definitions","workflow_runs","ai_models"]',
+          allowed_apis_json TEXT NOT NULL DEFAULT '["/api/v1/multimodal/analyze","/api/v1/db-intel/analyze","/api/v1/quality/evaluate"]',
+          allowed_tools_json TEXT NOT NULL DEFAULT '["*"]',
+          max_rpm INTEGER NOT NULL DEFAULT 60,
+          max_timeout_ms INTEGER NOT NULL DEFAULT 15000,
+          max_chain_depth INTEGER NOT NULL DEFAULT 5,
+          violation_count INTEGER NOT NULL DEFAULT 0,
+          suspended INTEGER NOT NULL DEFAULT 0,
+          updated_by TEXT NOT NULL DEFAULT 'system',
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS gateway_workflow_leases (
+          id TEXT PRIMARY KEY,
+          workflow_run_id TEXT NOT NULL,
+          agent_id TEXT NOT NULL,
+          scoped_permissions_json TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          revoked INTEGER NOT NULL DEFAULT 0,
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS gateway_approval_queue (
+          id TEXT PRIMARY KEY,
+          agent_id TEXT NOT NULL,
+          requested_by TEXT NOT NULL,
+          tier TEXT NOT NULL,
+          operation_type TEXT NOT NULL,
+          tool_or_resource TEXT NOT NULL,
+          database_target TEXT,
+          table_target TEXT,
+          sanitized_payload_json TEXT NOT NULL,
+          rollback_snapshot_json TEXT,
+          status TEXT NOT NULL DEFAULT 'pending_approval',
+          reviewed_by TEXT,
+          review_note TEXT,
+          created_at TEXT NOT NULL,
+          reviewed_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS gateway_audit_ledger (
+          id TEXT PRIMARY KEY,
+          agent_id TEXT NOT NULL,
+          requested_by TEXT NOT NULL,
+          tool_or_resource TEXT NOT NULL,
+          operation_type TEXT NOT NULL,
+          tier TEXT NOT NULL,
+          database_target TEXT,
+          table_target TEXT,
+          sanitized_request TEXT,
+          sanitized_response TEXT,
+          duration_ms INTEGER NOT NULL DEFAULT 0,
+          resource_cost_units REAL NOT NULL DEFAULT 0.0,
+          approval_status TEXT NOT NULL,
+          outcome TEXT NOT NULL,
+          rollback_available INTEGER NOT NULL DEFAULT 0,
+          rollback_info_json TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_gw_ledger_created ON gateway_audit_ledger(created_at DESC);
       `,
     },
   ],

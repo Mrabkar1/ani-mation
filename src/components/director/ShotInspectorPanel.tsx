@@ -101,14 +101,14 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
   ];
 
   return (
-    <aside className="w-full lg:w-[340px] bg-[#0f1118] border-s border-[#1f2230] flex flex-col overflow-hidden shrink-0">
+    <aside className="w-full lg:w-[340px] bg-[#292E36] border-s border-[#353C46] flex flex-col overflow-hidden shrink-0">
       {/* Segmented Inspector Tabs */}
-      <div className="p-2 bg-[#13151e] border-b border-[#1f2230] flex items-center gap-1 shrink-0">
+      <div className="p-2 bg-[#23272F] border-b border-[#353C46] flex items-center gap-1 shrink-0">
         <button
           onClick={() => setTab('camera')}
           className={`flex-1 py-1.5 px-2 rounded text-[11px] font-medium flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
             tab === 'camera'
-              ? 'bg-violet-600 text-white'
+              ? 'bg-[#4B6B9B] text-white'
               : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1d2b]'
           }`}
         >
@@ -119,7 +119,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
           onClick={() => setTab('notes')}
           className={`flex-1 py-1.5 px-2 rounded text-[11px] font-medium flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
             tab === 'notes'
-              ? 'bg-violet-600 text-white'
+              ? 'bg-[#4B6B9B] text-white'
               : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1d2b]'
           }`}
         >
@@ -130,7 +130,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
           onClick={() => setTab('scene')}
           className={`flex-1 py-1.5 px-2 rounded text-[11px] font-medium flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
             tab === 'scene'
-              ? 'bg-violet-600 text-white'
+              ? 'bg-[#4B6B9B] text-white'
               : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1d2b]'
           }`}
         >
@@ -151,7 +151,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 type="text"
                 value={selectedShot.title}
                 onChange={(e) => onUpdateShot(selectedShot.id, { title: e.target.value })}
-                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -164,7 +164,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                   onChange={(e) =>
                     onUpdateShot(selectedShot.id, { shotType: e.target.value as Shot['shotType'] })
                   }
-                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
                 >
                   <option value="Wide">{t('shotTypeWide')}</option>
                   <option value="Medium">{t('shotTypeMedium')}</option>
@@ -194,7 +194,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                     })
                   }
                   dir="ltr"
-                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 font-mono tabular-nums outline-none focus:border-violet-500"
+                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 font-mono tabular-nums outline-none focus:border-[#89A2CE]"
                 />
               </div>
             </div>
@@ -229,7 +229,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                     onClick={() => patchCamera({ focalLength: mm })}
                     className={`py-1 rounded text-[10px] font-mono tabular-nums border transition-colors ${
                       cam.focalLength === mm
-                        ? 'bg-violet-600 border-violet-400 text-white font-semibold'
+                        ? 'bg-[#4B6B9B] border-[#89A2CE] text-white font-semibold'
                         : 'bg-[#151722] border-[#25283a] text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -269,7 +269,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                     const mt = e.target.value as CameraSetup['movementType'];
                     patchCamera({ movementType: mt });
                   }}
-                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
                 >
                   <option value="static">{t('moveStatic')}</option>
                   <option value="pan">{t('movePan')}</option>
@@ -291,7 +291,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                   onChange={(e) =>
                     patchCamera({ framingRule: e.target.value as CameraSetup['framingRule'] })
                   }
-                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
                 >
                   <option value="rule-of-thirds">{t('ruleThirds')}</option>
                   <option value="center">{t('ruleCenter')}</option>
@@ -311,7 +311,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                   onChange={(e) =>
                     patchNotes({ transition: e.target.value as DecoupageNotes['transition'] })
                   }
-                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                  className="bg-[#151722] border border-[#262a3d] rounded-md px-2 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
                 >
                   <option value="cut">{t('transCut')}</option>
                   <option value="whip-pan">{t('transWhipPan')}</option>
@@ -349,14 +349,14 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 value={selectedShot.cameraMove}
                 onChange={(e) => onUpdateShot(selectedShot.id, { cameraMove: e.target.value })}
                 placeholder={t('cameraMovementPlaceholder')}
-                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
               />
             </div>
 
             {/* Bake Camera Motion Action */}
             <button
               onClick={() => onBakeCameraMove(selectedShot, shotStartFrame)}
-              className="mt-1 py-2 px-3 rounded-md bg-gradient-to-r from-cyan-600/30 to-violet-600/30 hover:from-cyan-600/45 hover:to-violet-600/45 border border-cyan-500/50 text-cyan-100 font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              className="mt-1 py-2 px-3 rounded-md bg-[#4B6B9B]/25 hover:bg-[#4B6B9B]/40 border border-cyan-500/50 text-cyan-100 font-semibold flex items-center justify-center gap-1.5 transition-colors"
             >
               <Clapperboard className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
               <span className="truncate">{t('bakeCameraBtn')}</span>
@@ -376,7 +376,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 value={selectedShot.action}
                 onChange={(e) => onUpdateShot(selectedShot.id, { action: e.target.value })}
                 placeholder={t('actionPlaceholder')}
-                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -387,7 +387,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 value={selectedShot.dialogue || ''}
                 onChange={(e) => onUpdateShot(selectedShot.id, { dialogue: e.target.value })}
                 placeholder={t('dialoguePlaceholder')}
-                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-amber-100 leading-relaxed outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-amber-100 leading-relaxed outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -399,7 +399,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 rows={2}
                 value={notes.characterBlocking}
                 onChange={(e) => patchNotes({ characterBlocking: e.target.value })}
-                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -409,7 +409,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 rows={2}
                 value={notes.visualIntent}
                 onChange={(e) => patchNotes({ visualIntent: e.target.value })}
-                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -419,7 +419,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 type="text"
                 value={notes.lightingScheme}
                 onChange={(e) => patchNotes({ lightingScheme: e.target.value })}
-                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -429,7 +429,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 type="text"
                 value={notes.soundCue}
                 onChange={(e) => patchNotes({ soundCue: e.target.value })}
-                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -446,7 +446,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                       .filter(Boolean),
                   })
                 }
-                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
               />
             </div>
           </>
@@ -461,7 +461,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 type="text"
                 value={activeScene.name}
                 onChange={(e) => onUpdateScene(activeScene.id, { name: e.target.value })}
-                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md px-2.5 py-1.5 text-zinc-100 outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -485,8 +485,8 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                     }
                     className={`px-2.5 py-1.5 rounded-md border text-start flex items-center justify-between transition-colors ${
                       atmosphere.lighting === opt.id
-                        ? 'bg-violet-600/25 border-violet-500 text-white'
-                        : 'bg-[#151722] border-[#252839] text-zinc-300 hover:bg-[#1b1e2c]'
+                        ? 'bg-[#4B6B9B]/25 border-[#89A2CE] text-white'
+                        : 'bg-[#151722] border-[#252839] text-zinc-300 hover:bg-[#303640]'
                     }`}
                   >
                     <span className="text-[11px] font-medium">{opt.label}</span>
@@ -542,7 +542,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                       atmosphere: { ...atmosphere, vignette: parseFloat(e.target.value) },
                     })
                   }
-                  className="w-full accent-violet-500 cursor-pointer"
+                  className="w-full accent-[#4B6B9B] cursor-pointer"
                   dir="ltr"
                 />
               </div>
@@ -622,7 +622,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 onChange={(e) =>
                   onUpdateScene(activeScene.id, { directorialNotes: e.target.value })
                 }
-                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-violet-500"
+                className="bg-[#151722] border border-[#262a3d] rounded-md p-2 text-zinc-100 leading-relaxed outline-none focus:border-[#89A2CE]"
               />
             </div>
 
@@ -630,7 +630,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
               onClick={onOpenDirectorConsole}
               className="py-2 px-3 rounded-md bg-[#171925] hover:bg-[#1f2233] border border-[#2a2e42] text-zinc-200 font-medium flex items-center justify-center gap-1.5 transition-colors"
             >
-              <Wand2 className="w-3.5 h-3.5 text-violet-400" />
+              <Wand2 className="w-3.5 h-3.5 text-[#89A2CE]" />
               <span>{t('openAdvancedConsoleBtn')}</span>
             </button>
           </>

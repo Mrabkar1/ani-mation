@@ -115,6 +115,54 @@ async def sse_telemetry():
     return StreamingResponse(event_gen(), media_type="text/event-stream")
 
 
+class GatewayPolicyUpdate(BaseModel):
+    agent_id: str = Field(min_length=2, max_length=64)
+    can_read: bool = True
+    can_write: bool = False
+    can_update: bool = False
+    can_delete: bool = False
+    can_execute: bool = True
+
+
+class DbIntelQueryRequest(BaseModel):
+    service_db: str = Field(default="studio_core", pattern=r"^(studio_core|ai_workflows|audit_security)$")
+    sql: str = Field(min_length=6, max_length=2000)
+
+
+class MultimodalAnalyzeRequest(BaseModel):
+    bundle: dict[str, Any] = Field(default_factory=dict)
+    preferred_plugin_id: str | None = None
+
+
+class QualityEvaluateRequest(BaseModel):
+    domain: str = Field(default="animation", pattern=r"^(animation|multimodal|database)$")
+    auto_refine_safe: bool = False
+
+
+@app.post("/api/v1/gateway/policies", tags=["gateway"])
+async def update_gateway_policy(req: GatewayPolicyUpdate, _auth: str = Depends(require_service_token)):
+    return {"success": True, "policy": req.model_dump()}
+
+
+@app.post("/api/v1/db-intel/query", tags=["database-intelligence"])
+async def db_intel_query_contract(req: DbIntelQueryRequest, _auth: str = Depends(require_service_token)):
+    enforce_rate_limit("db_intel:query", max_per_min=60)
+    if not req.sql.strip().upper().startswith("SELECT"):
+        raise HTTPException(status_code=403, detail="Only read-only SELECT queries are permitted")
+    return {"success": True, "service_db": req.service_db, "validated": True}
+
+
+@app.post("/api/v1/multimodal/analyze", tags=["multimodal"])
+async def multimodal_analyze_contract(req: MultimodalAnalyzeRequest, _auth: str = Depends(require_service_token)):
+    enforce_rate_limit("multimodal:analyze", max_per_min=60)
+    return {"success": True, "modalities_detected": list(req.bundle.keys()), "plugin": req.preferred_plugin_id or "plugin-local-multimodal"}
+
+
+@app.post("/api/v1/quality/evaluate", tags=["quality"])
+async def quality_evaluate_contract(req: QualityEvaluateRequest, _auth: str = Depends(require_service_token)):
+    return {"success": True, "domain": req.domain, "auto_refine_safe": req.auto_refine_safe}
+
+
 @app.websocket("/api/v1/ws/telemetry")
 async def ws_telemetry(ws: WebSocket):
     await ws.accept()

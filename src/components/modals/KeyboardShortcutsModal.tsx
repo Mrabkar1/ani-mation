@@ -57,7 +57,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
       <div className="bg-[#14151e] border border-[#262939] rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
         <div className="h-12 px-5 bg-[#181a24] border-b border-[#252838] flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-white text-sm">
-            <Keyboard className="w-4 h-4 text-violet-400" />
+            <Keyboard className="w-4 h-4 text-[#89A2CE]" />
             <span>{t('shortcutsModalTitle')}</span>
           </div>
           <button onClick={onClose} className="p-1 rounded text-zinc-400 hover:text-white">
@@ -80,7 +80,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
                     <span className="text-zinc-300 text-[11px]">{item.desc}</span>
                     <kbd
                       dir="ltr"
-                      className="bg-[#242738] border border-[#33374c] text-violet-300 px-2 py-0.5 rounded font-mono text-[10px] font-bold shrink-0"
+                      className="bg-[#242738] border border-[#33374c] text-[#89A2CE] px-2 py-0.5 rounded font-mono text-[10px] font-bold shrink-0"
                     >
                       {item.key}
                     </kbd>
@@ -94,7 +94,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({ 
         <div className="h-12 px-5 bg-[#181a24] border-t border-[#252838] flex items-center justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded bg-violet-600 hover:bg-violet-500 text-white font-bold"
+            className="px-4 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white font-bold"
           >
             {t('done')}
           </button>

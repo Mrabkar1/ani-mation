@@ -389,7 +389,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
         {/* Modal Header */}
         <div className="h-14 px-5 bg-[#171924] border-b border-[#252838] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-violet-600 via-pink-500 to-amber-400 flex items-center justify-center shadow">
+            <div className="w-7 h-7 rounded-lg bg-[#4B6B9B] flex items-center justify-center shadow">
               <Sparkles className="w-4 h-4 text-white" />
             </div>
             <div>
@@ -407,7 +407,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
           {/* Sub-Feature Tabs */}
           <div className="w-56 bg-[#101117] border-e border-[#222533] p-2 flex flex-col gap-1 shrink-0">
             {[
-              { id: 'agent', label: t('tabAgent'), icon: <Wand2 className="w-4 h-4 text-violet-400" /> },
+              { id: 'agent', label: t('tabAgent'), icon: <Wand2 className="w-4 h-4 text-[#89A2CE]" /> },
               { id: 'motion', label: t('tabMotion'), icon: <User className="w-4 h-4 text-pink-400" /> },
               { id: 'lipsync', label: t('tabLipsync'), icon: <Volume2 className="w-4 h-4 text-cyan-400" /> },
               { id: 'storyboard', label: t('tabStoryboard'), icon: <Film className="w-4 h-4 text-amber-400" /> },
@@ -419,7 +419,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`p-2 rounded-lg flex items-center gap-2.5 text-start font-medium transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-violet-600 text-white shadow-sm'
+                    ? 'bg-[#4B6B9B] text-white shadow-sm'
                     : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
                 }`}
               >
@@ -431,7 +431,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
             {/* Target layer badge */}
             <div className="mt-auto p-2.5 bg-[#171924] rounded border border-[#252838] text-[10px]">
               <span className="text-zinc-500 block">{t('activeTargetLayer')}</span>
-              <span className="font-semibold text-violet-300 truncate block mt-0.5">
+              <span className="font-semibold text-[#89A2CE] truncate block mt-0.5">
                 {activeLayer ? activeLayer.name : t('projectGlobal')}
               </span>
               <span className="text-zinc-500 font-mono block mt-1">
@@ -444,8 +444,8 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
           <div className="flex-1 p-5 overflow-y-auto flex flex-col gap-4">
             {/* Feedback notification banner */}
             {agentFeedback && (
-              <div className="p-3 rounded-lg bg-violet-950/40 border border-violet-500/40 flex items-start gap-2 text-violet-200">
-                <CheckCircle2 className="w-4 h-4 text-violet-400 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-[#4B6B9B]/18 border border-[#89A2CE]/45 flex items-start gap-2 text-[#D5DAE2]">
+                <CheckCircle2 className="w-4 h-4 text-[#89A2CE] shrink-0 mt-0.5" />
                 <span className="text-xs leading-relaxed">{agentFeedback}</span>
               </div>
             )}
@@ -472,14 +472,14 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                     placeholder={t('agentPlaceholder')}
-                    className="w-full bg-[#181a25] border border-[#282c3d] rounded-lg p-3 outline-none text-zinc-100 text-xs leading-relaxed focus:border-violet-500"
+                    className="w-full bg-[#181a25] border border-[#282c3d] rounded-lg p-3 outline-none text-zinc-100 text-xs leading-relaxed focus:border-[#89A2CE]"
                   />
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] text-zinc-500">{t('supportsBilingual')}</span>
                     <button
                       onClick={() => handleAgentSubmit(prompt)}
                       disabled={!prompt.trim() || isAgentLoading}
-                      className="px-4 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 text-white font-bold flex items-center gap-2 shadow disabled:opacity-40"
+                      className="px-4 py-2 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white font-bold flex items-center gap-2 shadow disabled:opacity-40"
                     >
                       {isAgentLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                       <span>{t('executeActionBtn')}</span>
@@ -500,7 +500,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                           setPrompt(recipe);
                           handleAgentSubmit(recipe);
                         }}
-                        className="p-2 bg-[#181a25] border border-[#252839] hover:border-violet-500/50 rounded text-start text-zinc-300 hover:text-white transition-colors"
+                        className="p-2 bg-[#181a25] border border-[#252839] hover:border-[#89A2CE]/55 rounded text-start text-zinc-300 hover:text-white transition-colors"
                       >
                         {recipe}
                       </button>
@@ -530,7 +530,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                       onClick={() => setMotionType(m.id as any)}
                       className={`p-3 rounded-lg border text-start flex flex-col gap-1 transition-all ${
                         motionType === m.id
-                          ? 'bg-violet-600/25 border-violet-500 text-white'
+                          ? 'bg-[#4B6B9B]/25 border-[#89A2CE] text-white'
                           : 'bg-[#181a25] border-[#252839] text-zinc-400 hover:bg-[#1e202f]'
                       }`}
                     >
@@ -555,7 +555,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                       step="12"
                       value={motionDuration}
                       onChange={(e) => setMotionDuration(Number(e.target.value))}
-                      className="w-full accent-violet-600 cursor-pointer"
+                      className="w-full accent-[#4B6B9B] cursor-pointer"
                       dir="ltr"
                     />
                   </div>
@@ -570,7 +570,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                       max="50"
                       value={motionBounceIntensity}
                       onChange={(e) => setMotionBounceIntensity(Number(e.target.value))}
-                      className="w-full accent-violet-600 cursor-pointer"
+                      className="w-full accent-[#4B6B9B] cursor-pointer"
                       dir="ltr"
                     />
                   </div>
@@ -579,7 +579,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                 <button
                   onClick={handleGenerateCharacterMotion}
                   disabled={!activeLayer}
-                  className="py-2.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-bold flex items-center justify-center gap-2 shadow disabled:opacity-40"
+                  className="py-2.5 px-4 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white font-bold flex items-center justify-center gap-2 shadow disabled:opacity-40"
                 >
                   <User className="w-4 h-4" />
                   <span>{t('generateKeyframesBtn')}</span>
@@ -601,7 +601,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     type="text"
                     value={dialogueText}
                     onChange={(e) => setDialogueText(e.target.value)}
-                    className="w-full bg-[#181a25] border border-[#282c3d] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-violet-500"
+                    className="w-full bg-[#181a25] border border-[#282c3d] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-[#89A2CE]"
                   />
                   <button
                     onClick={handleGenerateLipSync}
@@ -698,7 +698,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                             <span className="font-bold text-zinc-200">
                               {t('shotNumTitle', { num: idx + 1, title: shot.title })}
                             </span>
-                            <span className="bg-violet-950 text-violet-300 px-1.5 py-0.5 rounded text-[10px]">
+                            <span className="bg-[#23272F] text-[#89A2CE] px-1.5 py-0.5 rounded text-[10px]">
                               {shot.shotType}
                             </span>
                           </div>
@@ -728,7 +728,7 @@ export const AiStudioHubModal: React.FC<AiStudioHubModalProps> = ({
                     type="text"
                     value={bgPrompt}
                     onChange={(e) => setBgPrompt(e.target.value)}
-                    className="w-full bg-[#181a25] border border-[#282c3d] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-violet-500"
+                    className="w-full bg-[#181a25] border border-[#282c3d] rounded-lg p-2.5 outline-none text-zinc-100 text-xs focus:border-[#89A2CE]"
                   />
                   <button
                     onClick={handleGenerateBackground}

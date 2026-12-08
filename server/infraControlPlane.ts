@@ -39,6 +39,47 @@ import {
 } from './infra/aiOrchestrator.ts';
 import { runTechnicalAcceptanceSuite } from './infra/acceptanceSuite.ts';
 import {
+  IMMUTABLE_GATEWAY_RULES,
+  listAgentGatewayPolicies,
+  listGatewayApprovalQueue,
+  listGatewayAuditLedger,
+  resolveGatewayApprovalTicket,
+  seedGatewayPolicies,
+  upsertAgentGatewayPolicy,
+} from './infra/aiGateway.ts';
+import {
+  analyzeDatabaseQuality,
+  executeSafeAnalyticalQuery,
+  inspectServiceSchema,
+} from './infra/dbIntelligence.ts';
+import {
+  listMultimodalHistory,
+  listMultimodalPlugins,
+  runMultimodalPipeline,
+} from './infra/multimodalEngine.ts';
+import {
+  listQualityEvaluations,
+  QualityDomain,
+  runQualityEvaluationAndRefine,
+} from './infra/qualityEngine.ts';
+import {
+  analyzeCopilotScene,
+  EDITOR_TOOLS_REGISTRY,
+  recordCopilotFeedback,
+  runCopilotRequest,
+} from './infra/copilotOrchestrator.ts';
+import {
+  generateReferenceBasedAnimation,
+  getReverseEngineeringJob,
+  ingestReverseEngineeringVideo,
+  listReverseEngineeringJobs,
+  purgeReverseEngineeringJob,
+  refineCharacterMaskCutout,
+  resolveJobMediaFile,
+  runReverseEngineeringAnalysis,
+  setReverseEngineeringPause,
+} from './infra/reverseEngineeringEngine.ts';
+import {
   AuthPrincipal,
   hashPassword,
   hasRoleAtLeast,
@@ -77,7 +118,25 @@ const API_CATALOG = [
   { method: 'POST', path: '/api/v1/agents', version: 'v1', minRole: 'operator', summary: 'Configure Agent permissions & model binding' },
   { method: 'POST', path: '/api/v1/workflows/run', version: 'v1', minRole: 'operator', summary: 'Execute LangGraph workflow with checkpoints & HITL gate' },
   { method: 'POST', path: '/api/v1/workflows/runs/:id/resolve', version: 'v1', minRole: 'operator', summary: 'Approve or reject paused HITL checkpoint' },
-  { method: 'POST', path: '/api/v1/qa/run', version: 'v1', minRole: 'operator', summary: 'Run Section 8 technical acceptance suite' },
+  { method: 'POST', path: '/api/v1/gateway/policies', version: 'v1', minRole: 'admin', summary: 'Update Agent Gateway permission matrix (Admin only)' },
+  { method: 'POST', path: '/api/v1/gateway/approvals/:id/resolve', version: 'v1', minRole: 'admin', summary: 'Approve or reject Tier-3 Gateway sensitive operation' },
+  { method: 'POST', path: '/api/v1/db-intel/schema', version: 'v1', minRole: 'operator', summary: 'Introspect tables, columns, indexes & foreign keys' },
+  { method: 'POST', path: '/api/v1/db-intel/analyze', version: 'v1', minRole: 'operator', summary: 'Run Database Intelligence quality & index diagnostics' },
+  { method: 'POST', path: '/api/v1/db-intel/query', version: 'v1', minRole: 'operator', summary: 'Execute parameterized read-only analytical SELECT query' },
+  { method: 'POST', path: '/api/v1/multimodal/analyze', version: 'v1', minRole: 'operator', summary: 'Run plugin-based multimodal AI synthesis & cross-modal linking' },
+  { method: 'POST', path: '/api/v1/quality/evaluate', version: 'v1', minRole: 'operator', summary: 'Evaluate & safely refine animation, multimodal or DB quality' },
+  { method: 'POST', path: '/api/v1/qa/run', version: 'v1', minRole: 'operator', summary: 'Run 10-module technical acceptance suite' },
+  { method: 'GET', path: '/api/v1/copilot/tools', version: 'v1', minRole: 'public', summary: 'Editor Tools Registry exposed to the Animation Co-Pilot' },
+  { method: 'POST', path: '/api/v1/copilot/chat', version: 'v1', minRole: 'public', summary: 'Conversational Co-Pilot planning, clarification, and validated command generation' },
+  { method: 'POST', path: '/api/v1/copilot/analyze', version: 'v1', minRole: 'public', summary: 'Real-time animation scene & keyframe diagnostic suggestions' },
+  { method: 'POST', path: '/api/v1/copilot/feedback', version: 'v1', minRole: 'public', summary: 'Record Co-Pilot user acceptance, rejection, undo, and preference memory' },
+  { method: 'GET', path: '/api/v1/reverse-engineering/jobs', version: 'v1', minRole: 'public', summary: 'List private animation reverse-engineering jobs for session' },
+  { method: 'POST', path: '/api/v1/reverse-engineering/upload', version: 'v1', minRole: 'public', summary: 'Ingest MP4/MOV/WebM animation video, probe metadata, and extract frames via FFmpeg' },
+  { method: 'POST', path: '/api/v1/reverse-engineering/jobs/:id/analyze', version: 'v1', minRole: 'public', summary: 'Run AI character extraction, layer decomposition, and motion/pose reconstruction' },
+  { method: 'POST', path: '/api/v1/reverse-engineering/jobs/:id/pause', version: 'v1', minRole: 'public', summary: 'Pause or resume multi-stage reverse engineering job' },
+  { method: 'POST', path: '/api/v1/reverse-engineering/jobs/:id/refine-mask', version: 'v1', minRole: 'public', summary: 'Manually adjust character bounding crop and segmentation mask' },
+  { method: 'POST', path: '/api/v1/reverse-engineering/jobs/:id/reanimate', version: 'v1', minRole: 'public', summary: 'Generate new reference-based animation inheriting extracted motion patterns' },
+  { method: 'DELETE', path: '/api/v1/reverse-engineering/jobs/:id', version: 'v1', minRole: 'public', summary: 'Purge temporary video and frame artifacts cleanly' },
 ];
 
 // Per-route simple rate limiter
@@ -136,6 +195,7 @@ export function bootstrapInfraStorage() {
   initializeDatabases();
   seedInternalMcpServer();
   seedAiModelsAgentsAndWorkflows();
+  seedGatewayPolicies();
 }
 
 export function mountInfraControlPlane(app: Express) {
@@ -247,10 +307,18 @@ export function mountInfraControlPlane(app: Express) {
       workflows: listWorkflowDefinitions(),
       workflowRuns: listWorkflowRuns(20),
       auditLogs: listAuditLogs(50),
+      gatewayImmutableRules: IMMUTABLE_GATEWAY_RULES,
+      gatewayPolicies: listAgentGatewayPolicies(),
+      gatewayApprovals: listGatewayApprovalQueue(40),
+      gatewayLedger: listGatewayAuditLedger(60),
+      multimodalPlugins: listMultimodalPlugins(),
+      multimodalHistory: listMultimodalHistory(25),
+      qualityEvaluations: listQualityEvaluations(25),
       apiCatalog: API_CATALOG,
       servicesTopology: [
         { id: 'django', name: 'Django Core (Identity & Audit)', protocol: 'REST / Session', status: 'aligned', role: 'Users, RBAC, Admin, Audit' },
         { id: 'fastapi', name: 'FastAPI AI Gateway', protocol: 'REST / SSE / WebSocket', status: process.env.FASTAPI_URL ? 'proxied' : 'embedded-control-plane', role: 'Pydantic, OpenAPI, AI APIs' },
+        { id: 'gateway', name: 'AI Execution Gateway', protocol: 'Tiered Governance + ACL', status: 'enforced', role: 'Central Agent/MCP/DB Guard' },
         { id: 'databases', name: 'Separated SQLite Service DBs', protocol: 'SQLite WAL / TCP / TLS', status: 'connected', role: 'studio_core, ai_workflows, audit_security' },
         { id: 'langchain', name: 'LangChain Provider Factory', protocol: 'HTTPS / Local HTTP', status: 'ready', role: 'Gemini, OpenAI, Anthropic, Ollama' },
         { id: 'langgraph', name: 'LangGraph State & Checkpoint Engine', protocol: 'Async DAG + Checkpoints', status: 'ready', role: 'Multi-step, Parallel, HITL Gates' },
@@ -381,6 +449,7 @@ export function mountInfraControlPlane(app: Express) {
       toolName: String(req.body?.toolName || ''),
       argumentsObj: req.body?.arguments || {},
       agentId: req.body?.agentId ? String(req.body.agentId) : undefined,
+      requestedBy: req.infraPrincipal!.sub,
     });
     if (!out.ok) {
       const codeStatus = out.code === 'forbidden' ? 403 : out.code === 'rate_limited' ? 429 : 400;
@@ -391,7 +460,9 @@ export function mountInfraControlPlane(app: Express) {
 
   // ---- AI Model, Agent & LangGraph Workflow Routes ----
   v1.post('/models', requireRole('operator'), (req: Request, res: Response) => {
-    const out = upsertAiModel(req.body || {});
+    // Strip any client-supplied API keys; keys are managed strictly via server env vars
+    const { apiKey: _ignoredKey, ...safeModelBody } = (req.body || {}) as Record<string, any>;
+    const out = upsertAiModel(safeModelBody as any);
     if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'ai_model.upsert', out.record.id, 'success', out.record.provider);
     return res.json({ success: true, model: out.record });
@@ -417,6 +488,7 @@ export function mountInfraControlPlane(app: Express) {
         agentId: String(req.body?.agentId || 'agent-studio-director'),
         inputObj: req.body?.input || {},
         bypassHitl: Boolean(req.body?.bypassHitl),
+        requestedBy: req.infraPrincipal!.sub,
       });
       writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'workflow.run', run?.id || '', 'success', run?.status || '');
       return res.status(201).json({ success: true, run });
@@ -439,11 +511,299 @@ export function mountInfraControlPlane(app: Express) {
     }
   });
 
-  // ---- Section 8 Technical Acceptance Test Runner ----
+  // ---- AI Execution Gateway Governance Routes ----
+  v1.get('/gateway/policies', requireRole('operator'), (_req: Request, res: Response) => {
+    return res.json({
+      success: true,
+      immutableRules: IMMUTABLE_GATEWAY_RULES,
+      policies: listAgentGatewayPolicies(),
+      approvals: listGatewayApprovalQueue(40),
+      ledger: listGatewayAuditLedger(60),
+    });
+  });
+
+  v1.post('/gateway/policies', requireRole('admin'), (req: Request, res: Response) => {
+    const agentId = String(req.body?.agentId || '').trim();
+    if (!agentId) {
+      return res.status(400).json({ success: false, error: 'agentId is required', code: 'validation_error' });
+    }
+    const out = upsertAgentGatewayPolicy(req.body, req.infraPrincipal!.sub, req.infraPrincipal!.role);
+    if (!out.ok) return res.status(403).json({ success: false, error: out.error, code: 'forbidden' });
+    return res.json({ success: true, policy: out.policy });
+  });
+
+  v1.post('/gateway/approvals/:id/resolve', requireRole('admin'), (req: Request, res: Response) => {
+    const out = resolveGatewayApprovalTicket({
+      ticketId: req.params.id,
+      approved: Boolean(req.body?.approved),
+      adminActor: req.infraPrincipal!.sub,
+      actorRole: req.infraPrincipal!.role,
+      note: String(req.body?.note || ''),
+    });
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
+    return res.json({ success: true, ticket: out.ticket });
+  });
+
+  // ---- Database Intelligence Routes ----
+  v1.post('/db-intel/schema', requireRole('operator'), async (req: Request, res: Response) => {
+    const serviceDb = (['studio_core', 'ai_workflows', 'audit_security'].includes(req.body?.serviceDb)
+      ? req.body.serviceDb
+      : 'studio_core') as ServiceDbKey;
+    const out = await inspectServiceSchema(
+      serviceDb,
+      String(req.body?.agentId || 'direct-operator'),
+      req.infraPrincipal!.sub
+    );
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
+    return res.json({ success: true, schema: out.data });
+  });
+
+  v1.post('/db-intel/analyze', requireRole('operator'), async (req: Request, res: Response) => {
+    const serviceDb = (['studio_core', 'ai_workflows', 'audit_security'].includes(req.body?.serviceDb)
+      ? req.body.serviceDb
+      : 'studio_core') as ServiceDbKey;
+    const out = await analyzeDatabaseQuality(
+      serviceDb,
+      String(req.body?.agentId || 'direct-operator'),
+      req.infraPrincipal!.sub
+    );
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
+    return res.json({ success: true, analysis: out.data });
+  });
+
+  v1.post('/db-intel/query', requireRole('operator'), async (req: Request, res: Response) => {
+    const serviceDb = (['studio_core', 'ai_workflows', 'audit_security'].includes(req.body?.serviceDb)
+      ? req.body.serviceDb
+      : 'studio_core') as ServiceDbKey;
+    const out = await executeSafeAnalyticalQuery({
+      serviceDb,
+      sql: String(req.body?.sql || ''),
+      agentId: String(req.body?.agentId || 'direct-operator'),
+      requestedBy: req.infraPrincipal!.sub,
+    });
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
+    return res.json({ success: true, queryResult: out.data });
+  });
+
+  // ---- Multimodal AI Pipeline Routes ----
+  v1.post('/multimodal/analyze', requireRole('operator'), async (req: Request, res: Response) => {
+    const out = await runMultimodalPipeline({
+      bundle: req.body?.bundle || {},
+      preferredPluginId: req.body?.preferredPluginId ? String(req.body.preferredPluginId) : undefined,
+      agentId: String(req.body?.agentId || 'direct-operator'),
+      requestedBy: req.infraPrincipal!.sub,
+    });
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
+    return res.json({ success: true, result: out.data });
+  });
+
+  // ---- Quality Intelligence Engine Routes ----
+  v1.post('/quality/evaluate', requireRole('operator'), async (req: Request, res: Response) => {
+    const domain = (['animation', 'multimodal', 'database'].includes(req.body?.domain)
+      ? req.body.domain
+      : 'animation') as QualityDomain;
+    const out = await runQualityEvaluationAndRefine({
+      domain,
+      targetId: req.body?.targetId ? String(req.body.targetId) : undefined,
+      autoRefineSafe: Boolean(req.body?.autoRefineSafe),
+      agentId: String(req.body?.agentId || 'direct-operator'),
+      requestedBy: req.infraPrincipal!.sub,
+    });
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
+    return res.json({ success: true, evaluation: out.data });
+  });
+
+  // ---- 10-Module Technical Acceptance Test Runner ----
   v1.post('/qa/run', requireRole('operator'), async (req: Request, res: Response) => {
     const report = await runTechnicalAcceptanceSuite(req.infraPrincipal!.sub);
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'qa.run_acceptance', 'all_modules', 'success', `${report.passedCount}/${report.totalCount}`);
     return res.json({ success: true, report });
+  });
+
+  // ---- AI Animation Editing Co-Pilot Routes ----
+  v1.get('/copilot/tools', (_req: Request, res: Response) => {
+    return res.json({
+      success: true,
+      tools: EDITOR_TOOLS_REGISTRY,
+      totalTools: EDITOR_TOOLS_REGISTRY.length,
+    });
+  });
+
+  v1.post('/copilot/chat', async (req: Request, res: Response) => {
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (!prompt) {
+      return res.status(400).json({ success: false, error: 'prompt is required.', code: 'validation_error' });
+    }
+    if (prompt.length > 2500) {
+      return res.status(400).json({ success: false, error: 'prompt exceeds 2500 characters.', code: 'validation_error' });
+    }
+    const sessionId = String(req.body?.sessionId || 'studio-default');
+    const activeLayerId = typeof req.body?.activeLayerId === 'string' && req.body.activeLayerId.trim()
+      ? req.body.activeLayerId.trim()
+      : null;
+    const currentFrame = typeof req.body?.currentFrame === 'number' ? req.body.currentFrame : 0;
+    const language = req.body?.language === 'fa' ? 'fa' : 'en';
+
+    const out = await runCopilotRequest({
+      sessionId,
+      prompt,
+      activeLayerId,
+      currentFrame,
+      projectContext: req.body?.projectContext || {},
+      language,
+    });
+
+    if (!out.ok) {
+      return res.status(out.status || 500).json({
+        success: false,
+        error: out.error,
+        code: out.code || 'copilot_error',
+      });
+    }
+    return res.json({ success: true, ...out });
+  });
+
+  v1.post('/copilot/analyze', async (req: Request, res: Response) => {
+    const sessionId = String(req.body?.sessionId || 'studio-default');
+    const language = req.body?.language === 'fa' ? 'fa' : 'en';
+    const out = await analyzeCopilotScene({
+      sessionId,
+      projectContext: req.body?.projectContext || {},
+      language,
+    });
+    return res.json({ success: true, ...out });
+  });
+
+  v1.post('/copilot/feedback', (req: Request, res: Response) => {
+    const outcome = ['accepted', 'rejected', 'undone'].includes(req.body?.outcome)
+      ? req.body.outcome
+      : 'accepted';
+    const out = recordCopilotFeedback({
+      sessionId: String(req.body?.sessionId || 'studio-default'),
+      outcome,
+      intent: typeof req.body?.intent === 'string' ? req.body.intent : undefined,
+      toolsUsed: Array.isArray(req.body?.toolsUsed) ? req.body.toolsUsed.map(String).slice(0, 20) : undefined,
+      preferenceHint: req.body?.preferenceHint,
+    });
+    return res.json({ success: true, ...out });
+  });
+
+  // ---- AI Animation Reverse Engineering & Character Extraction Routes ----
+  const getReSession = (req: Request) =>
+    String(req.headers['x-studio-session'] || req.query?.session || req.body?.sessionId || 'studio-default');
+
+  v1.get('/reverse-engineering/jobs', (req: Request, res: Response) => {
+    const jobs = listReverseEngineeringJobs(getReSession(req));
+    return res.json({ success: true, jobs });
+  });
+
+  v1.post(
+    '/reverse-engineering/upload',
+    express.raw({
+      limit: '52mb',
+      type: ['video/mp4', 'video/quicktime', 'video/webm', 'application/octet-stream'],
+    }),
+    async (req: Request, res: Response) => {
+      const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const rawName = String(req.headers['x-file-name'] || req.query?.fileName || 'animation.mp4');
+      let fileName = rawName;
+      try {
+        fileName = decodeURIComponent(rawName);
+      } catch {
+        fileName = rawName;
+      }
+      const rightsConfirmed = String(req.headers['x-rights-confirmed'] || req.query?.rightsConfirmed || 'false') === 'true';
+      const out = await ingestReverseEngineeringVideo({
+        sessionId: getReSession(req),
+        fileName,
+        mimeType: String(req.headers['content-type'] || 'video/mp4'),
+        buffer: buf,
+        rightsConfirmed,
+      });
+      if (!out.ok) {
+        return res.status(out.status).json({ success: false, error: out.error, code: out.code });
+      }
+      return res.status(201).json({ success: true, job: out.job });
+    }
+  );
+
+  v1.get('/reverse-engineering/jobs/:id', (req: Request, res: Response) => {
+    const out = getReverseEngineeringJob(req.params.id, getReSession(req));
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error });
+    return res.json({ success: true, job: out.job });
+  });
+
+  v1.get('/reverse-engineering/jobs/:id/media/:fileName', (req: Request, res: Response) => {
+    const out = resolveJobMediaFile(req.params.id, getReSession(req), req.params.fileName);
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error });
+    return res.sendFile(out.filePath);
+  });
+
+  v1.post('/reverse-engineering/jobs/:id/analyze', async (req: Request, res: Response) => {
+    const language = req.body?.language === 'fa' ? 'fa' : 'en';
+    const out = await runReverseEngineeringAnalysis({
+      jobId: req.params.id,
+      sessionId: getReSession(req),
+      language,
+    });
+    if (!out.ok) {
+      return res.status(out.status || 500).json({ success: false, error: out.error, code: (out as any).code || 'analyze_error' });
+    }
+    return res.json({ success: true, ...out });
+  });
+
+  v1.post('/reverse-engineering/jobs/:id/pause', (req: Request, res: Response) => {
+    const pause = req.body?.pause !== false;
+    const out = setReverseEngineeringPause(req.params.id, getReSession(req), pause);
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error });
+    return res.json({ success: true, job: out.job });
+  });
+
+  v1.post('/reverse-engineering/jobs/:id/refine-mask', async (req: Request, res: Response) => {
+    const bbox = Array.isArray(req.body?.bbox) && req.body.bbox.length === 4 ? req.body.bbox.map(Number) : null;
+    if (!bbox || bbox.some((n: number) => !Number.isFinite(n))) {
+      return res.status(400).json({ success: false, error: 'bbox [ymin, xmin, ymax, xmax] is required.', code: 'validation_error' });
+    }
+    const out = await refineCharacterMaskCutout({
+      jobId: req.params.id,
+      sessionId: getReSession(req),
+      characterId: String(req.body?.characterId || ''),
+      bbox: bbox as [number, number, number, number],
+      frameIndex: typeof req.body?.frameIndex === 'number' ? req.body.frameIndex : undefined,
+    });
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error });
+    return res.json({ success: true, job: out.job });
+  });
+
+  v1.post('/reverse-engineering/jobs/:id/reanimate', async (req: Request, res: Response) => {
+    const out = await generateReferenceBasedAnimation({
+      jobId: req.params.id,
+      sessionId: getReSession(req),
+      sourceCharacterId: String(req.body?.sourceCharacterId || 'char-1'),
+      newCharacterName: String(req.body?.newCharacterName || 'Re-Animated Hero'),
+      replacementMode: ['studio-rig', 'restyle-ai', 'extracted-cutout'].includes(req.body?.replacementMode)
+        ? req.body.replacementMode
+        : 'studio-rig',
+      characterColor: typeof req.body?.characterColor === 'string' ? req.body.characterColor : undefined,
+      secondaryColor: typeof req.body?.secondaryColor === 'string' ? req.body.secondaryColor : undefined,
+      backgroundStyle: typeof req.body?.backgroundStyle === 'string' ? req.body.backgroundStyle : undefined,
+      backgroundColor: typeof req.body?.backgroundColor === 'string' ? req.body.backgroundColor : undefined,
+      speedMultiplier: typeof req.body?.speedMultiplier === 'number' ? req.body.speedMultiplier : 1,
+      loopMotion: Boolean(req.body?.loopMotion),
+      trimStartRatio: typeof req.body?.trimStartRatio === 'number' ? req.body.trimStartRatio : 0,
+      trimEndRatio: typeof req.body?.trimEndRatio === 'number' ? req.body.trimEndRatio : 1,
+      language: req.body?.language === 'fa' ? 'fa' : 'en',
+    });
+    if (!out.ok) {
+      return res.status(out.status || 500).json({ success: false, error: out.error, code: (out as any).code || 'reanimate_error' });
+    }
+    return res.json({ success: true, ...out });
+  });
+
+  v1.delete('/reverse-engineering/jobs/:id', (req: Request, res: Response) => {
+    const out = purgeReverseEngineeringJob(req.params.id, getReSession(req));
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error });
+    return res.json({ success: true });
   });
 
   // Ensure unexpected errors are scrubbed cleanly

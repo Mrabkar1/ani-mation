@@ -25,8 +25,8 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
 
   if (!layer) {
     return (
-      <div className="h-64 bg-[#0f1118] border-t border-[#1f2230] p-6 flex flex-col items-center justify-center text-zinc-500">
-        <Sliders className="w-8 h-8 mb-2 opacity-40 text-violet-400" />
+      <div className="h-64 bg-[#292E36] border-t border-[#353C46] p-6 flex flex-col items-center justify-center text-zinc-500">
+        <Sliders className="w-8 h-8 mb-2 opacity-40 text-[#89A2CE]" />
         <p className="text-xs">{t('graphSelectLayer')}</p>
       </div>
     );
@@ -81,12 +81,12 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
   }
 
   return (
-    <div className="h-64 bg-[#0f1118] border-t border-[#1f2230] flex flex-col select-none relative z-20 shrink-0 text-xs">
+    <div className="h-64 bg-[#292E36] border-t border-[#353C46] flex flex-col select-none relative z-20 shrink-0 text-xs">
       {/* Top Toolbar */}
-      <div className="h-8 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between">
+      <div className="h-8 px-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 font-semibold text-zinc-200">
-            <Activity className="w-3.5 h-3.5 text-violet-400" />
+            <Activity className="w-3.5 h-3.5 text-[#89A2CE]" />
             <span>{t('graphTitle', { name: layer.name })}</span>
           </div>
 
@@ -96,7 +96,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
             <select
               value={selectedProperty}
               onChange={(e) => setSelectedProperty(e.target.value)}
-              className="bg-[#090a0f] text-zinc-200 border border-[#1f2230] rounded px-2 py-0.5 outline-none font-mono"
+              className="bg-[#202329] text-zinc-200 border border-[#353C46] rounded px-2 py-0.5 outline-none font-mono"
             >
               <option value="x">{t('propPosX')}</option>
               <option value="y">{t('propPosY')}</option>
@@ -107,11 +107,11 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
           </div>
 
           {/* Graph Type: Value vs Speed */}
-          <div className="flex items-center gap-1 bg-[#090a0f] p-0.5 rounded border border-[#1f2230] text-[10px]">
+          <div className="flex items-center gap-1 bg-[#202329] p-0.5 rounded border border-[#353C46] text-[10px]">
             <button
               onClick={() => setGraphType('value')}
               className={`px-2 py-0.5 rounded transition-colors ${
-                graphType === 'value' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                graphType === 'value' ? 'bg-[#4B6B9B] text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {t('valueGraph')}
@@ -119,7 +119,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
             <button
               onClick={() => setGraphType('speed')}
               className={`px-2 py-0.5 rounded transition-colors ${
-                graphType === 'speed' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                graphType === 'speed' ? 'bg-[#4B6B9B] text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {t('speedGraph')}
@@ -130,7 +130,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#1f2230] transition-colors"
+          className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#353C46] transition-colors"
           title={t('closeGraphEditor')}
         >
           <X className="w-4 h-4" />
@@ -138,7 +138,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = ({
       </div>
 
       {/* SVG Canvas Curve Display */}
-      <div dir="ltr" className="flex-1 bg-[#090a0f] relative overflow-hidden flex items-center justify-center">
+      <div dir="ltr" className="flex-1 bg-[#202329] relative overflow-hidden flex items-center justify-center">
         {sortedKeyframes.length < 2 ? (
           <div dir="auto" className="text-zinc-500 text-center">
             <p>{t('graphMinKeyframes', { prop: selectedProperty })}</p>

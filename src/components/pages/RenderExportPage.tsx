@@ -171,26 +171,26 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
   const activeDims = RESOLUTION_DIMS_MAP[resolution] || [1920, 1080];
 
   return (
-    <div className="flex-1 bg-[#090a0f] overflow-y-auto text-zinc-200 select-none">
+    <div className="flex-1 bg-[#202329] overflow-y-auto text-[#D5DAE2] select-none">
       <div className="max-w-6xl mx-auto px-6 py-7 flex flex-col gap-6">
         {/* Page Header + Segmented View Switcher */}
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#1f2230] pb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#353C46] pb-5">
           <div>
-            <h1 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-              <Film className="w-5 h-5 text-violet-400" />
+            <h1 className="text-xl font-bold text-[#E4E8EE] tracking-tight flex items-center gap-2">
+              <Film className="w-5 h-5 text-[#89A2CE]" />
               <span>{t('pageRenderTitle')}</span>
             </h1>
-            <p className="text-xs text-zinc-400 mt-1">{t('pageRenderDesc')}</p>
+            <p className="text-xs text-[#9DA5B4] mt-1">{t('pageRenderDesc')}</p>
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="flex items-center bg-[#0f1118] p-1 rounded-lg border border-[#1f2230]">
+            <div className="flex items-center bg-[#23272F] p-1 rounded-lg border border-[#353C46]">
               <button
                 onClick={() => setActiveTab('export')}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
                   activeTab === 'export'
-                    ? 'bg-violet-600 text-white font-semibold'
-                    : 'text-zinc-400 hover:text-zinc-100'
+                    ? 'bg-[#4B6B9B] text-[#F1F5FA] font-semibold'
+                    : 'text-[#9DA5B4] hover:text-[#E4E8EE]'
                 }`}
               >
                 {t('renderTabExport')}
@@ -199,8 +199,8 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                 onClick={() => setActiveTab('profiles')}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
                   activeTab === 'profiles'
-                    ? 'bg-violet-600 text-white font-semibold'
-                    : 'text-zinc-400 hover:text-zinc-100'
+                    ? 'bg-[#4B6B9B] text-[#F1F5FA] font-semibold'
+                    : 'text-[#9DA5B4] hover:text-[#E4E8EE]'
                 }`}
               >
                 {t('renderTabProfiles')}
@@ -210,7 +210,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
             <button
               onClick={() => startRender('webm')}
               disabled={isRendering}
-              className="px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-[#F1F5FA] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40 transition-colors"
             >
               {isRendering ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
               <span>{t('renderAndTestBtn')}</span>
@@ -218,26 +218,26 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
           </div>
         </div>
 
-        {/* Rendered Test Video / PNG Preview Player */}
+        {/* Rendered Test Video / PNG Preview Player (achromatic #141518 surround for true colors) */}
         {renderedFileUrl && renderedKind === 'webm' && (
-          <section className="bg-[#0f1118] border border-emerald-500/40 rounded-xl p-5 flex flex-col gap-3">
+          <section className="bg-[#292E36] border border-[#85AFA1]/50 rounded-xl p-5 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-emerald-300 font-semibold text-xs">
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="flex items-center gap-2 text-[#85AFA1] font-semibold text-xs">
+                <Check className="w-4 h-4 text-[#85AFA1] shrink-0" />
                 <span>{t('testPlayerTitle')}</span>
-                <span className="text-zinc-400 font-mono-numbers" dir="ltr">
-                  · {resolution} · {fps}fps · {renderedSize}
+                <span className="text-[#9DA5B4] font-mono-numbers" dir="ltr">
+                  · {resolution} · {fps}fps · {renderedSize} · {t('trueColorPreviewBadge')}
                 </span>
               </div>
               <button
                 onClick={downloadFile}
-                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                className="px-4 py-1.5 rounded-lg bg-[#3B6D5F] hover:bg-[#487F70] text-[#F1F5FA] text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{t('saveFile')} (.webm)</span>
               </button>
             </div>
-            <div className="rounded-lg overflow-hidden bg-black border border-[#1f2230] flex items-center justify-center max-h-[380px]">
+            <div className="rounded-lg overflow-hidden bg-[#141518] border border-[#353C46] flex items-center justify-center max-h-[380px]">
               <video
                 src={renderedFileUrl}
                 controls
@@ -251,21 +251,21 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
         )}
 
         {renderedFileUrl && renderedKind === 'png' && (
-          <section className="bg-[#0f1118] border border-emerald-500/40 rounded-xl p-5 flex flex-col gap-3">
+          <section className="bg-[#292E36] border border-[#85AFA1]/50 rounded-xl p-5 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-emerald-300 font-semibold text-xs">
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{t('pngReadyNotice', { size: renderedSize })}</span>
+              <div className="flex items-center gap-2 text-[#85AFA1] font-semibold text-xs">
+                <Check className="w-4 h-4 text-[#85AFA1] shrink-0" />
+                <span>{t('pngReadyNotice', { size: renderedSize })} · {t('trueColorPreviewBadge')}</span>
               </div>
               <button
                 onClick={downloadFile}
-                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                className="px-4 py-1.5 rounded-lg bg-[#3B6D5F] hover:bg-[#487F70] text-[#F1F5FA] text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{t('saveFile')} (.png)</span>
               </button>
             </div>
-            <div className="rounded-lg overflow-hidden bg-black border border-[#1f2230] flex items-center justify-center max-h-[340px]">
+            <div className="rounded-lg overflow-hidden bg-[#141518] border border-[#353C46] flex items-center justify-center max-h-[340px]">
               <img src={renderedFileUrl} alt="Rendered frame" className="max-h-[340px] w-auto object-contain" />
             </div>
           </section>
@@ -275,13 +275,13 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
           {/* Left 2 Columns: Clean Segmented Workspace */}
           <div className="lg:col-span-2 flex flex-col gap-6">
             {activeTab === 'export' ? (
-              <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-5">
+              <section className="bg-[#292E36] border border-[#353C46] rounded-xl p-5 flex flex-col gap-5">
                 {/* Format Tabs */}
                 <div>
-                  <label className="text-xs font-semibold text-zinc-300 block mb-2">
+                  <label className="text-xs font-semibold text-[#D5DAE2] block mb-2">
                     {t('outputFormat')}
                   </label>
-                  <div className="grid grid-cols-5 gap-1.5 bg-[#090a0f] p-1 rounded-lg border border-[#1f2230]" dir="ltr">
+                  <div className="grid grid-cols-5 gap-1.5 bg-[#23272F] p-1 rounded-lg border border-[#353C46]" dir="ltr">
                     {(['webm', 'png-seq', 'json', 'mp4', 'gif'] as const).map((fmt) => (
                       <button
                         key={fmt}
@@ -304,8 +304,8 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                           !AVAILABLE.has(fmt) ? 'opacity-50 ' : ''
                         }${
                           format === fmt
-                            ? 'bg-violet-600 text-white'
-                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#161925]'
+                            ? 'bg-[#4B6B9B] text-[#F1F5FA]'
+                            : 'text-[#9DA5B4] hover:text-[#E4E8EE] hover:bg-[#303640]'
                         }`}
                       >
                         {fmt === 'png-seq' ? 'PNG' : fmt}
@@ -317,10 +317,10 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                 {/* Full Resolution Presets (360p to 4K + Square/Story) */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className="text-xs font-semibold text-zinc-300">
+                    <label className="text-xs font-semibold text-[#D5DAE2]">
                       {t('outputResolutionLabel')}
                     </label>
-                    <span className="text-[11px] font-mono-numbers text-zinc-500" dir="ltr">
+                    <span className="text-[11px] font-mono-numbers text-[#8E97A6]" dir="ltr">
                       {t('resolutionRangeBadge')}
                     </span>
                   </div>
@@ -331,14 +331,14 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                         onClick={() => applyProfile(res.id, fps)}
                         className={`p-2.5 rounded-lg border text-start transition-colors ${
                           resolution === res.id
-                            ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                            : 'bg-[#090a0f] border-[#1f2230] text-zinc-400 hover:bg-[#141722]'
+                            ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/65 text-[#E4E8EE]'
+                            : 'bg-[#23272F] border-[#353C46] text-[#9DA5B4] hover:bg-[#303640]'
                         }`}
                       >
-                        <div className="font-semibold text-zinc-100 text-xs">
+                        <div className="font-semibold text-[#E4E8EE] text-xs">
                           {lang === 'fa' ? res.labelFa : res.labelEn}
                         </div>
-                        <div className="text-[11px] text-zinc-500 font-mono-numbers mt-0.5" dir="ltr">
+                        <div className="text-[11px] text-[#8E97A6] font-mono-numbers mt-0.5" dir="ltr">
                           {res.width} × {res.height}
                         </div>
                       </button>
@@ -349,13 +349,13 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                 {/* FPS (24 to 120) & Quality */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-xs font-semibold text-zinc-300 block mb-1.5">
+                    <label className="text-xs font-semibold text-[#D5DAE2] block mb-1.5">
                       {t('framerateFps')}
                     </label>
                     <select
                       value={fps}
                       onChange={(e) => applyProfile(resolution, Number(e.target.value) as FrameRatePreset)}
-                      className="w-full bg-[#090a0f] border border-[#1f2230] rounded-lg px-3 py-2 outline-none font-mono text-xs text-zinc-100 focus:border-violet-500"
+                      className="w-full bg-[#23272F] border border-[#353C46] rounded-lg px-3 py-2 outline-none font-mono text-xs text-[#D5DAE2] focus:border-[#89A2CE]"
                     >
                       {FRAME_RATE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -366,7 +366,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                   </div>
 
                   <div>
-                    <label className="text-xs font-semibold text-zinc-300 block mb-1.5">
+                    <label className="text-xs font-semibold text-[#D5DAE2] block mb-1.5">
                       {t('encodingQuality', { q: quality })}
                     </label>
                     <input
@@ -375,30 +375,30 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                       max="100"
                       value={quality}
                       onChange={(e) => setQuality(Number(e.target.value))}
-                      className="w-full mt-2 accent-violet-600 cursor-pointer"
+                      className="w-full mt-2 cursor-pointer"
                       dir="ltr"
                     />
                   </div>
                 </div>
 
                 {!AVAILABLE.has(format) && (
-                  <div role="alert" className="p-3 rounded-lg bg-amber-950/30 border border-amber-500/40 flex items-start gap-2 text-amber-200 text-xs">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div role="alert" className="p-3 rounded-lg bg-[#C9AD7D]/12 border border-[#C9AD7D]/45 flex items-start gap-2 text-[#C9AD7D] text-xs">
+                    <AlertTriangle className="w-4 h-4 text-[#C9AD7D] shrink-0 mt-0.5" />
                     <span>{t('formatUnavailableWarning', { fmt: format.toUpperCase() })}</span>
                   </div>
                 )}
 
                 {renderError && (
-                  <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-500/40 flex items-start gap-2 text-red-200 text-xs">
-                    <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <div role="alert" className="p-3 rounded-lg bg-[#CF7A83]/15 border border-[#CF7A83]/45 flex items-start gap-2 text-[#CF7A83] text-xs">
+                    <AlertTriangle className="w-4 h-4 text-[#CF7A83] shrink-0 mt-0.5" />
                     <span>{renderError}</span>
                   </div>
                 )}
 
                 {isRendering && (
-                  <div className="bg-[#090a0f] p-3 rounded-lg border border-[#1f2230] flex flex-col gap-2">
+                  <div className="bg-[#23272F] p-3 rounded-lg border border-[#353C46] flex flex-col gap-2">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="flex items-center gap-1.5 text-violet-400 font-medium">
+                      <span className="flex items-center gap-1.5 text-[#89A2CE] font-medium">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         <span>
                           {format === 'webm'
@@ -406,28 +406,28 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                             : t('encodingFrame', { cur: currentRenderFrame, total: project.totalFrames })}
                         </span>
                       </span>
-                      <span className="font-mono-numbers font-bold text-white" dir="ltr">
+                      <span className="font-mono-numbers font-bold text-[#E4E8EE]" dir="ltr">
                         {progress}%
                       </span>
                     </div>
-                    <div className="w-full bg-[#1a1d2a] h-2 rounded-full overflow-hidden" dir="ltr">
+                    <div className="w-full bg-[#353C46] h-2 rounded-full overflow-hidden" dir="ltr">
                       <div
                         style={{ width: `${progress}%` }}
-                        className="bg-violet-600 h-full transition-all duration-100"
+                        className="bg-[#89A2CE] h-full transition-all duration-100"
                       />
                     </div>
                   </div>
                 )}
 
                 {renderedFileUrl && renderedKind === 'json' && (
-                  <div className="p-3.5 rounded-lg bg-emerald-950/30 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-emerald-300 font-medium text-xs">
-                      <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <div className="p-3.5 rounded-lg bg-[#85AFA1]/12 border border-[#85AFA1]/45 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-[#85AFA1] font-medium text-xs">
+                      <Check className="w-4 h-4 text-[#85AFA1] shrink-0" />
                       <span>{t('projectJsonReady', { total: project.totalFrames })} · {renderedSize}</span>
                     </div>
                     <button
                       onClick={downloadFile}
-                      className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                      className="px-4 py-1.5 rounded-lg bg-[#3B6D5F] hover:bg-[#487F70] text-[#F1F5FA] font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>{t('saveFile')} (.json)</span>
@@ -435,14 +435,14 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-[#1f2230] flex items-center justify-between gap-4">
-                  <span className="text-xs text-zinc-500 font-mono-numbers">
+                <div className="pt-3 border-t border-[#353C46] flex items-center justify-between gap-4">
+                  <span className="text-xs text-[#8E97A6] font-mono-numbers">
                     {t('framesSummary', { name: project.name, count: project.totalFrames })}
                   </span>
                   <button
                     onClick={() => startRender()}
                     disabled={isRendering || !AVAILABLE.has(format)}
-                    className="flex items-center gap-2 px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+                    className="flex items-center gap-2 px-5 py-2 rounded-lg bg-[#4B6B9B] hover:bg-[#5A7CAD] text-[#F1F5FA] font-semibold disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
                   >
                     {isRendering ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                     <span>
@@ -460,13 +460,13 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
             ) : (
               <>
                 {/* Combo Quality Presets (720p 30 .. 4K 120) */}
-                <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-3">
+                <section className="bg-[#292E36] border border-[#353C46] rounded-xl p-5 flex flex-col gap-3">
                   <div>
-                    <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                      <SlidersHorizontal className="w-4 h-4 text-cyan-400" />
+                    <h2 className="text-sm font-semibold text-[#E4E8EE] flex items-center gap-2">
+                      <SlidersHorizontal className="w-4 h-4 text-[#89A2CE]" />
                       <span>{t('qualityCombosHeading')}</span>
                     </h2>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">{t('qualityCombosSub')}</p>
+                    <p className="text-[11px] text-[#9DA5B4] mt-0.5">{t('qualityCombosSub')}</p>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -478,14 +478,14 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                           onClick={() => applyProfile(combo.resolution, combo.fps)}
                           className={`p-3 rounded-lg border text-start transition-colors flex flex-col gap-0.5 ${
                             active
-                              ? 'bg-violet-600/20 border-violet-500/70 text-white'
-                              : 'bg-[#090a0f] border-[#1f2230] text-zinc-300 hover:bg-[#141722]'
+                              ? 'bg-[#4B6B9B]/22 border-[#89A2CE]/65 text-[#E4E8EE]'
+                              : 'bg-[#23272F] border-[#353C46] text-[#D5DAE2] hover:bg-[#303640]'
                           }`}
                         >
-                          <span className="text-xs font-bold font-mono-numbers text-white" dir="ltr">
+                          <span className="text-xs font-bold font-mono-numbers text-[#E4E8EE]" dir="ltr">
                             {combo.title}
                           </span>
-                          <span className="text-[11px] text-zinc-400">
+                          <span className="text-[11px] text-[#9DA5B4]">
                             {lang === 'fa' ? combo.descFa : combo.descEn}
                           </span>
                         </button>
@@ -495,16 +495,16 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                 </section>
 
                 {/* Production Use-Case Profiles */}
-                <section className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-5 flex flex-col gap-3">
+                <section className="bg-[#292E36] border border-[#353C46] rounded-xl p-5 flex flex-col gap-3">
                   <div>
-                    <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                      <Clapperboard className="w-4 h-4 text-violet-400" />
+                    <h2 className="text-sm font-semibold text-[#E4E8EE] flex items-center gap-2">
+                      <Clapperboard className="w-4 h-4 text-[#C9AD7D]" />
                       <span>{t('useCaseProfilesHeading')}</span>
                     </h2>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">{t('useCaseProfilesSub')}</p>
+                    <p className="text-[11px] text-[#9DA5B4] mt-0.5">{t('useCaseProfilesSub')}</p>
                   </div>
 
-                  <div className="divide-y divide-[#1f2230] border border-[#1f2230] rounded-lg overflow-hidden bg-[#090a0f]">
+                  <div className="divide-y divide-[#353C46] border border-[#353C46] rounded-lg overflow-hidden bg-[#23272F]">
                     {USE_CASE_PROFILES.map((uc) => {
                       const isSelected = uc.variants
                         ? uc.variants.some((v) => v.resolution === resolution && v.fps === fps)
@@ -514,17 +514,17 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                         <div
                           key={uc.id}
                           className={`px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors ${
-                            isSelected ? 'bg-violet-600/10' : 'hover:bg-[#12141e]'
+                            isSelected ? 'bg-[#4B6B9B]/16' : 'hover:bg-[#303640]'
                           }`}
                         >
                           <button
                             onClick={() => applyProfile(uc.resolution, uc.fps)}
                             className="text-start flex-1 min-w-[140px]"
                           >
-                            <div className="text-xs font-semibold text-zinc-100">
+                            <div className="text-xs font-semibold text-[#E4E8EE]">
                               {lang === 'fa' ? uc.titleFa : uc.titleEn}
                             </div>
-                            <div className="text-[11px] text-zinc-400 mt-0.5">
+                            <div className="text-[11px] text-[#9DA5B4] mt-0.5">
                               {lang === 'fa' ? uc.specLabelFa : uc.specLabelEn}
                             </div>
                           </button>
@@ -539,8 +539,8 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                                     onClick={() => applyProfile(v.resolution, v.fps)}
                                     className={`px-2 py-1 rounded text-[10px] font-mono-numbers border transition-colors whitespace-nowrap ${
                                       vActive
-                                        ? 'bg-violet-600 border-violet-500 text-white font-semibold'
-                                        : 'bg-[#13151e] border-[#1f2230] text-zinc-300 hover:text-white'
+                                        ? 'bg-[#4B6B9B] border-[#89A2CE]/60 text-[#F1F5FA] font-semibold'
+                                        : 'bg-[#292E36] border-[#353C46] text-[#9DA5B4] hover:text-[#E4E8EE]'
                                     }`}
                                   >
                                     {v.label}
@@ -552,8 +552,8 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                                 onClick={() => applyProfile(uc.resolution, uc.fps)}
                                 className={`px-2.5 py-1 rounded text-[10px] font-mono-numbers border transition-colors whitespace-nowrap ${
                                   isSelected
-                                    ? 'bg-violet-600 border-violet-500 text-white font-semibold'
-                                    : 'bg-[#13151e] border-[#1f2230] text-zinc-300 hover:text-white'
+                                    ? 'bg-[#4B6B9B] border-[#89A2CE]/60 text-[#F1F5FA] font-semibold'
+                                    : 'bg-[#292E36] border-[#353C46] text-[#9DA5B4] hover:text-[#E4E8EE]'
                                 }`}
                               >
                                 {uc.resolution} / {uc.fps}fps
@@ -570,38 +570,38 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
           </div>
 
           {/* Right Column: Persistent Pre-Flight Summary */}
-          <aside className="bg-[#0f1118] border border-[#1f2230] rounded-xl p-4 flex flex-col gap-3">
-            <h2 className="text-sm font-semibold text-white">{t('preflightSummaryTitle')}</h2>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">{t('exportBundleDesc')}</p>
+          <aside className="bg-[#292E36] border border-[#353C46] rounded-xl p-4 flex flex-col gap-3">
+            <h2 className="text-sm font-semibold text-[#E4E8EE]">{t('preflightSummaryTitle')}</h2>
+            <p className="text-[11px] text-[#9DA5B4] leading-relaxed">{t('exportBundleDesc')}</p>
 
-            <div className="divide-y divide-[#1f2230] text-xs mt-1">
+            <div className="divide-y divide-[#353C46] text-xs mt-1">
               <div className="py-2 flex items-center justify-between">
-                <span className="text-zinc-400">{t('activeProfileLabel')}</span>
-                <span className="font-mono-numbers text-violet-300 font-semibold" dir="ltr">
+                <span className="text-[#9DA5B4]">{t('activeProfileLabel')}</span>
+                <span className="font-mono-numbers text-[#89A2CE] font-semibold" dir="ltr">
                   {resolution} · {fps} FPS
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
-                <span className="text-zinc-400">{t('canvasSizeLabel')}</span>
-                <span className="font-mono-numbers text-zinc-100" dir="ltr">
+                <span className="text-[#9DA5B4]">{t('canvasSizeLabel')}</span>
+                <span className="font-mono-numbers text-[#D5DAE2]" dir="ltr">
                   {activeDims[0]} × {activeDims[1]}
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
-                <span className="text-zinc-400">{t('activeSceneLabel')}</span>
-                <span className="text-zinc-100 font-medium truncate max-w-[140px]">{activeScene.name}</span>
+                <span className="text-[#9DA5B4]">{t('activeSceneLabel')}</span>
+                <span className="text-[#D5DAE2] font-medium truncate max-w-[140px]">{activeScene.name}</span>
               </div>
               <div className="py-2 flex items-center justify-between">
-                <span className="text-zinc-400">{t('statScenes')}</span>
-                <span className="font-mono-numbers text-zinc-100">{project.scenes.length}</span>
+                <span className="text-[#9DA5B4]">{t('statScenes')}</span>
+                <span className="font-mono-numbers text-[#D5DAE2]">{project.scenes.length}</span>
               </div>
               <div className="py-2 flex items-center justify-between">
-                <span className="text-zinc-400">{t('statActiveLayers')}</span>
-                <span className="font-mono-numbers text-zinc-100">{activeScene.layers.length}</span>
+                <span className="text-[#9DA5B4]">{t('statActiveLayers')}</span>
+                <span className="font-mono-numbers text-[#D5DAE2]">{activeScene.layers.length}</span>
               </div>
               <div className="py-2 flex items-center justify-between">
-                <span className="text-zinc-400">{t('playheadWorkArea')}</span>
-                <span className="font-mono-numbers text-zinc-100" dir="ltr">
+                <span className="text-[#9DA5B4]">{t('playheadWorkArea')}</span>
+                <span className="font-mono-numbers text-[#D5DAE2]" dir="ltr">
                   F{project.workArea.start}–F{project.workArea.end}
                 </span>
               </div>

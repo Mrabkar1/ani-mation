@@ -5,7 +5,12 @@ import { evaluatePropertyAtFrame } from './animationEngine';
 export const MOTION_PRESETS = ['bounceIn', 'elasticScale', 'glitch', 'cameraShake', 'smoothFade'] as const;
 export type MotionPresetName = (typeof MOTION_PRESETS)[number];
 
-type Track = { frame: number; value: number; interpolation: InterpolationType }[];
+type Track = {
+  frame: number;
+  value: number;
+  interpolation: InterpolationType;
+  bezierHandles?: Keyframe['bezierHandles'];
+}[];
 
 let seq = 0;
 const kid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;

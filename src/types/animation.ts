@@ -42,6 +42,7 @@ export type WorkspacePreset =
   | 'motion'
   | 'graph'
   | 'ai-studio'
+  | 'reverse-engineering'
   | 'assets'
   | 'render'
   | 'infra'
@@ -89,6 +90,8 @@ export interface Keyframe {
   value: number;
   interpolation: InterpolationType;
   bezierHandles?: BezierHandles;
+  isEstimated?: boolean;
+  confidence?: number;
 }
 
 export interface LayerTransform {

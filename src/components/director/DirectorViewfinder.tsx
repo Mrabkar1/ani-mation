@@ -170,22 +170,22 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
     lens?.depthOfField && aperture <= 2.2 ? (2.4 - aperture) * 1.1 : 0;
 
   return (
-    <div className="flex-1 min-h-[250px] border-b border-[#202230] p-3 flex flex-col bg-[#08090e] overflow-hidden">
+    <div className="flex-1 min-h-[250px] border-b border-[#353C46] p-3 flex flex-col bg-[#202329] overflow-hidden">
       {/* Top Monitor Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[11px] font-bold text-zinc-100 whitespace-nowrap">
+          <span className="text-[11px] font-bold text-[#E4E8EE] whitespace-nowrap">
             {t('liveViewfinder')}
           </span>
-          <span className="text-zinc-600">·</span>
-          <span className="font-mono tabular-nums text-[11px] text-cyan-300 whitespace-nowrap">
+          <span className="text-[#656E7D]">·</span>
+          <span className="font-mono tabular-nums text-[11px] text-[#89A2CE] whitespace-nowrap">
             {t('shotLabelUpper', { num: selectedShotIndex + 1 })}
             {shots.length > 0 ? `/${shots.length}` : ''}
           </span>
           {shotData && (
             <>
-              <span className="text-zinc-600 hidden sm:inline">·</span>
-              <span className="text-[11px] text-zinc-300 truncate max-w-[160px] hidden sm:inline">
+              <span className="text-[#656E7D] hidden sm:inline">·</span>
+              <span className="text-[11px] text-[#D5DAE2] truncate max-w-[160px] hidden sm:inline">
                 {shotData.title}
               </span>
             </>
@@ -195,15 +195,15 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
         {/* Aspect Ratio & Guide Toggles */}
         <div className="flex items-center gap-1.5 flex-wrap">
           {/* Aspect Ratio Switcher */}
-          <div className="flex items-center bg-[#12131c] border border-[#232636] rounded p-0.5">
+          <div className="flex items-center bg-[#292E36] border border-[#353C46] rounded p-0.5">
             {(['2.39:1', '16:9', '1.85:1', '9:16'] as AspectPreset[]).map((ar) => (
               <button
                 key={ar}
                 onClick={() => setAspect(ar)}
                 className={`px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums transition-colors whitespace-nowrap ${
                   aspect === ar
-                    ? 'bg-violet-600 text-white font-semibold'
-                    : 'text-zinc-400 hover:text-zinc-200'
+                    ? 'bg-[#4B6B9B] text-[#F1F5FA] font-semibold'
+                    : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
                 }`}
               >
                 {ar}
@@ -212,12 +212,12 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
           </div>
 
           {/* Guide Overlays */}
-          <div className="flex items-center bg-[#12131c] border border-[#232636] rounded p-0.5 gap-0.5">
+          <div className="flex items-center bg-[#292E36] border border-[#353C46] rounded p-0.5 gap-0.5">
             <button
               onClick={() => toggleGuide('thirds')}
               title={t('guideThirds')}
               className={`px-1.5 py-0.5 rounded text-[10px] flex items-center gap-1 transition-colors whitespace-nowrap ${
-                guides.thirds ? 'bg-cyan-500/20 text-cyan-300' : 'text-zinc-400 hover:text-zinc-200'
+                guides.thirds ? 'bg-[#4B6B9B]/30 text-[#89A2CE]' : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
               }`}
             >
               <Grid className="w-3 h-3" />
@@ -227,7 +227,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
               onClick={() => toggleGuide('golden')}
               title={t('guideGolden')}
               className={`px-1.5 py-0.5 rounded text-[10px] flex items-center gap-1 transition-colors whitespace-nowrap ${
-                guides.golden ? 'bg-amber-500/20 text-amber-300' : 'text-zinc-400 hover:text-zinc-200'
+                guides.golden ? 'bg-[#C9AD7D]/20 text-[#C9AD7D]' : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
               }`}
             >
               <Sparkles className="w-3 h-3" />
@@ -237,7 +237,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
               onClick={() => toggleGuide('crosshair')}
               title={t('guideCrosshair')}
               className={`px-1.5 py-0.5 rounded text-[10px] flex items-center gap-1 transition-colors whitespace-nowrap ${
-                guides.crosshair ? 'bg-violet-500/20 text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
+                guides.crosshair ? 'bg-[#B194BF]/20 text-[#B194BF]' : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
               }`}
             >
               <Crosshair className="w-3 h-3" />
@@ -246,7 +246,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
               onClick={() => toggleGuide('safe')}
               title={t('guideSafe')}
               className={`px-1.5 py-0.5 rounded text-[10px] flex items-center gap-1 transition-colors whitespace-nowrap ${
-                guides.safe ? 'bg-emerald-500/20 text-emerald-300' : 'text-zinc-400 hover:text-zinc-200'
+                guides.safe ? 'bg-[#85AFA1]/20 text-[#85AFA1]' : 'text-[#9DA5B4] hover:text-[#D5DAE2]'
               }`}
             >
               <Shield className="w-3 h-3" />
@@ -258,8 +258,8 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
             onClick={onToggleFollowPlayhead}
             className={`px-2 py-1 rounded border text-[10px] font-medium flex items-center gap-1 transition-colors whitespace-nowrap ${
               followPlayhead
-                ? 'bg-violet-600/25 border-violet-500/60 text-violet-200'
-                : 'bg-[#12131c] border-[#232636] text-zinc-400 hover:text-zinc-200'
+                ? 'bg-[#4B6B9B]/25 border-[#89A2CE]/55 text-[#D5DAE2]'
+                : 'bg-[#292E36] border-[#353C46] text-[#9DA5B4] hover:text-[#D5DAE2]'
             }`}
           >
             {followPlayhead ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
@@ -268,10 +268,10 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
         </div>
       </div>
 
-      {/* Viewfinder Frame */}
+      {/* Viewfinder Frame (neutral achromatic surround & stage for True-Color Preview) */}
       <div
         dir="ltr"
-        className="flex-1 relative rounded-md border border-[#242838] bg-[#0b0d14] overflow-hidden flex items-center justify-center shadow-inner"
+        className="flex-1 relative rounded-md border border-[#353C46] bg-[#141518] overflow-hidden flex items-center justify-center shadow-inner"
       >
         {/* Scaled Live Stage Layer Stack */}
         <div
@@ -282,7 +282,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
             transformOrigin: 'center center',
             transition: isPlaying ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
-          className="relative bg-[#0d0e15] shrink-0 overflow-hidden border border-white/5"
+          className="relative bg-[#18191D] shrink-0 overflow-hidden border border-white/5"
         >
           {/* Subtle studio grid */}
           <div className="absolute inset-0 studio-grid-bg opacity-25 pointer-events-none" />
@@ -325,11 +325,11 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
             /* Clean blocking rig silhouette when scene has no custom layers yet */
             <div className="w-full h-full flex flex-col items-center justify-center relative">
               <div className="flex flex-col items-center">
-                <div className="w-16 h-18 rounded-2xl bg-zinc-800 border border-violet-500/80 shadow-xl flex items-center justify-center">
+                <div className="w-16 h-18 rounded-2xl bg-zinc-800 border border-[#89A2CE]/80 shadow-xl flex items-center justify-center">
                   <div className="w-11 h-3 bg-cyan-400 rounded shadow-[0_0_8px_#06b6d4]" />
                 </div>
                 <div className="w-24 h-32 bg-zinc-900 rounded-xl mt-1.5 border border-zinc-700 flex items-center justify-center">
-                  <div className="w-6 h-6 rounded-full bg-violet-600 shadow-[0_0_10px_#8b5cf6]" />
+                  <div className="w-6 h-6 rounded-full bg-[#4B6B9B] shadow-[0_0_10px_#4B6B9B]" />
                 </div>
               </div>
               <span className="mt-4 text-xs text-zinc-400 font-sans bg-black/50 px-3 py-1 rounded">
@@ -444,7 +444,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
           <div className="bg-black/70 px-2 py-0.5 rounded border border-white/10 flex items-center gap-2">
             <span>TC {formatTimecode(currentFrame, fps)}</span>
             <span className="text-zinc-500">·</span>
-            <span className="text-violet-300">F{currentFrame}</span>
+            <span className="text-[#89A2CE]">F{currentFrame}</span>
           </div>
         </div>
 
@@ -483,7 +483,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
             }}
             disabled={selectedShotIndex <= 0}
             title={t('prevShotTitle')}
-            className="p-1.5 rounded bg-[#141621] hover:bg-[#1e2130] border border-[#25283a] text-zinc-300 disabled:opacity-35 transition-colors"
+            className="p-1.5 rounded bg-[#292E36] hover:bg-[#303640] border border-[#353C46] text-[#D5DAE2] disabled:opacity-35 transition-colors"
           >
             <SkipBack className="w-3.5 h-3.5" />
           </button>
@@ -491,7 +491,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
           <button
             onClick={onTogglePlay}
             title={t('playPause')}
-            className="px-3 py-1.5 rounded bg-violet-600 hover:bg-violet-500 text-white font-semibold flex items-center gap-1.5 text-[11px] transition-colors"
+            className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#5A7CAD] text-[#F1F5FA] font-semibold flex items-center gap-1.5 text-[11px] transition-colors"
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             <span>{isPlaying ? t('activePlaybackTag') : t('playPause').split('(')[0].trim()}</span>
@@ -506,7 +506,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
             }}
             disabled={selectedShotIndex >= shots.length - 1}
             title={t('nextShotTitle')}
-            className="p-1.5 rounded bg-[#141621] hover:bg-[#1e2130] border border-[#25283a] text-zinc-300 disabled:opacity-35 transition-colors"
+            className="p-1.5 rounded bg-[#292E36] hover:bg-[#303640] border border-[#353C46] text-[#D5DAE2] disabled:opacity-35 transition-colors"
           >
             <SkipForward className="w-3.5 h-3.5" />
           </button>
@@ -524,7 +524,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
                 Math.min(Math.max(selectedShot.startFrame, selectedShot.endFrame - 1), currentFrame)
               )}
               onChange={(e) => onSeekFrame(parseInt(e.target.value, 10))}
-              className="w-full accent-violet-500 cursor-pointer h-1.5"
+              className="w-full cursor-pointer h-1.5"
             />
           </div>
         )}
@@ -532,7 +532,7 @@ export const DirectorViewfinder: React.FC<DirectorViewfinderProps> = ({
         {selectedShot && (
           <button
             onClick={() => onSeekFrame(selectedShot.startFrame)}
-            className="px-2.5 py-1 rounded bg-[#141621] hover:bg-[#1e2130] border border-[#25283a] text-zinc-300 hover:text-white text-[10px] font-medium whitespace-nowrap transition-colors"
+            className="px-2.5 py-1 rounded bg-[#292E36] hover:bg-[#303640] border border-[#353C46] text-[#D5DAE2] hover:text-[#E4E8EE] text-[10px] font-medium whitespace-nowrap transition-colors"
           >
             {t('jumpToShotTitle')}
           </button>
@@ -629,14 +629,14 @@ function renderPreviewLayer(layer: Layer, currentFrame: number) {
           : 'w-3.5 h-0.5 rounded-full bg-zinc-500';
       return (
         <div className="relative w-40 h-64">
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-violet-500 shadow-md flex flex-col items-center justify-center gap-1.5 pt-1">
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-[#89A2CE] shadow-md flex flex-col items-center justify-center gap-1.5 pt-1">
             <div className="w-9 h-3.5 bg-cyan-400 rounded-sm shadow-[0_0_8px_#06b6d4]" />
             <div className="h-3 flex items-center justify-center">
               <div className={mouthClass} />
             </div>
           </div>
           <div className="absolute top-16 left-1/2 -translate-x-1/2 w-20 h-24 bg-gradient-to-b from-zinc-900 to-zinc-950 rounded-xl border border-zinc-700 shadow-xl flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full bg-violet-600 border border-violet-300 shadow-[0_0_10px_#8b5cf6]" />
+            <div className="w-6 h-6 rounded-full bg-[#4B6B9B] border border-[#89A2CE] shadow-[0_0_10px_#4B6B9B]" />
           </div>
           <div className="absolute top-40 left-8 w-6 h-20 bg-zinc-800 rounded-full border border-zinc-700" />
           <div className="absolute top-40 right-8 w-6 h-20 bg-zinc-800 rounded-full border border-zinc-700" />

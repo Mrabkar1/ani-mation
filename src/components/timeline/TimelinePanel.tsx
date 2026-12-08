@@ -186,19 +186,19 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   return (
     <div
       style={{ height: `${timelineHeight}px` }}
-      className="bg-[#0f1118] border-t border-[#1f2230] flex flex-col select-none relative z-20 shrink-0 text-xs"
+      className="bg-[#292E36] border-t border-[#353C46] flex flex-col select-none relative z-20 shrink-0 text-xs"
     >
       {/* Resizable Height Handle */}
       <div
         onMouseDown={() => setIsResizingHeight(true)}
-        className="h-1.5 w-full bg-[#151822] hover:bg-violet-500/45 cursor-row-resize transition-colors flex items-center justify-center"
+        className="h-1.5 w-full bg-[#151822] hover:bg-[#5A7CAD]/45 cursor-row-resize transition-colors flex items-center justify-center"
         title={t('dragResizeTimeline')}
       >
         <div className="w-10 h-0.5 bg-zinc-700 rounded" />
       </div>
 
       {/* Timeline Header Controls Bar */}
-      <div className="h-9 px-3 bg-[#13151e] border-b border-[#1f2230] flex items-center justify-between">
+      <div className="h-9 px-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between">
         {/* Left: Transport Playback Controls */}
         <div className="flex items-center gap-2">
           {/* Step Back 1 Frame */}
@@ -225,7 +225,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             className={`w-7 h-7 rounded flex items-center justify-center font-bold transition-all ${
               isPlaying
                 ? 'bg-amber-500 hover:bg-amber-600 text-black shadow-sm'
-                : 'bg-violet-600 hover:bg-violet-500 text-white shadow-sm'
+                : 'bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white shadow-sm'
             }`}
             title={t('playPause')}
           >
@@ -261,7 +261,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
 
           {/* Timecode & Frame Readout */}
           <div dir="ltr" className="flex items-center gap-1.5 ms-2 px-2 py-0.5 rounded bg-[#0f1016] border border-[#262939] font-mono-numbers">
-            <span className="text-violet-400 font-bold text-xs">{formatTimecode(currentFrame)}</span>
+            <span className="text-[#89A2CE] font-bold text-xs">{formatTimecode(currentFrame)}</span>
             <span className="text-zinc-600">|</span>
             <span className="text-zinc-400 text-[11px]">
               F <strong className="text-zinc-200">{String(currentFrame).padStart(3, '0')}</strong> / {totalFrames}
@@ -275,7 +275,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             onClick={onOpenGraphEditor}
             className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1.5 transition-colors border ${
               isGraphEditorOpen
-                ? 'bg-violet-600 border-violet-500 text-white'
+                ? 'bg-[#4B6B9B] border-[#89A2CE] text-white'
                 : 'bg-[#1b1d28] border-[#292c3d] text-zinc-300 hover:bg-[#242738]'
             }`}
             title={t('toggleGraphEditorTitle')}
@@ -291,7 +291,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           <button
             onClick={onToggleSnapping}
             className={`p-1 rounded transition-colors ${
-              snapping ? 'text-violet-400 bg-violet-600/20' : 'text-zinc-500 hover:text-zinc-300'
+              snapping ? 'text-[#89A2CE] bg-[#4B6B9B]/22' : 'text-zinc-500 hover:text-zinc-300'
             }`}
             title={t('snappingTitle')}
           >
@@ -335,7 +335,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
               step="0.1"
               value={zoomLevel}
               onChange={(e) => setZoomLevel(parseFloat(e.target.value))}
-              className="w-16 accent-violet-600 cursor-pointer"
+              className="w-16 accent-[#4B6B9B] cursor-pointer"
             />
           </div>
         </div>
@@ -373,8 +373,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 {/* Master Layer Row */}
                 <div
                   onClick={() => onSelectLayer(layer.id)}
-                  className={`h-8 px-2.5 border-b border-[#1b1e2c] flex items-center justify-between cursor-pointer transition-colors ${
-                    isSelected ? 'bg-violet-500/15 text-white' : 'hover:bg-[#171925]'
+                  className={`h-8 px-2.5 border-b border-[#303640] flex items-center justify-between cursor-pointer transition-colors ${
+                    isSelected ? 'bg-[#89A2CE]/15 text-white' : 'hover:bg-[#171925]'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 truncate">
@@ -435,7 +435,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       <span>{t('posTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'x', currentFrame, layer.transform.x)}
-                        className="text-violet-400 hover:text-violet-300"
+                        className="text-[#89A2CE] hover:text-[#89A2CE]"
                         title={t('addPosKf')}
                       >
                         {t('addKeyBtn')}
@@ -445,7 +445,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       <span>{t('scaleTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'scaleX', currentFrame, layer.transform.scaleX)}
-                        className="text-violet-400 hover:text-violet-300"
+                        className="text-[#89A2CE] hover:text-[#89A2CE]"
                         title={t('addScaleKf')}
                       >
                         {t('addKeyBtn')}
@@ -455,7 +455,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       <span>{t('rotTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'rotation', currentFrame, layer.transform.rotation)}
-                        className="text-violet-400 hover:text-violet-300"
+                        className="text-[#89A2CE] hover:text-[#89A2CE]"
                         title={t('addRotKf')}
                       >
                         {t('addKeyBtn')}
@@ -465,7 +465,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       <span>{t('opacityTrack')}</span>
                       <button
                         onClick={() => onAddKeyframe(layer.id, 'opacity', currentFrame, layer.transform.opacity)}
-                        className="text-violet-400 hover:text-violet-300"
+                        className="text-[#89A2CE] hover:text-[#89A2CE]"
                         title={t('addOpacityKf')}
                       >
                         {t('addKeyBtn')}
@@ -488,7 +488,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
           {/* Inner Width Container */}
           <div style={{ width: `${timelineContentWidth + 120}px` }} className="relative min-h-full">
             {/* Top Time Ruler with Frame Markers & Shot Markers */}
-            <div className="h-6 bg-[#13151e] border-b border-[#222638] sticky top-0 z-30 flex items-center cursor-pointer select-none">
+            <div className="h-6 bg-[#23272F] border-b border-[#222638] sticky top-0 z-30 flex items-center cursor-pointer select-none">
               {shotBoundaries.map((sb) => (
                 <div
                   key={`shot-mk-${sb.id}`}
@@ -540,7 +540,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                 left: `${workArea.start * pixelsPerFrame}px`,
                 width: `${(workArea.end - workArea.start) * pixelsPerFrame}px`,
               }}
-              className="absolute top-0 h-1 bg-violet-500/50 z-20 pointer-events-none"
+              className="absolute top-0 h-1 bg-[#89A2CE]/50 z-20 pointer-events-none"
             />
 
             {/* Audio Track Waveform Lanes */}
@@ -574,7 +574,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   <div
                     onClick={() => onSelectLayer(layer.id)}
                     className={`h-8 border-b border-[#1f212f] relative ${
-                      isSelected ? 'bg-violet-950/20' : 'bg-transparent'
+                      isSelected ? 'bg-[#4B6B9B]/12' : 'bg-transparent'
                     }`}
                   >
                     {/* Render aggregated keyframes */}
@@ -773,7 +773,7 @@ function KeyframeDiamond({
           borderColor: isSelected ? '#ffffff' : '#1e1f2b',
         }}
         className={`w-2.5 h-2.5 rotate-45 border shadow-sm ${
-          isSelected ? 'ring-2 ring-violet-400 ring-offset-1 ring-offset-black' : ''
+          isSelected ? 'ring-2 ring-[#89A2CE] ring-offset-1 ring-offset-black' : ''
         }`}
       />
     </div>

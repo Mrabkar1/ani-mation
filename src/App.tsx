@@ -56,6 +56,7 @@ import { AssetsLibraryPage } from './components/pages/AssetsLibraryPage';
 import { RenderExportPage } from './components/pages/RenderExportPage';
 import { StudioSettingsPage } from './components/pages/StudioSettingsPage';
 import { InfrastructureControlPage } from './components/pages/InfrastructureControlPage';
+import { ReverseEngineeringPage } from './components/pages/ReverseEngineeringPage';
 
 // Global Quick Overlay & Motion Stage
 import { CommandPalette } from './components/modals/CommandPalette';
@@ -87,6 +88,18 @@ export default function App() {
   const [isAiPanelOpen, setIsAiPanelOpen] = useState<boolean>(false);
   const [isDirectorConsoleOpen, setIsDirectorConsoleOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [reSessionId] = useState<string>(() => {
+    try {
+      const existing = window.sessionStorage.getItem('kinetix_re_session');
+      if (existing) return existing;
+      const fresh = `studio-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      window.sessionStorage.setItem('kinetix_re_session', fresh);
+      return fresh;
+    } catch {
+      return 'studio-default';
+    }
+  });
+  const [activeReJob, setActiveReJob] = useState<any | null>(null);
   const { t } = useI18n();
   // Persistence (/api/projects): status shown in the top bar
   const [saveStatus, setSaveStatus] = useState<
@@ -652,6 +665,7 @@ export default function App() {
 
   // Motion Preset Application
   const applyPreset = (layerId: string, presetName: string, startFrame: number) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
     executeCommand(
       `Apply Preset ${presetName}`,
       () => {
@@ -666,7 +680,9 @@ export default function App() {
           }),
         }));
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+      }
     );
   };
 
@@ -904,6 +920,7 @@ export default function App() {
 
   // AI Generated Storyboard Import Callback
   const handleImportStoryboardShots = (newShots: Shot[]) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
     executeCommand(
       `Import ${newShots.length} AI Storyboard Shots`,
       () => {
@@ -916,12 +933,16 @@ export default function App() {
         }));
         setActiveWorkspace('storyboard');
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+      }
     );
   };
 
   // AI Generated Layer Callback
   const handleAddGeneratedLayer = (layer: Layer) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
     executeCommand(
       `Add AI Layer: ${layer.name}`,
       () => {
@@ -934,7 +955,10 @@ export default function App() {
         }));
         setSelectedLayerId(layer.id);
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
     );
   };
 
@@ -946,12 +970,13 @@ export default function App() {
       return 'Select a character layer with a rig first; the lip-sync track was not applied.';
     }
     if (phonemeKeyframes.length === 0) return 'No phonemes to apply.';
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
     const atFrame =
       [...phonemeKeyframes].reverse().find((k) => k.frame <= project.currentFrame) || phonemeKeyframes[0];
     executeCommand(
       `Apply AI Lip-Sync (${phonemeKeyframes.length} phonemes)`,
       () => updateRig({ lipSyncTrack: phonemeKeyframes, currentPhoneme: atFrame.phoneme }),
-      () => {}
+      () => setProject(beforeSnapshot)
     );
     return `Stored ${phonemeKeyframes.length} phoneme keys (frames ${phonemeKeyframes[0].frame}-${
       phonemeKeyframes[phonemeKeyframes.length - 1].frame
@@ -1140,6 +1165,7 @@ export default function App() {
     atmosphere: any,
     directorVision: string
   ) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
     executeCommand(
       `Apply AI Decoupage: ${sceneTitle}`,
       () => {
@@ -1153,7 +1179,7 @@ export default function App() {
           workArea: { start: 0, end: Math.max(120, totalDuration) },
           totalFrames: Math.max(120, totalDuration),
           currentFrame: 0,
-          isPlaying: true, // auto play the sequence
+          isPlaying: true,
           scenes: prev.scenes.map((s) => {
             if (s.id !== prev.activeSceneId) return s;
             return {
@@ -1165,24 +1191,197 @@ export default function App() {
           }),
         }));
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+      }
     );
   };
 
-  // AI Structured Command Execution (agent + hub tools). Returns what was applied / skipped for the panels.
+  // Reverse Engineering Studio -> Editor & Asset Library transactional bridges
+  const handleSaveReCharacterAsset = (asset: Asset) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Save Extracted Character: ${asset.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          assets: [asset, ...prev.assets.filter((a) => a.id !== asset.id)],
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const handleSendReLayersToEditor = (layers: Layer[], options?: { openEditor?: boolean }) => {
+    if (!layers.length) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
+    const firstId = layers.find((l) => l.type === 'character')?.id || layers[0].id;
+    executeCommand(
+      `Import ${layers.length} Reverse-Engineered Layer(s)`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) =>
+            s.id === prev.activeSceneId ? { ...s, layers: [...layers, ...s.layers] } : s
+          ),
+        }));
+        setSelectedLayerId(firstId);
+        if (options?.openEditor) setActiveWorkspace('animation');
+      },
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
+    );
+  };
+
+  const handleApplyReMotionToSelectedLayer = (keyframes: Layer['keyframes'], rig?: CharacterRig) => {
+    const target =
+      activeLayer ||
+      activeScene.layers.find((l) => l.type === 'character' && !l.locked) ||
+      activeScene.layers.find((l) => !l.locked);
+    if (!target) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Apply Extracted Motion to ${target.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) =>
+            s.id !== prev.activeSceneId
+              ? s
+              : {
+                  ...s,
+                  layers: s.layers.map((l) =>
+                    l.id === target.id
+                      ? {
+                          ...l,
+                          keyframes: { ...l.keyframes, ...keyframes },
+                          rig: l.rig && rig ? { ...l.rig, activePose: rig.activePose } : l.rig,
+                        }
+                      : l
+                  ),
+                }
+          ),
+        }));
+        setSelectedLayerId(target.id);
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const handleCreateSceneFromReanimation = (payload: {
+    name: string;
+    fps: number;
+    totalFrames: number;
+    loop: boolean;
+    layers: Layer[];
+  }) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
+    const newSceneId = `scene-re-${Date.now().toString(36)}`;
+    const validFps = [24, 30, 48, 60, 90, 120].reduce((best, cur) =>
+      Math.abs(cur - payload.fps) < Math.abs(best - payload.fps) ? cur : best
+    ) as FrameRatePreset;
+    const newScene: Scene = {
+      id: newSceneId,
+      name: payload.name,
+      shots: [
+        {
+          id: `shot-re-${Date.now().toString(36)}`,
+          shotNumber: 1,
+          title: 'Reference Motion Scene',
+          shotType: 'Medium',
+          duration: Math.max(24, payload.totalFrames),
+          action: 'Generated from extracted reference motion pattern.',
+          cameraMove: 'Static',
+          thumbnailColor: '#202329',
+          characters: [payload.layers[0]?.name || 'Hero'],
+        },
+      ],
+      layers: payload.layers,
+      audioTracks: [],
+      atmosphere: {
+        lighting: 'daylight-highkey',
+        ambientColor: '#89A2CE',
+        fogDensity: 0.12,
+        vignette: 0.2,
+      },
+      lens: { focalLength: 35, aperture: 2.8, depthOfField: false },
+    };
+    const heroId = payload.layers.find((l) => l.type === 'character')?.id || payload.layers[0]?.id || null;
+    executeCommand(
+      `Create Re-Animated Scene: ${payload.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          fps: validFps,
+          totalFrames: Math.max(24, payload.totalFrames),
+          workArea: { start: 0, end: Math.max(24, payload.totalFrames) },
+          currentFrame: 0,
+          loop: payload.loop,
+          isPlaying: true,
+          settings: { ...prev.settings, fps: validFps },
+          scenes: [...prev.scenes, newScene],
+          activeSceneId: newSceneId,
+        }));
+        setSelectedLayerId(heroId);
+        setActiveWorkspace('animation');
+      },
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
+    );
+  };
+
+  // Transactional AI Co-Pilot & Studio Hub Execution with real snapshot Undo/Redo + Rollback
   const executeAiCommands = (commands: any[], summary: string): AiApplyResult => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
     const ctx = {
       fallbackLayerId: selectedLayerId,
-      currentFrame: project.currentFrame,
+      currentFrame: projectRef.current.currentFrame,
       defaults: { fill: fillColor, stroke: strokeColor, strokeWidth },
+      reJob: activeReJob,
     };
-    const result = applyAiCommands(project, commands, ctx);
-    if (result.applied > 0) {
-      executeCommand(
-        summary,
-        () => setProject((prev) => applyAiCommands(prev, commands, ctx).project),
-        () => {}
-      );
+
+    const result = applyAiCommands(beforeSnapshot, commands, ctx);
+
+    if (result.undoCount) {
+      for (let i = 0; i < result.undoCount; i++) {
+        commandManager.undo();
+      }
+    }
+    if (result.redoCount) {
+      for (let i = 0; i < result.redoCount; i++) {
+        commandManager.redo();
+      }
+    }
+
+    const nonUndoApplied = result.applied - (result.undoCount ? 1 : 0) - (result.redoCount ? 1 : 0);
+    if (nonUndoApplied > 0) {
+      const afterSnapshot = JSON.parse(JSON.stringify(result.project)) as Project;
+      const nextSel = result.nextSelectedLayerId !== undefined ? result.nextSelectedLayerId : prevSelected;
+      try {
+        executeCommand(
+          summary,
+          () => {
+            setProject(afterSnapshot);
+            if (nextSel !== undefined) setSelectedLayerId(nextSel);
+          },
+          () => {
+            setProject(beforeSnapshot);
+            setSelectedLayerId(prevSelected);
+          }
+        );
+      } catch (err) {
+        // Atomic rollback on failure
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+        throw err;
+      }
     }
     return result;
   };
@@ -1198,7 +1397,7 @@ export default function App() {
     activeWorkspace === 'motion' || activeWorkspace === 'graph' || isGraphEditorOpen;
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#090a0f] text-zinc-100 overflow-hidden font-sans">
+    <div className="flex flex-col h-screen w-screen bg-[#202329] text-[#D5DAE2] overflow-hidden font-sans">
       {/* Clean 3-Zone Top Application Bar */}
       <TopNavigation
         projectName={project.name}
@@ -1317,6 +1516,20 @@ export default function App() {
               onApplyLipSyncKeyframes={handleApplyLipSyncKeyframes}
               onUpdateScene={updateScene}
               onAddScene={addScene}
+            />
+          )}
+
+          {activeWorkspace === 'reverse-engineering' && (
+            <ReverseEngineeringPage
+              sessionId={reSessionId}
+              activeJob={activeReJob}
+              onJobChange={setActiveReJob}
+              activeScene={activeScene}
+              activeLayer={activeLayer}
+              onSaveCharacterAsset={handleSaveReCharacterAsset}
+              onSendLayersToEditor={handleSendReLayersToEditor}
+              onApplyMotionToSelectedLayer={handleApplyReMotionToSelectedLayer}
+              onCreateSceneFromReanimation={handleCreateSceneFromReanimation}
             />
           )}
 
@@ -1504,13 +1717,50 @@ export default function App() {
           </PageStageTransition>
         </main>
 
-        {/* Optional Quick AI Assistant Drawer */}
+        {/* AI Animation Editing Co-Pilot Drawer */}
         {isAiPanelOpen && (
           <AiAssistantPanel
             activeLayer={activeLayer}
             currentFrame={project.currentFrame}
+            totalFrames={project.totalFrames}
+            activeTool={activeTool}
+            activeWorkspace={activeWorkspace}
+            canUndo={commandManager.canUndo()}
+            canRedo={commandManager.canRedo()}
+            undoHistory={commandManager.getUndoHistory()}
+            redoHistory={commandManager.getRedoHistory()}
+            onUndo={() => commandManager.undo()}
+            onRedo={() => commandManager.redo()}
             onExecuteCommands={executeAiCommands}
-            projectContext={buildAiContext(project, activeScene)}
+            projectContext={buildAiContext(project, activeScene, {
+              activeLayerId: selectedLayerId,
+              activeTool,
+              activeWorkspace,
+              recentCommands: commandManager.getUndoHistory().map((h) => h.name),
+              reverseEngineering: activeReJob
+                ? {
+                    jobId: activeReJob.id,
+                    fileName: activeReJob.fileName,
+                    status: activeReJob.status,
+                    overallConfidence: activeReJob.result?.overview?.overallConfidence,
+                    characters: (activeReJob.result?.characters || []).map((c: any) => ({
+                      id: c.id,
+                      name: c.name,
+                      role: c.role,
+                      confidence: c.confidence,
+                      primaryAction: c.motionPattern?.primaryAction || '',
+                      cycleType: c.motionPattern?.cycleType || 'custom',
+                    })),
+                    layers: (activeReJob.result?.layers || []).map((l: any) => ({
+                      id: l.id,
+                      name: l.name,
+                      category: l.category,
+                      depthPlane: l.depthPlane,
+                      confidence: l.confidence,
+                    })),
+                  }
+                : null,
+            })}
             onClose={() => setIsAiPanelOpen(false)}
           />
         )}

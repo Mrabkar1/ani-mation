@@ -72,7 +72,7 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
       <div className="bg-[#14151e] border border-[#272a3b] rounded-xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200">
         <div className="h-12 px-5 bg-[#181a24] border-b border-[#252838] flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-white text-sm">
-            <Upload className="w-4 h-4 text-violet-400" />
+            <Upload className="w-4 h-4 text-[#89A2CE]" />
             <span>{t('importModalTitle')}</span>
           </div>
           <button onClick={onClose} className="p-1 rounded text-zinc-400 hover:text-white">
@@ -89,8 +89,8 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
           )}
 
           {/* File Dropzone */}
-          <label className="border-2 border-dashed border-[#2d3145] hover:border-violet-500 rounded-xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-[#101118] transition-colors group">
-            <Upload className="w-8 h-8 text-zinc-500 group-hover:text-violet-400 transition-colors" />
+          <label className="border-2 border-dashed border-[#2d3145] hover:border-[#89A2CE] rounded-xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-[#101118] transition-colors group">
+            <Upload className="w-8 h-8 text-zinc-500 group-hover:text-[#89A2CE] transition-colors" />
             <div className="font-semibold text-zinc-200 text-xs">{t('dropzoneTitle')}</div>
             <div className="text-[10px] text-zinc-500">{t('dropzoneSub')}</div>
             <input
@@ -116,7 +116,7 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
                 placeholder={t('assetNamePlaceholder')}
                 value={assetName}
                 onChange={(e) => setAssetName(e.target.value)}
-                className="w-full bg-[#181a25] border border-[#272a3b] rounded p-2 outline-none text-zinc-200 text-xs focus:border-violet-500"
+                className="w-full bg-[#181a25] border border-[#272a3b] rounded p-2 outline-none text-zinc-200 text-xs focus:border-[#89A2CE]"
               />
             </div>
 
@@ -158,7 +158,7 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
           <button
             onClick={handleCreateCustomAsset}
             disabled={!assetName.trim()}
-            className="px-4 py-1.5 rounded bg-violet-600 hover:bg-violet-500 text-white font-bold disabled:opacity-40"
+            className="px-4 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#5A7CAD] text-white font-bold disabled:opacity-40"
           >
             {t('addToLibrary')}
           </button>

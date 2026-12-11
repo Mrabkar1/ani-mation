@@ -10,6 +10,8 @@ import {
   Trash2,
   ArrowRight,
   ArrowLeft,
+  ChevronUp,
+  ChevronDown,
   Play,
   Download as DownloadIcon,
   Sparkles,
@@ -25,6 +27,7 @@ interface StudioOverviewPageProps {
   onAddScene: (name?: string) => void;
   onDuplicateScene: (sceneId: string) => void;
   onDeleteScene: (sceneId: string) => void;
+  onReorderScene?: (sceneId: string, direction: 'up' | 'down') => void;
   onNavigate: (page: WorkspacePreset) => void;
   onLoadSampleAnimation: (sampleId: string, targetWorkspace: 'animation' | 'decoupage' | 'render') => void;
   onImportAllSamples: () => void;
@@ -37,6 +40,7 @@ export const StudioOverviewPage: React.FC<StudioOverviewPageProps> = ({
   onAddScene,
   onDuplicateScene,
   onDeleteScene,
+  onReorderScene,
   onNavigate,
   onLoadSampleAnimation,
   onImportAllSamples,
@@ -175,6 +179,26 @@ export const StudioOverviewPage: React.FC<StudioOverviewPageProps> = ({
                       className="flex items-center gap-1 shrink-0"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {onReorderScene && (
+                        <>
+                          <button
+                            onClick={() => onReorderScene(scene.id, 'up')}
+                            disabled={idx === 0}
+                            title={t('moveSceneUpTitle')}
+                            className="p-1.5 rounded-md text-[#9DA5B4] hover:text-[#E4E8EE] hover:bg-[#303640] disabled:opacity-30 transition-colors"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => onReorderScene(scene.id, 'down')}
+                            disabled={idx === project.scenes.length - 1}
+                            title={t('moveSceneDownTitle')}
+                            className="p-1.5 rounded-md text-[#9DA5B4] hover:text-[#E4E8EE] hover:bg-[#303640] disabled:opacity-30 transition-colors"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                       <button
                         onClick={() => {
                           onSelectScene(scene.id);
@@ -312,7 +336,14 @@ export const StudioOverviewPage: React.FC<StudioOverviewPageProps> = ({
                       {t(sample.categoryKey)}
                     </span>
                     <span className="font-mono-numbers text-[#8E97A6] shrink-0" dir="ltr">
-                      {sample.durationFrames}f · {sample.fps}fps
+                      {(() => {
+                        const secs = Math.round(sample.durationFrames / Math.max(1, sample.fps));
+                        const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+                        const ss = String(secs % 60).padStart(2, '0');
+                        return secs >= 60
+                          ? `${mm}:${ss} (${sample.durationFrames}f · ${sample.fps}fps)`
+                          : `${sample.durationFrames}f · ${sample.fps}fps`;
+                      })()}
                     </span>
                   </div>
                   <h3 className="text-xs font-semibold text-[#E4E8EE]">
@@ -321,6 +352,11 @@ export const StudioOverviewPage: React.FC<StudioOverviewPageProps> = ({
                   <p className="text-[11px] text-[#9DA5B4] leading-relaxed line-clamp-2">
                     {t(sample.descKey)}
                   </p>
+                  {sample.licenseLabel && (
+                    <span className="text-[10px] font-mono text-[#85AFA1] truncate" dir="ltr">
+                      {sample.licenseLabel}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1.5 pt-2 border-t border-[#353C46]">

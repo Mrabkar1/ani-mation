@@ -45,6 +45,8 @@ interface SecurityStatus {
   principal: { sub: string; role: string } | null;
   needsBootstrap: boolean;
   envPasscodeSet: boolean;
+  vaultPersistent?: boolean;
+  jwtPersistent?: boolean;
   encryptionMode: string;
   environment: string;
   rbacPolicies: { role: string; permissions: string[] }[];
@@ -83,15 +85,17 @@ interface BackupArtifact {
 interface McpServerItem {
   id: string;
   name: string;
-  transport: 'internal_rpc' | 'sse' | 'streamable_http' | 'stdio';
-  endpoint: string;
-  authMode: 'none' | 'bearer' | 'api_key';
+  transport: string;
+  endpointUrl?: string;
+  endpoint?: string;
   timeoutMs: number;
   maxRetries: number;
-  rateLimitPerMin: number;
+  rateLimitRpm?: number;
+  rateLimitPerMin?: number;
   enabled: boolean;
   isInternal: boolean;
-  discoveredTools: { name: string; description: string }[];
+  tools?: { name: string; description: string }[];
+  discoveredTools?: { name: string; description: string }[];
   lastStatus: string;
   lastLatencyMs: number | null;
   lastError: string | null;
@@ -106,8 +110,10 @@ interface AiModelItem {
   temperature: number;
   maxTokens: number;
   timeoutMs: number;
-  dailyTokenBudget: number;
-  tokensUsed: number;
+  monthlyBudgetUsd?: number;
+  dailyTokenBudget?: number;
+  estimatedTokens?: number;
+  tokensUsed?: number;
   requestsCount: number;
   enabled: boolean;
   isDefault: boolean;
@@ -118,10 +124,12 @@ interface AiModelItem {
 interface AiAgentItem {
   id: string;
   name: string;
-  roleTitle: string;
-  systemPrompt: string;
+  roleDescription?: string;
+  roleTitle?: string;
+  systemPrompt?: string;
   modelConfigId: string;
-  allowedMcpServers: string[];
+  allowedMcpIds?: string[];
+  allowedMcpServers?: string[];
   allowedTools: string[];
   requireHumanApproval: boolean;
   maxSteps: number;
@@ -223,7 +231,7 @@ export const InfrastructureControlPage: React.FC = () => {
 
   // Database Intelligence & Registry State
   const [intelDb, setIntelDb] = useState<'studio_core' | 'ai_workflows' | 'audit_security'>('studio_core');
-  const [intelSql, setIntelSql] = useState('SELECT id, name, fps, updated_at FROM projects ORDER BY updated_at DESC LIMIT 10');
+  const [intelSql, setIntelSql] = useState('SELECT id, name, version, size_bytes, updated_at FROM projects ORDER BY updated_at DESC LIMIT 10');
   const [intelOutput, setIntelOutput] = useState<any>(null);
   const [backupTarget, setBackupTarget] = useState<'studio_core' | 'ai_workflows' | 'audit_security'>('studio_core');
   const [dbForm, setDbForm] = useState({
@@ -251,16 +259,16 @@ export const InfrastructureControlPage: React.FC = () => {
   // MCP State
   const [mcpForm, setMcpForm] = useState({
     name: '',
-    transport: 'streamable_http' as 'streamable_http' | 'sse' | 'stdio',
-    endpoint: 'https://mcp.example.com/rpc',
+    transport: 'streamable-http' as 'streamable-http' | 'sse' | 'internal',
+    endpointUrl: 'https://mcp.example.com/rpc',
     authMode: 'none' as 'none' | 'bearer',
     timeoutMs: 5000,
     maxRetries: 1,
-    rateLimitPerMin: 60,
+    rateLimitRpm: 60,
   });
   const [mcpInvoke, setMcpInvoke] = useState({
     serverId: 'mcp-kinetix-internal',
-    toolName: 'studio.get_health_summary',
+    toolName: 'studio.get_db_health',
     agentId: 'agent-studio-director',
     argsJson: '{}',
   });
@@ -276,18 +284,17 @@ export const InfrastructureControlPage: React.FC = () => {
     temperature: 0.4,
     maxTokens: 4096,
     timeoutMs: 15000,
-    dailyTokenBudget: 250000,
+    monthlyBudgetUsd: 50,
   });
 
   // Agent & Workflow State
   const [agentForm, setAgentForm] = useState({
     id: 'agent-studio-director',
-    name: 'Studio Director Agent',
-    roleTitle: 'Motion & Scene Planner',
-    systemPrompt: 'Coordinate scene decoupage, layer timing, and QA checks using least-privilege MCP tools.',
+    name: 'Studio Architecture & Motion Agent',
+    roleDescription: 'Inspects project state, validates motion profiles, and coordinates scene audits via MCP.',
     modelConfigId: 'model-gemini-primary',
-    allowedMcpServers: 'mcp-kinetix-internal',
-    allowedTools: 'studio.get_health_summary, studio.list_projects, studio.validate_motion_budget',
+    allowedMcpIds: 'mcp-kinetix-internal',
+    allowedTools: 'studio.list_projects, studio.get_db_health, studio.validate_motion_spec',
     requireHumanApproval: true,
     maxSteps: 6,
   });
@@ -1048,13 +1055,15 @@ export const InfrastructureControlPage: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="font-semibold text-[#D5DAE2]">{ag.name}</div>
-                        <div className="text-[11px] text-[#9099A6]">{ag.roleTitle}</div>
+                        <div className="text-[11px] text-[#9099A6]">
+                          {(ag.allowedMcpIds || ag.allowedMcpServers || []).join(', ') || 'No MCP servers'}
+                        </div>
                       </div>
                       <span className="px-2 py-0.5 rounded bg-[#23272F] border border-[#353C46] text-[#89A2CE] font-mono text-[10px]">
                         {ag.modelConfigId}
                       </span>
                     </div>
-                    <p className="text-[#9099A6]">{ag.systemPrompt}</p>
+                    <p className="text-[#9099A6]">{ag.roleDescription || ag.systemPrompt || ag.roleTitle}</p>
                     <div className="text-[11px] font-mono text-[#9099A6]">
                       HITL: {ag.requireHumanApproval ? 'enabled' : 'bypass'} · maxSteps: {ag.maxSteps}
                     </div>
@@ -1067,7 +1076,7 @@ export const InfrastructureControlPage: React.FC = () => {
                   e.preventDefault();
                   const r = await callMutation('save-agent', '/api/v1/agents', 'POST', {
                     ...agentForm,
-                    allowedMcpServers: agentForm.allowedMcpServers.split(',').map((s) => s.trim()).filter(Boolean),
+                    allowedMcpIds: agentForm.allowedMcpIds.split(',').map((s) => s.trim()).filter(Boolean),
                     allowedTools: agentForm.allowedTools.split(',').map((s) => s.trim()).filter(Boolean),
                   });
                   if (r?.agent) setFeedback({ kind: 'ok', text: `Saved agent: ${r.agent.name}` });
@@ -1194,24 +1203,31 @@ export const InfrastructureControlPage: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {(overview?.mcpServers || []).map((srv) => (
+                {(overview?.mcpServers || []).map((srv) => {
+                  const toolsList = srv.tools || srv.discoveredTools || [];
+                  const endpointLabel = srv.endpointUrl || srv.endpoint || '';
+                  return (
                   <div key={srv.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="font-semibold text-[#D5DAE2]">{srv.name}</div>
-                        <div className="font-mono text-[11px] text-[#9099A6]">{srv.endpoint}</div>
+                        <div className="font-mono text-[11px] text-[#9099A6]">{endpointLabel}</div>
                       </div>
                       <span className={`px-2 py-0.5 rounded border text-[11px] font-mono ${statusTone(srv.lastStatus)}`}>
                         {srv.lastStatus}
                       </span>
                     </div>
                     <div className="bg-[#202329] border border-[#353C46] rounded p-2.5 space-y-1">
-                      {srv.discoveredTools.map((tool) => (
-                        <div key={tool.name} className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[#89A2CE]">{tool.name}</span>
-                          <span className="text-[#9099A6] truncate">{tool.description}</span>
-                        </div>
-                      ))}
+                      {toolsList.length === 0 ? (
+                        <div className="text-[11px] text-[#9099A6]">No tools discovered yet. Run Probe Handshake.</div>
+                      ) : (
+                        toolsList.map((tool) => (
+                          <div key={tool.name} className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[#89A2CE]">{tool.name}</span>
+                            <span className="text-[#9099A6] truncate">{tool.description}</span>
+                          </div>
+                        ))
+                      )}
                     </div>
                     <div className="flex items-center justify-end gap-2">
                       <button
@@ -1230,7 +1246,8 @@ export const InfrastructureControlPage: React.FC = () => {
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <form
@@ -1254,8 +1271,8 @@ export const InfrastructureControlPage: React.FC = () => {
                 <input
                   required
                   placeholder="HTTPS Endpoint URI"
-                  value={mcpForm.endpoint}
-                  onChange={(e) => setMcpForm((p) => ({ ...p, endpoint: e.target.value }))}
+                  value={mcpForm.endpointUrl}
+                  onChange={(e) => setMcpForm((p) => ({ ...p, endpointUrl: e.target.value }))}
                   className="md:col-span-2 bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
                 />
                 <button type="submit" className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold">
@@ -1344,7 +1361,7 @@ export const InfrastructureControlPage: React.FC = () => {
                       </span>
                     </div>
                     <div className="text-[11px] text-[#9099A6] font-mono tabular-nums">
-                      temp:{m.temperature} · maxTokens:{m.maxTokens} · budget:{m.tokensUsed}/{m.dailyTokenBudget}
+                      temp:{m.temperature} · maxTokens:{m.maxTokens} · tokens:{m.estimatedTokens ?? m.tokensUsed ?? 0} · budget:${m.monthlyBudgetUsd ?? 50}
                     </div>
                     <div className="flex justify-end gap-2">
                       <button
@@ -1358,7 +1375,7 @@ export const InfrastructureControlPage: React.FC = () => {
                             temperature: m.temperature,
                             maxTokens: m.maxTokens,
                             timeoutMs: m.timeoutMs,
-                            dailyTokenBudget: m.dailyTokenBudget,
+                            monthlyBudgetUsd: m.monthlyBudgetUsd ?? 50,
                           })
                         }
                         className="px-2.5 py-1 rounded border border-[#353C46] bg-[#23272F] text-[#D5DAE2]"
@@ -1522,6 +1539,15 @@ export const InfrastructureControlPage: React.FC = () => {
                   <span>OpenAPI 3.1</span>
                 </button>
               </div>
+
+              {secStatus && (!secStatus.vaultPersistent || !secStatus.jwtPersistent) && (
+                <div className="p-3 rounded-lg bg-[#C9AD7D]/12 border border-[#C9AD7D]/45 text-xs text-[#C9AD7D] flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Ephemeral session/vault keys active because INFRA_MASTER_KEY or INFRA_JWT_SECRET are unset in server environment; restart rotates keys.
+                  </span>
+                </div>
+              )}
 
               <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden">
                 <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] text-xs font-semibold text-[#D5DAE2]">

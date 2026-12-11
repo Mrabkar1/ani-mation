@@ -87,6 +87,7 @@ import {
 } from './infra/lensIntelligence.ts';
 import {
   AuthPrincipal,
+  getSecurityRuntimeSummary,
   hashPassword,
   hasRoleAtLeast,
   InfraRole,
@@ -233,12 +234,15 @@ export function mountInfraControlPlane(app: Express) {
     const envPasscodeSet = Boolean((process.env.INFRA_ADMIN_PASSCODE || '').trim());
     const adminClaimed = getAdminAccountExists();
     const needsBootstrap = !envPasscodeSet && !adminClaimed;
+    const secSummary = getSecurityRuntimeSummary();
     return res.json({
       success: true,
       authenticated: Boolean(req.infraPrincipal),
       principal: req.infraPrincipal || null,
       needsBootstrap,
       envPasscodeSet,
+      vaultPersistent: secSummary.vaultPersistent,
+      jwtPersistent: secSummary.jwtPersistent,
       encryptionMode: process.env.INFRA_MASTER_KEY ? 'env:INFRA_MASTER_KEY' : 'ephemeral-aes-256-gcm',
       environment: process.env.NODE_ENV || 'development',
       rbacPolicies: [

@@ -3,16 +3,22 @@ import { Scene, Layer, Shot, AudioTrack, Bone } from '../types/animation';
 export interface SampleAnimationPreset {
   id: string;
   titleKey:
+    | 'sampleSteamBoilerTitle'
+    | 'sampleCaminandesTitle'
     | 'sampleBounceTitle'
     | 'sampleSolarTitle'
     | 'sampleDialogueTitle'
     | 'sampleSynthwaveTitle';
   descKey:
+    | 'sampleSteamBoilerDesc'
+    | 'sampleCaminandesDesc'
     | 'sampleBounceDesc'
     | 'sampleSolarDesc'
     | 'sampleDialogueDesc'
     | 'sampleSynthwaveDesc';
   categoryKey:
+    | 'sampleCatTestProject'
+    | 'sampleCatOpenCartoon'
     | 'sampleCatPhysics'
     | 'sampleCatMotion'
     | 'sampleCatRigLipSync'
@@ -20,7 +26,9 @@ export interface SampleAnimationPreset {
   durationFrames: number;
   fps: number;
   accentColor: string;
+  licenseLabel?: string;
   buildScene: () => Scene;
+  buildScenes?: () => Scene[];
 }
 
 const createBaseHumanoidBones = (pose: 'parkour' | 'dialogue' | 'infiltrate'): Bone[] => {
@@ -215,7 +223,922 @@ export const SERVER_ROOM_LAYERS: Layer[] = [
   },
 ];
 
+function buildSteamBoilerCartoonScenes(): Scene[] {
+  const stamp = Date.now();
+  const totalFrames = 4320; // 03:00 at 24 fps
+
+  const makeSteamWave = (frames: number, mode: 'chug' | 'score'): number[] => {
+    const out: number[] = new Array(frames);
+    for (let f = 0; f < frames; f++) {
+      const actIntensity =
+        f < 720 ? 0.38 : f < 1440 ? 0.58 : f < 2160 ? 0.65 : f < 2880 ? 0.94 : f < 3600 ? 0.85 : 0.62;
+      if (mode === 'chug') {
+        const beat = Math.abs(Math.sin(f * 0.28)) * 0.55 + (f % 12 === 0 ? 0.38 : 0.1);
+        out[f] = Number(Math.min(1, Math.max(0.08, beat * actIntensity)).toFixed(2));
+      } else {
+        const whistleBurst =
+          (f >= 2860 && f <= 3060) || (f >= 4020 && f <= 4260) ? 0.95 : 0.32;
+        const phrase = Math.abs(Math.cos(f * 0.09)) * 0.5 + whistleBurst * 0.45;
+        out[f] = Number(Math.min(1, Math.max(0.08, phrase * actIntensity)).toFixed(2));
+      }
+    }
+    return out;
+  };
+
+  const makePhonemeTrack = (): { frame: number; phoneme: 'Rest' | 'A' | 'E' | 'O' | 'M' }[] => {
+    const seq: ('Rest' | 'A' | 'E' | 'O' | 'M')[] = ['M', 'A', 'O', 'E', 'A', 'Rest'];
+    const keys: { frame: number; phoneme: 'Rest' | 'A' | 'E' | 'O' | 'M' }[] = [];
+    for (let f = 60; f < 4240; f += 48) {
+      keys.push({ frame: f, phoneme: seq[(f / 48) % seq.length] });
+    }
+    keys.push({ frame: 4280, phoneme: 'Rest' });
+    return keys;
+  };
+
+  const flywheelRotationKeys = Array.from({ length: 19 }, (_, idx) => {
+    const frame = idx * 240;
+    const deg =
+      frame <= 1440
+        ? idx * 140
+        : frame <= 2880
+        ? 840 + (idx - 6) * 260
+        : 2400 + (idx - 12) * 160;
+    return {
+      id: `sb-fw-r-${idx}-${stamp}`,
+      frame,
+      value: deg,
+      interpolation: (idx === 0 || idx === 18 ? 'easeInOut' : 'linear') as 'linear' | 'easeInOut',
+    };
+  });
+
+  const steamPlumeOpacityKeys = [
+    { id: `sb-so-0-${stamp}`, frame: 0, value: 0.15, interpolation: 'linear' as const },
+    { id: `sb-so-1-${stamp}`, frame: 480, value: 0.55, interpolation: 'easeInOut' as const },
+    { id: `sb-so-2-${stamp}`, frame: 1440, value: 0.72, interpolation: 'easeInOut' as const },
+    { id: `sb-so-3-${stamp}`, frame: 2400, value: 0.95, interpolation: 'easeOut' as const },
+    { id: `sb-so-4-${stamp}`, frame: 3000, value: 1.0, interpolation: 'easeOut' as const },
+    { id: `sb-so-5-${stamp}`, frame: 3600, value: 0.65, interpolation: 'easeInOut' as const },
+    { id: `sb-so-6-${stamp}`, frame: 4320, value: 0.45, interpolation: 'easeOut' as const },
+  ];
+
+  const steamPlumeYKeys = Array.from({ length: 19 }, (_, idx) => ({
+    id: `sb-sy-${idx}-${stamp}`,
+    frame: idx * 240,
+    value: idx % 2 === 0 ? 152 : 112,
+    interpolation: 'easeInOut' as const,
+  }));
+
+  const shots: Shot[] = [
+    {
+      id: `sb-shot-1-${stamp}`,
+      shotNumber: 1,
+      title: 'Cold Ignition & Furnace Warmup (00:00–00:30)',
+      shotType: 'Wide',
+      duration: 720,
+      action: 'Brick boilerhouse awakens as coal embers ignite beneath the riveted copper boiler.',
+      dialogue: 'Firing up the main steam boiler — pressure gauge climbing from zero.',
+      cameraMove: 'Slow Establishing Dolly-In',
+      thumbnailColor: '#3f2418',
+      characters: ['Riveted Steam Boiler', 'Stoker Engineer'],
+      cameraSetup: {
+        angleName: 'Boilerhouse Wide',
+        focalLength: 24,
+        aperture: 4.0,
+        movementType: 'dolly-in',
+        framingRule: 'rule-of-thirds',
+        cameraCoords: { x: 480, y: 270, z: -260 },
+        targetCoords: { x: 480, y: 270, z: 0 },
+        fov: 72,
+      },
+      decoupageNotes: {
+        visualIntent: 'Establish warm copper boiler silhouette and cool industrial bricks.',
+        transition: 'fade-to-black',
+        lightingScheme: 'Warm firebox key light + subtle ambient workshop rim',
+        soundCue: 'Low furnace crackle & first slow piston chug',
+        characterBlocking: 'Stoker enters left frame toward pressure gauge',
+      },
+    },
+    {
+      id: `sb-shot-2-${stamp}`,
+      shotNumber: 2,
+      title: 'Rising Pressure & Flywheel Rhythm (00:30–01:00)',
+      shotType: 'Medium',
+      duration: 720,
+      action: 'Brass flywheel accelerates smoothly while twin steam plumes vent rhythmically.',
+      dialogue: 'Two bars holding steady — piston stroke synced to 24 frames.',
+      cameraMove: 'Smooth Lateral Pan',
+      thumbnailColor: '#3b2b1a',
+      characters: ['Brass Flywheel', 'Stoker Engineer'],
+      cameraSetup: {
+        angleName: 'Flywheel Medium',
+        focalLength: 35,
+        aperture: 2.8,
+        movementType: 'pan',
+        framingRule: 'golden-ratio',
+        cameraCoords: { x: 440, y: 275, z: -200 },
+        targetCoords: { x: 500, y: 275, z: 0 },
+        fov: 54,
+      },
+      decoupageNotes: {
+        visualIntent: 'Showcase mechanical gear/piston cadence and rising steam cadence.',
+        transition: 'dissolve',
+        lightingScheme: 'Amber industrial bounce on copper rivets',
+        soundCue: 'Rhythmic steam engine chug at steady tempo',
+        characterBlocking: 'Stoker inspects sight glass and valve wheel',
+      },
+    },
+    {
+      id: `sb-shot-3-${stamp}`,
+      shotNumber: 3,
+      title: 'Engineer Inspection & Lip-Sync Cue (01:00–01:30)',
+      shotType: 'Close-Up',
+      duration: 720,
+      action: 'Stoker checks temperature dial and warns of sudden coal surge inside firebox.',
+      dialogue: 'Hold steady! That firebox heat is climbing faster than schedule!',
+      cameraMove: 'Gentle Tracking Focus',
+      thumbnailColor: '#253342',
+      characters: ['Stoker Engineer', 'Pressure Gauge'],
+      cameraSetup: {
+        angleName: 'Engineer Close-Up',
+        focalLength: 50,
+        aperture: 2.0,
+        movementType: 'tracking',
+        framingRule: 'lead-room',
+        cameraCoords: { x: 640, y: 300, z: -150 },
+        targetCoords: { x: 680, y: 310, z: 0 },
+        fov: 40,
+      },
+      decoupageNotes: {
+        visualIntent: 'Foreground rigged character performance + lip-sync clarity.',
+        transition: 'match-cut',
+        lightingScheme: 'Contrast key light on visor and brass gauge dial',
+        soundCue: 'Dialogue + rising kettle hum underneath',
+        characterBlocking: 'Stoker leans toward boiler tank and gestures',
+      },
+    },
+    {
+      id: `sb-shot-4-${stamp}`,
+      shotNumber: 4,
+      title: 'Overpressure Crisis & Redline Gauge (01:30–02:00)',
+      shotType: 'Extreme Close-Up',
+      duration: 720,
+      action: 'Pressure gauge needle slams into red zone; boiler tank rattles with rapid steam vibration.',
+      dialogue: 'Needle is in the red! Open the brass relief valve now!',
+      cameraMove: 'Handheld Shaking Tension',
+      thumbnailColor: '#5c1d24',
+      characters: ['Pressure Gauge', 'Riveted Steam Boiler'],
+      cameraSetup: {
+        angleName: 'Redline Gauge ECU',
+        focalLength: 85,
+        aperture: 2.0,
+        movementType: 'handheld',
+        framingRule: 'center',
+        cameraCoords: { x: 480, y: 240, z: -120 },
+        targetCoords: { x: 480, y: 240, z: 0 },
+        fov: 28,
+      },
+      decoupageNotes: {
+        visualIntent: 'High-stakes cartoon vibration before pressure release.',
+        transition: 'whip-pan',
+        lightingScheme: 'Warm red firebox pulse over industrial shadows',
+        soundCue: 'Fast chug tempo + metallic rattle',
+        characterBlocking: 'Boiler shudders horizontally while flywheel spins rapidly',
+      },
+    },
+    {
+      id: `sb-shot-5-${stamp}`,
+      shotNumber: 5,
+      title: 'Safety Relief Valve Steam Blast (02:00–02:30)',
+      shotType: 'Wide',
+      duration: 720,
+      action: 'Top valve pops open cleanly, venting tall cartoon steam clouds as pressure drops back safely.',
+      dialogue: 'Relief valve clear! Pressure dropping right back into the green.',
+      cameraMove: 'Crane-Up With Steam Plume',
+      thumbnailColor: '#1f3640',
+      characters: ['Steam Plumes', 'Stoker Engineer'],
+      cameraSetup: {
+        angleName: 'Relief Valve Crane',
+        focalLength: 24,
+        aperture: 2.8,
+        movementType: 'crane-up',
+        framingRule: 'rule-of-thirds',
+        cameraCoords: { x: 480, y: 220, z: -240 },
+        targetCoords: { x: 480, y: 180, z: 0 },
+        fov: 72,
+      },
+      decoupageNotes: {
+        visualIntent: 'Release tension with big upward steam shapes and cool relief.',
+        transition: 'dissolve',
+        lightingScheme: 'High-key steam highlight against slate brick wall',
+        soundCue: 'Long hissing steam blast + cheerful cartoon brass chime',
+        characterBlocking: 'Stoker sighs in relief as boiler steadies',
+      },
+    },
+    {
+      id: `sb-shot-6-${stamp}`,
+      shotNumber: 6,
+      title: 'Steady Cruise & Brass Whistle Finale (02:30–03:00)',
+      shotType: 'Wide',
+      duration: 720,
+      action: 'Boiler purrs smoothly at nominal pressure and blows a celebratory closing steam whistle.',
+      dialogue: 'All gauges balanced — steam boiler running like clockwork.',
+      cameraMove: 'Smooth Dolly-Out Finale',
+      thumbnailColor: '#26303d',
+      characters: ['Riveted Steam Boiler', 'Stoker Engineer'],
+      cameraSetup: {
+        angleName: 'Closing Wide Finale',
+        focalLength: 35,
+        aperture: 4.0,
+        movementType: 'dolly-out',
+        framingRule: 'golden-ratio',
+        cameraCoords: { x: 480, y: 270, z: -230 },
+        targetCoords: { x: 480, y: 270, z: 0 },
+        fov: 54,
+      },
+      decoupageNotes: {
+        visualIntent: 'Balanced warm-amber & slate finale card.',
+        transition: 'fade-to-black',
+        lightingScheme: 'Golden workshop rim + clean title contrast',
+        soundCue: 'Closing double steam whistle & soft mechanical fade',
+        characterBlocking: 'Engineer salutes beside steady ticking boiler',
+      },
+    },
+  ];
+
+  const layers: Layer[] = [
+    {
+      id: `sb-backdrop-${stamp}`,
+      name: 'Boilerhouse Brick & Pipe Backdrop',
+      type: 'vector',
+      visible: true,
+      locked: true,
+      solo: false,
+      opacity: 1,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#4B6B9B',
+      width: 960,
+      height: 540,
+      gradientStops: ['#161a24', '#262120'],
+      vectorShapes: [
+        { d: 'M0,430 L960,430 L960,540 L0,540 Z', fill: '#191c22', opacity: 1 },
+        { d: 'M60,50 L90,50 L90,430 L60,430 Z', fill: '#2c3340', opacity: 0.9 },
+        { d: 'M850,40 L890,40 L890,430 L850,430 Z', fill: '#2c3340', opacity: 0.9 },
+        { d: 'M90,115 L850,115 L850,132 L90,132 Z', fill: '#3e4756', opacity: 0.85 },
+        { d: 'M140,210 L260,210 L260,224 L140,224 Z', fill: '#8f6b48', opacity: 0.7 },
+        { d: 'M620,210 L850,210 L850,224 L620,224 Z', fill: '#8f6b48', opacity: 0.7 },
+      ],
+      transform: { x: 480, y: 270, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 1 },
+      effects: [],
+      keyframes: {},
+    },
+    {
+      id: `sb-furnace-glow-${stamp}`,
+      name: 'Furnace Firebox Ember Glow',
+      type: 'shape',
+      shapeSubtype: 'circle',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 0.85,
+      blendMode: 'screen',
+      parentId: null,
+      colorTag: '#f59e0b',
+      fill: '#f97316',
+      stroke: '#fde68a',
+      strokeWidth: 0,
+      width: 190,
+      height: 110,
+      transform: { x: 430, y: 398, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 0.8 },
+      effects: [{ id: `eff-sb-fire-${stamp}`, name: 'Firebox Glow', type: 'glow', enabled: true, intensity: 0.95 }],
+      keyframes: {
+        opacity: [
+          { id: `sb-fo-0-${stamp}`, frame: 0, value: 0.2, interpolation: 'easeOut' },
+          { id: `sb-fo-1-${stamp}`, frame: 720, value: 0.75, interpolation: 'easeInOut' },
+          { id: `sb-fo-2-${stamp}`, frame: 2160, value: 0.92, interpolation: 'easeInOut' },
+          { id: `sb-fo-3-${stamp}`, frame: 2640, value: 1.0, interpolation: 'easeInOut' },
+          { id: `sb-fo-4-${stamp}`, frame: 3200, value: 0.65, interpolation: 'easeOut' },
+          { id: `sb-fo-5-${stamp}`, frame: 4320, value: 0.72, interpolation: 'linear' },
+        ],
+        scaleX: [
+          { id: `sb-fsx-0-${stamp}`, frame: 0, value: 0.8, interpolation: 'easeInOut' },
+          { id: `sb-fsx-1-${stamp}`, frame: 2520, value: 1.28, interpolation: 'easeInOut' },
+          { id: `sb-fsx-2-${stamp}`, frame: 3600, value: 0.95, interpolation: 'easeOut' },
+        ],
+      },
+    },
+    {
+      id: `sb-boiler-tank-${stamp}`,
+      name: 'Riveted Copper Steam Boiler',
+      type: 'vector',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 1,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#C9AD7D',
+      width: 340,
+      height: 360,
+      vectorShapes: [
+        // Chimney pipe
+        { d: 'M135,10 L195,10 L195,88 L135,88 Z', fill: '#353C46', stroke: '#8E97A6', strokeWidth: 2, opacity: 1 },
+        // Dome cap
+        { d: 'M70,120 C70,65 260,65 260,120 Z', fill: '#9f6b43', stroke: '#d6a679', strokeWidth: 3, opacity: 1 },
+        // Main boiler cylinder
+        { d: 'M65,115 L265,115 L265,305 L65,305 Z', fill: '#7c4f31', stroke: '#c79367', strokeWidth: 3, opacity: 1 },
+        // Boiler band straps
+        { d: 'M65,165 L265,165 L265,180 L65,180 Z', fill: '#353C46', opacity: 0.95 },
+        { d: 'M65,245 L265,245 L265,260 L65,260 Z', fill: '#353C46', opacity: 0.95 },
+        // Firebox door
+        { d: 'M122,265 L208,265 L208,305 L122,305 Z', fill: '#1f232b', stroke: '#f59e0b', strokeWidth: 2, opacity: 1 },
+        // Base brick stand
+        { d: 'M52,305 L278,305 L278,348 L52,348 Z', fill: '#472d28', stroke: '#734a41', strokeWidth: 2, opacity: 1 },
+      ],
+      transform: { x: 430, y: 270, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 1 },
+      effects: [{ id: `eff-sb-tank-${stamp}`, name: 'Boiler Shadow', type: 'dropShadow', enabled: true, intensity: 0.65 }],
+      keyframes: {
+        x: [
+          { id: `sb-tx-0-${stamp}`, frame: 0, value: 430, interpolation: 'linear' },
+          { id: `sb-tx-1-${stamp}`, frame: 2160, value: 430, interpolation: 'linear' },
+          { id: `sb-tx-2-${stamp}`, frame: 2280, value: 438, interpolation: 'easeInOut' },
+          { id: `sb-tx-3-${stamp}`, frame: 2400, value: 422, interpolation: 'easeInOut' },
+          { id: `sb-tx-4-${stamp}`, frame: 2520, value: 440, interpolation: 'easeInOut' },
+          { id: `sb-tx-5-${stamp}`, frame: 2640, value: 420, interpolation: 'easeInOut' },
+          { id: `sb-tx-6-${stamp}`, frame: 2880, value: 430, interpolation: 'easeOut' },
+          { id: `sb-tx-7-${stamp}`, frame: 4320, value: 430, interpolation: 'linear' },
+        ],
+        scaleY: [
+          { id: `sb-tsy-0-${stamp}`, frame: 0, value: 1, interpolation: 'easeInOut' },
+          { id: `sb-tsy-1-${stamp}`, frame: 2520, value: 1.05, interpolation: 'easeInOut' },
+          { id: `sb-tsy-2-${stamp}`, frame: 2940, value: 0.98, interpolation: 'easeOut' },
+          { id: `sb-tsy-3-${stamp}`, frame: 3600, value: 1, interpolation: 'easeInOut' },
+        ],
+      },
+    },
+    {
+      id: `sb-gauge-dial-${stamp}`,
+      name: 'Brass Pressure Gauge Housing',
+      type: 'shape',
+      shapeSubtype: 'circle',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 1,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#eab308',
+      fill: '#f8fafc',
+      stroke: '#ca8a04',
+      strokeWidth: 6,
+      width: 82,
+      height: 82,
+      transform: { x: 430, y: 205, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 1 },
+      effects: [],
+      keyframes: {},
+    },
+    {
+      id: `sb-gauge-needle-${stamp}`,
+      name: 'Pressure Gauge Needle',
+      type: 'shape',
+      shapeSubtype: 'rect',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 1,
+      blendMode: 'normal',
+      parentId: `sb-gauge-dial-${stamp}`,
+      colorTag: '#ef4444',
+      fill: '#dc2626',
+      stroke: '#ffffff',
+      strokeWidth: 0,
+      width: 6,
+      height: 34,
+      borderRadius: 3,
+      transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: -115, anchorX: 0.5, anchorY: 0.85, opacity: 1 },
+      effects: [],
+      keyframes: {
+        rotation: [
+          { id: `sb-gn-0-${stamp}`, frame: 0, value: -115, interpolation: 'easeInOut' },
+          { id: `sb-gn-1-${stamp}`, frame: 720, value: -35, interpolation: 'easeInOut' },
+          { id: `sb-gn-2-${stamp}`, frame: 1440, value: 5, interpolation: 'easeInOut' },
+          { id: `sb-gn-3-${stamp}`, frame: 2160, value: 65, interpolation: 'easeIn' },
+          { id: `sb-gn-4-${stamp}`, frame: 2640, value: 128, interpolation: 'easeInOut' },
+          { id: `sb-gn-5-${stamp}`, frame: 3120, value: 18, interpolation: 'easeOut' },
+          { id: `sb-gn-6-${stamp}`, frame: 4320, value: 12, interpolation: 'easeInOut' },
+        ],
+      },
+    },
+    {
+      id: `sb-flywheel-${stamp}`,
+      name: 'Brass Drive Flywheel',
+      type: 'shape',
+      shapeSubtype: 'star',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 1,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#C9AD7D',
+      fill: '#d97706',
+      stroke: '#fde68a',
+      strokeWidth: 3,
+      width: 108,
+      height: 108,
+      transform: { x: 235, y: 345, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 1 },
+      effects: [{ id: `eff-sb-fw-${stamp}`, name: 'Brass Shine', type: 'glow', enabled: true, intensity: 0.45 }],
+      keyframes: {
+        rotation: flywheelRotationKeys,
+      },
+    },
+    {
+      id: `sb-steam-plume-${stamp}`,
+      name: 'Relief Valve Steam Plumes',
+      type: 'shape',
+      shapeSubtype: 'circle',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 0.75,
+      blendMode: 'screen',
+      parentId: null,
+      colorTag: '#e2e8f0',
+      fill: '#e2e8f0',
+      stroke: '#ffffff',
+      strokeWidth: 0,
+      width: 96,
+      height: 74,
+      transform: { x: 430, y: 125, scaleX: 0.7, scaleY: 0.7, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 0.45 },
+      effects: [{ id: `eff-sb-steam-${stamp}`, name: 'Steam Soft Blur', type: 'blur', enabled: true, intensity: 0.55 }],
+      keyframes: {
+        y: steamPlumeYKeys,
+        opacity: steamPlumeOpacityKeys,
+        scaleX: [
+          { id: `sb-ssx-0-${stamp}`, frame: 0, value: 0.5, interpolation: 'easeOut' },
+          { id: `sb-ssx-1-${stamp}`, frame: 2880, value: 1.9, interpolation: 'easeOut' },
+          { id: `sb-ssx-2-${stamp}`, frame: 3600, value: 1.0, interpolation: 'easeInOut' },
+        ],
+        scaleY: [
+          { id: `sb-ssy-0-${stamp}`, frame: 0, value: 0.5, interpolation: 'easeOut' },
+          { id: `sb-ssy-1-${stamp}`, frame: 2880, value: 1.7, interpolation: 'easeOut' },
+          { id: `sb-ssy-2-${stamp}`, frame: 3600, value: 0.95, interpolation: 'easeInOut' },
+        ],
+      },
+    },
+    {
+      id: `sb-stoker-${stamp}`,
+      name: 'Stoker Engineer (Rigged + Lip-Sync)',
+      type: 'character',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 1,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#85AFA1',
+      transform: { x: 705, y: 342, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.8, opacity: 1 },
+      rig: {
+        bones: createBaseHumanoidBones('dialogue'),
+        joints: [],
+        activePose: 'dialogue',
+        currentPhoneme: 'M',
+        lipSyncTrack: makePhonemeTrack(),
+      },
+      effects: [],
+      keyframes: {
+        x: [
+          { id: `sb-cx-0-${stamp}`, frame: 0, value: 780, interpolation: 'easeOut' },
+          { id: `sb-cx-1-${stamp}`, frame: 600, value: 685, interpolation: 'easeInOut' },
+          { id: `sb-cx-2-${stamp}`, frame: 1440, value: 645, interpolation: 'easeInOut' },
+          { id: `sb-cx-3-${stamp}`, frame: 2280, value: 610, interpolation: 'easeInOut' },
+          { id: `sb-cx-4-${stamp}`, frame: 3000, value: 690, interpolation: 'easeOut' },
+          { id: `sb-cx-5-${stamp}`, frame: 4320, value: 710, interpolation: 'easeInOut' },
+        ],
+        y: [
+          { id: `sb-cy-0-${stamp}`, frame: 0, value: 342, interpolation: 'easeInOut' },
+          { id: `sb-cy-1-${stamp}`, frame: 2200, value: 332, interpolation: 'easeOut' },
+          { id: `sb-cy-2-${stamp}`, frame: 2880, value: 342, interpolation: 'easeInOut' },
+          { id: `sb-cy-3-${stamp}`, frame: 4000, value: 336, interpolation: 'easeInOut' },
+          { id: `sb-cy-4-${stamp}`, frame: 4320, value: 342, interpolation: 'easeOut' },
+        ],
+      },
+    },
+    {
+      id: `sb-title-card-${stamp}`,
+      name: 'Cartoon Title & Watermark Banner',
+      type: 'text',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 0.95,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#89A2CE',
+      text: 'STEAM BOILER CARTOON – DEMO (03:00)',
+      fontSize: 28,
+      fontFamily: 'Plus Jakarta Sans',
+      fontWeight: '800',
+      fill: '#E4E8EE',
+      stroke: '#4B6B9B',
+      strokeWidth: 1,
+      transform: { x: 480, y: 54, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 0.95 },
+      effects: [{ id: `eff-sb-txt-${stamp}`, name: 'Title Glow', type: 'glow', enabled: true, intensity: 0.45 }],
+      keyframes: {
+        opacity: [
+          { id: `sb-to-0-${stamp}`, frame: 0, value: 0, interpolation: 'easeOut' },
+          { id: `sb-to-1-${stamp}`, frame: 48, value: 0.95, interpolation: 'linear' },
+          { id: `sb-to-2-${stamp}`, frame: 4220, value: 0.95, interpolation: 'linear' },
+          { id: `sb-to-3-${stamp}`, frame: 4320, value: 0.2, interpolation: 'easeOut' },
+        ],
+      },
+    },
+  ];
+
+  const masterScene: Scene = {
+    id: `scene-steam-boiler-master-${stamp}`,
+    name: 'Steam Boiler Cartoon – Master (03:00)',
+    shots,
+    layers,
+    audioTracks: [
+      {
+        id: `sb-audio-chug-${stamp}`,
+        name: 'Boiler_Engine_Chug_SFX.wav',
+        volume: 0.8,
+        muted: false,
+        solo: false,
+        durationFrames: totalFrames,
+        offsetFrame: 0,
+        waveforms: makeSteamWave(totalFrames, 'chug'),
+      },
+      {
+        id: `sb-audio-score-${stamp}`,
+        name: 'Steam_Whistle_Cartoon_Score.wav',
+        volume: 0.68,
+        muted: false,
+        solo: false,
+        durationFrames: totalFrames,
+        offsetFrame: 0,
+        waveforms: makeSteamWave(totalFrames, 'score'),
+      },
+    ],
+    directorStyle: 'Classic Mechanical Cartoon Workshop',
+    atmosphere: {
+      lighting: 'golden-hour',
+      ambientColor: '#f59e0b',
+      fogDensity: 0.22,
+      vignette: 0.35,
+    },
+    lens: {
+      focalLength: 35,
+      aperture: 2.8,
+      depthOfField: false,
+    },
+  };
+
+  // Companion act scenes so Scene Reordering can be tested right away in Scene Manager
+  const act2Cut: Scene = {
+    ...JSON.parse(JSON.stringify(masterScene)),
+    id: `scene-steam-boiler-act2-${stamp}`,
+    name: 'Sequence 02 · Overpressure Crisis Cut',
+    shots: [JSON.parse(JSON.stringify(shots[3])), JSON.parse(JSON.stringify(shots[4]))].map((s, idx) => ({
+      ...s,
+      id: `${s.id}-seq2`,
+      shotNumber: idx + 1,
+    })),
+  };
+
+  const act3Finale: Scene = {
+    ...JSON.parse(JSON.stringify(masterScene)),
+    id: `scene-steam-boiler-finale-${stamp}`,
+    name: 'Sequence 03 · Whistle Finale Cut',
+    shots: [JSON.parse(JSON.stringify(shots[5]))].map((s) => ({
+      ...s,
+      id: `${s.id}-seq3`,
+      shotNumber: 1,
+    })),
+  };
+
+  return [masterScene, act2Cut, act3Finale];
+}
+
+// 240 real RMS audio envelope peaks extracted via ffmpeg from public/samples/caminandes3_llamigos.mp4 (02:30 / 3600f @ 24fps)
+const CAMINANDES3_RMS_BINS: number[] = [
+  0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.08, 0.15, 0.5, 0.29, 0.29, 0.25, 0.24, 0.25, 0.13, 0.06,
+  0.23, 0.06, 0.18, 0.27, 0.08, 0.06, 0.06, 0.11, 0.48, 0.31, 0.21, 0.1, 0.28, 0.29, 0.34, 0.19,
+  0.06, 0.06, 0.06, 0.06, 0.07, 0.06, 0.06, 0.16, 0.38, 0.34, 0.17, 0.26, 0.33, 0.26, 0.12, 0.07,
+  0.56, 0.39, 0.81, 0.7, 0.79, 0.84, 0.48, 0.21, 0.24, 0.3, 0.63, 0.72, 0.45, 0.49, 0.44, 0.79,
+  0.45, 0.57, 0.55, 0.7, 0.74, 0.71, 0.9, 0.38, 0.14, 0.12, 0.07, 0.06, 0.06, 0.06, 0.06, 0.06,
+  0.26, 0.13, 0.07, 0.3, 0.08, 0.17, 0.23, 0.25, 0.25, 0.76, 0.59, 0.53, 0.44, 0.31, 0.22, 0.17,
+  0.08, 0.06, 0.18, 0.14, 0.35, 0.13, 0.28, 0.26, 0.44, 0.57, 0.85, 1.0, 0.57, 0.8, 0.88, 0.4,
+  0.82, 0.53, 0.42, 0.49, 0.57, 0.55, 1.0, 0.86, 0.79, 0.7, 0.58, 0.53, 0.48, 0.7, 0.73, 0.2,
+  0.55, 0.6, 0.71, 0.63, 0.71, 0.61, 0.57, 0.6, 0.67, 0.8, 0.58, 0.47, 0.49, 0.34, 0.23, 0.3,
+  0.23, 0.38, 0.26, 0.48, 0.58, 0.6, 0.68, 0.6, 0.71, 0.6, 0.77, 0.5, 0.1, 0.06, 0.06, 0.06,
+  0.06, 0.06, 0.06, 0.06, 0.1, 0.18, 0.08, 0.09, 0.07, 0.06, 0.06, 0.09, 0.07, 0.06, 0.07, 0.07,
+  0.08, 0.07, 0.07, 0.09, 0.06, 0.06, 0.08, 0.1, 0.06, 0.42, 0.15, 0.07, 0.16, 0.09, 0.1, 0.09,
+  0.12, 0.11, 0.1, 0.1, 0.14, 0.07, 0.13, 0.22, 0.25, 0.27, 0.26, 0.32, 0.34, 0.35, 0.4, 0.4,
+  0.5, 0.38, 0.37, 0.56, 0.5, 0.43, 0.54, 0.3, 0.34, 0.26, 0.33, 0.35, 0.2, 0.09, 0.07, 0.64,
+  0.45, 0.6, 0.53, 0.59, 0.56, 0.45, 0.53, 0.47, 0.64, 0.53, 0.85, 0.54, 0.5, 0.46, 0.1, 0.06,
+];
+
+function expandBinsToFrames(bins: number[], totalFrames: number): number[] {
+  const out: number[] = new Array(totalFrames);
+  const lastBin = Math.max(0, bins.length - 1);
+  for (let f = 0; f < totalFrames; f++) {
+    const pos = (f / Math.max(1, totalFrames - 1)) * lastBin;
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(lastBin, i0 + 1);
+    const frac = pos - i0;
+    out[f] = Number((bins[i0] * (1 - frac) + bins[i1] * frac).toFixed(2));
+  }
+  return out;
+}
+
+function buildCaminandesOpenScenes(): Scene[] {
+  const stamp = Date.now();
+  const totalFrames = 3600; // 02:30 at 24 fps (verified from ffprobe duration=150.12s)
+
+  const shots: Shot[] = [
+    {
+      id: `cam3-shot-1-${stamp}`,
+      shotNumber: 1,
+      title: 'Snowy Ridge & Winter Berries (00:00–00:30)',
+      shotType: 'Wide',
+      duration: 732,
+      action: 'Koro the llama trots across Patagonian snow and spots the last hanging berry branch.',
+      dialogue: '',
+      cameraMove: 'Wide Alpine Establishing',
+      thumbnailColor: '#1f364d',
+      characters: ['Koro (Llama)'],
+      cameraSetup: {
+        angleName: 'Alpine Establishing',
+        focalLength: 24,
+        aperture: 4.0,
+        movementType: 'pan',
+        framingRule: 'rule-of-thirds',
+        cameraCoords: { x: 480, y: 270, z: -240 },
+        targetCoords: { x: 480, y: 270, z: 0 },
+        fov: 72,
+      },
+      decoupageNotes: {
+        visualIntent: 'Bright snow contrast against warm llama fleece.',
+        transition: 'fade-to-black',
+        lightingScheme: 'Crisp high-altitude winter daylight',
+        soundCue: 'Crunching snow footsteps & playful acoustic score',
+        characterBlocking: 'Koro enters center ridge eyeing frozen berries',
+      },
+    },
+    {
+      id: `cam3-shot-2-${stamp}`,
+      shotNumber: 2,
+      title: 'Penguin Rival Showdown on Ice (00:30–00:57)',
+      shotType: 'Medium',
+      duration: 626,
+      action: 'Magellanic penguin claims the berry bush, sparking slapstick tug-of-war on slippery ice.',
+      dialogue: '',
+      cameraMove: 'Fast Lateral Tracking',
+      thumbnailColor: '#22445e',
+      characters: ['Koro (Llama)', 'Oti (Penguin)'],
+      cameraSetup: {
+        angleName: 'Ice Ridge Two-Shot',
+        focalLength: 35,
+        aperture: 2.8,
+        movementType: 'tracking',
+        framingRule: 'golden-ratio',
+        cameraCoords: { x: 480, y: 270, z: -190 },
+        targetCoords: { x: 480, y: 270, z: 0 },
+        fov: 54,
+      },
+      decoupageNotes: {
+        visualIntent: 'Crisp comic timing between rival characters.',
+        transition: 'cut',
+        lightingScheme: 'Reflective snow bounce fill',
+        soundCue: 'Comedic squeaks and pizzicato strings',
+        characterBlocking: 'Face-off across berry branch',
+      },
+    },
+    {
+      id: `cam3-shot-3-${stamp}`,
+      shotNumber: 3,
+      title: 'Frozen River Chase & Slingshot (00:57–01:29)',
+      shotType: 'Medium',
+      duration: 785,
+      action: 'High-speed ice slide leads into elastic branch launch and slippery mid-air grab.',
+      dialogue: '',
+      cameraMove: 'Dynamic Whip & Dolly',
+      thumbnailColor: '#2d3b59',
+      characters: ['Koro (Llama)', 'Oti (Penguin)'],
+      cameraSetup: {
+        angleName: 'Frozen Chase Tracking',
+        focalLength: 35,
+        aperture: 2.8,
+        movementType: 'whip-pan',
+        framingRule: 'lead-room',
+        cameraCoords: { x: 480, y: 270, z: -180 },
+        targetCoords: { x: 480, y: 270, z: 0 },
+        fov: 54,
+      },
+      decoupageNotes: {
+        visualIntent: 'Keep momentum fluid across ice cracks.',
+        transition: 'whip-pan',
+        lightingScheme: 'Cool glacial cyan rim light',
+        soundCue: 'Ice skate whooshes & upbeat brass stings',
+        characterBlocking: 'Rapid left-to-right chase across river ledge',
+      },
+    },
+    {
+      id: `cam3-shot-4-${stamp}`,
+      shotNumber: 4,
+      title: 'Rolling Snowball & Cliff Chaos (01:29–01:55)',
+      shotType: 'Wide',
+      duration: 605,
+      action: 'Snowball momentum escalates across the hillside before colliding near the canyon edge.',
+      dialogue: '',
+      cameraMove: 'Crane Follow Downhill',
+      thumbnailColor: '#3a3052',
+      characters: ['Koro (Llama)', 'Oti (Penguin)'],
+      cameraSetup: {
+        angleName: 'Hillside Crane Wide',
+        focalLength: 24,
+        aperture: 2.8,
+        movementType: 'crane-down',
+        framingRule: 'rule-of-thirds',
+        cameraCoords: { x: 480, y: 230, z: -240 },
+        targetCoords: { x: 480, y: 290, z: 0 },
+        fov: 72,
+      },
+      decoupageNotes: {
+        visualIntent: 'Broad visual scale for avalanche climax.',
+        transition: 'dissolve',
+        lightingScheme: 'Overcast dramatic mountain sky',
+        soundCue: 'Rolling snow rumble & peak orchestral swell',
+        characterBlocking: 'Characters tumble toward ledge precipice',
+      },
+    },
+    {
+      id: `cam3-shot-5-${stamp}`,
+      shotNumber: 5,
+      title: 'Unlikely Llamigos & Finale (01:55–02:30)',
+      shotType: 'Wide',
+      duration: 852,
+      action: 'Former rivals team up to survive the ice ledge and walk off together into credits.',
+      dialogue: '',
+      cameraMove: 'Warm Pull-Back Finale',
+      thumbnailColor: '#253545',
+      characters: ['Koro (Llama)', 'Oti (Penguin)'],
+      cameraSetup: {
+        angleName: 'Finale Pull-Back',
+        focalLength: 35,
+        aperture: 4.0,
+        movementType: 'dolly-out',
+        framingRule: 'center',
+        cameraCoords: { x: 480, y: 270, z: -220 },
+        targetCoords: { x: 480, y: 270, z: 0 },
+        fov: 54,
+      },
+      decoupageNotes: {
+        visualIntent: 'Warm comedic payoff and Blender CC BY 3.0 end credits.',
+        transition: 'fade-to-black',
+        lightingScheme: 'Soft late-afternoon alpine glow',
+        soundCue: 'Warm closing guitar & upbeat end theme',
+        characterBlocking: 'Koro & Oti walk off shoulder to shoulder',
+      },
+    },
+  ];
+
+  const layers: Layer[] = [
+    {
+      id: `cam3-video-${stamp}`,
+      name: 'Caminandes 3: Llamigos (960×540 MP4 · CC BY 3.0)',
+      type: 'video',
+      videoSrc: '/samples/caminandes3_llamigos.mp4',
+      startFrame: 0,
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 1,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#85AFA1',
+      width: 960,
+      height: 540,
+      transform: { x: 480, y: 270, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 1 },
+      effects: [],
+      keyframes: {},
+    },
+    {
+      id: `cam3-credit-${stamp}`,
+      name: 'Attribution Overlay (Editable Text)',
+      type: 'text',
+      visible: true,
+      locked: false,
+      solo: false,
+      opacity: 0.9,
+      blendMode: 'normal',
+      parentId: null,
+      colorTag: '#89A2CE',
+      text: 'Caminandes 3: Llamigos — CC BY 3.0 (Blender Foundation)',
+      fontSize: 15,
+      fontFamily: 'Plus Jakarta Sans',
+      fontWeight: '600',
+      fill: '#E4E8EE',
+      stroke: '#141518',
+      strokeWidth: 3,
+      transform: { x: 480, y: 514, scaleX: 1, scaleY: 1, rotation: 0, anchorX: 0.5, anchorY: 0.5, opacity: 0.9 },
+      effects: [{ id: `eff-cam3-txt-${stamp}`, name: 'Subtle Drop Shadow', type: 'dropShadow', enabled: true, intensity: 0.7 }],
+      keyframes: {
+        opacity: [
+          { id: `cam3-to-0-${stamp}`, frame: 0, value: 0.95, interpolation: 'linear' },
+          { id: `cam3-to-1-${stamp}`, frame: 180, value: 0.95, interpolation: 'easeOut' },
+          { id: `cam3-to-2-${stamp}`, frame: 240, value: 0.0, interpolation: 'linear' },
+          { id: `cam3-to-3-${stamp}`, frame: 3420, value: 0.0, interpolation: 'easeIn' },
+          { id: `cam3-to-4-${stamp}`, frame: 3460, value: 0.95, interpolation: 'linear' },
+        ],
+      },
+    },
+  ];
+
+  const masterScene: Scene = {
+    id: `scene-caminandes3-master-${stamp}`,
+    name: 'Caminandes 3: Llamigos – Master (CC BY 3.0)',
+    shots,
+    layers,
+    audioTracks: [
+      {
+        id: `cam3-audio-main-${stamp}`,
+        name: 'Caminandes_3_Soundtrack_Stereo.mp3',
+        audioSrc: '/samples/caminandes3_llamigos.mp3',
+        volume: 0.85,
+        muted: false,
+        solo: false,
+        durationFrames: totalFrames,
+        offsetFrame: 0,
+        waveforms: expandBinsToFrames(CAMINANDES3_RMS_BINS, totalFrames),
+      },
+    ],
+    directorStyle: 'Blender Open Movie (3D Character Comedy)',
+    atmosphere: {
+      lighting: 'daylight-highkey',
+      ambientColor: '#89A2CE',
+      fogDensity: 0,
+      vignette: 0,
+    },
+    lens: {
+      focalLength: 35,
+      aperture: 2.8,
+      depthOfField: false,
+    },
+  };
+
+  const chaseClipScene: Scene = {
+    ...JSON.parse(JSON.stringify(masterScene)),
+    id: `scene-caminandes3-chase-${stamp}`,
+    name: 'Sequence 02 · Ice Ridge & River Chase Highlight',
+    shots: [JSON.parse(JSON.stringify(shots[1])), JSON.parse(JSON.stringify(shots[2]))].map((s, idx) => ({
+      ...s,
+      id: `${s.id}-cut2`,
+      shotNumber: idx + 1,
+    })),
+  };
+
+  const finaleClipScene: Scene = {
+    ...JSON.parse(JSON.stringify(masterScene)),
+    id: `scene-caminandes3-finale-${stamp}`,
+    name: 'Sequence 03 · Avalanche & Llamigos Finale',
+    shots: [JSON.parse(JSON.stringify(shots[3])), JSON.parse(JSON.stringify(shots[4]))].map((s, idx) => ({
+      ...s,
+      id: `${s.id}-cut3`,
+      shotNumber: idx + 1,
+    })),
+  };
+
+  return [masterScene, chaseClipScene, finaleClipScene];
+}
+
 export const SAMPLE_ANIMATIONS: SampleAnimationPreset[] = [
+  {
+    id: 'sample-caminandes3-open',
+    titleKey: 'sampleCaminandesTitle',
+    descKey: 'sampleCaminandesDesc',
+    categoryKey: 'sampleCatOpenCartoon',
+    durationFrames: 3600,
+    fps: 24,
+    accentColor: '#85AFA1',
+    licenseLabel: 'CC BY 3.0 · Blender Foundation',
+    buildScene: () => buildCaminandesOpenScenes()[0],
+    buildScenes: () => buildCaminandesOpenScenes(),
+  },
+  {
+    id: 'sample-steam-boiler-demo',
+    titleKey: 'sampleSteamBoilerTitle',
+    descKey: 'sampleSteamBoilerDesc',
+    categoryKey: 'sampleCatTestProject',
+    durationFrames: 4320,
+    fps: 24,
+    accentColor: '#C9AD7D',
+    buildScene: () => buildSteamBoilerCartoonScenes()[0],
+    buildScenes: () => buildSteamBoilerCartoonScenes(),
+  },
   {
     id: 'sample-parkour-bounce',
     titleKey: 'sampleBounceTitle',

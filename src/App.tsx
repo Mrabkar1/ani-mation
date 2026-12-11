@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   Project,
   Layer,
@@ -14,7 +14,9 @@ import {
   LayerTransform,
   InterpolationType,
   CharacterRig,
+  CameraData,
   Asset,
+  AudioTrack,
   Shot,
   Scene,
   SceneLens,
@@ -29,13 +31,18 @@ import { commandManager, ICommand } from './engine/commandManager';
 import { AiApplyResult, applyAiCommands } from './engine/aiCommands';
 import { applyPresetToLayer } from './engine/motionPresets';
 import { getInterpolatedLayerTransform } from './engine/animationEngine';
+import {
+  cutSceneFrameRange,
+  reorderScenesList,
+  splitShotsAtFrame,
+} from './engine/timelineEditor';
 import { ApiError, errorMessage } from './lib/api';
 import { buildAiContext } from './lib/aiContext';
 import { forgetSavedRef, loadSavedProject, saveProject } from './lib/projectStore';
 import { audioEngine } from './engine/audioEngine';
 import { useI18n } from './i18n/LanguageContext';
 
-// Components
+// Core Stage Components (immediately interactive on editor view)
 import { TopNavigation } from './components/layout/TopNavigation';
 import { StudioSidebar } from './components/layout/StudioSidebar';
 import { LeftToolPanel } from './components/layout/LeftToolPanel';
@@ -45,25 +52,57 @@ import { GraphEditor } from './components/graph/GraphEditor';
 import { LayersPanel } from './components/layers/LayersPanel';
 import { CharacterRigPanel } from './components/character/CharacterRigPanel';
 import { MotionPresetsPanel } from './components/motion/MotionPresetsPanel';
-import { StoryboardWorkspace } from './components/storyboard/StoryboardWorkspace';
-import { AiAssistantPanel } from './components/ai/AiAssistantPanel';
-import { SceneDirectorConsole } from './components/director/SceneDirectorConsole';
-import { AiDecoupageDirectorWorkspace } from './components/director/AiDecoupageDirectorWorkspace';
-import { SmartLensWorkspace } from './components/lens/SmartLensWorkspace';
-
-// Dedicated Multi-Page Views
-import { StudioOverviewPage } from './components/pages/StudioOverviewPage';
-import { StudioReportsPage } from './components/pages/StudioReportsPage';
-import { AiProductionPage } from './components/pages/AiProductionPage';
-import { AssetsLibraryPage } from './components/pages/AssetsLibraryPage';
-import { RenderExportPage } from './components/pages/RenderExportPage';
-import { StudioSettingsPage } from './components/pages/StudioSettingsPage';
-import { InfrastructureControlPage } from './components/pages/InfrastructureControlPage';
-import { ReverseEngineeringPage } from './components/pages/ReverseEngineeringPage';
-
-// Global Quick Overlay & Motion Stage
-import { CommandPalette } from './components/modals/CommandPalette';
 import { PageStageTransition } from './motion/motionPrimitives';
+
+// Lazy-loaded Heavy Multi-Page Workspaces, Modals & AI Panels for chunk splitting
+const StoryboardWorkspace = lazy(() =>
+  import('./components/storyboard/StoryboardWorkspace').then((m) => ({ default: m.StoryboardWorkspace }))
+);
+const AiAssistantPanel = lazy(() =>
+  import('./components/ai/AiAssistantPanel').then((m) => ({ default: m.AiAssistantPanel }))
+);
+const SceneDirectorConsole = lazy(() =>
+  import('./components/director/SceneDirectorConsole').then((m) => ({ default: m.SceneDirectorConsole }))
+);
+const AiDecoupageDirectorWorkspace = lazy(() =>
+  import('./components/director/AiDecoupageDirectorWorkspace').then((m) => ({
+    default: m.AiDecoupageDirectorWorkspace,
+  }))
+);
+const SmartLensWorkspace = lazy(() =>
+  import('./components/lens/SmartLensWorkspace').then((m) => ({ default: m.SmartLensWorkspace }))
+);
+const StudioOverviewPage = lazy(() =>
+  import('./components/pages/StudioOverviewPage').then((m) => ({ default: m.StudioOverviewPage }))
+);
+const StudioReportsPage = lazy(() =>
+  import('./components/pages/StudioReportsPage').then((m) => ({ default: m.StudioReportsPage }))
+);
+const AiProductionPage = lazy(() =>
+  import('./components/pages/AiProductionPage').then((m) => ({ default: m.AiProductionPage }))
+);
+const AssetsLibraryPage = lazy(() =>
+  import('./components/pages/AssetsLibraryPage').then((m) => ({ default: m.AssetsLibraryPage }))
+);
+const RenderExportPage = lazy(() =>
+  import('./components/pages/RenderExportPage').then((m) => ({ default: m.RenderExportPage }))
+);
+const StudioSettingsPage = lazy(() =>
+  import('./components/pages/StudioSettingsPage').then((m) => ({ default: m.StudioSettingsPage }))
+);
+const InfrastructureControlPage = lazy(() =>
+  import('./components/pages/InfrastructureControlPage').then((m) => ({
+    default: m.InfrastructureControlPage,
+  }))
+);
+const ReverseEngineeringPage = lazy(() =>
+  import('./components/pages/ReverseEngineeringPage').then((m) => ({
+    default: m.ReverseEngineeringPage,
+  }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/modals/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
 
 export default function App() {
   const [project, setProject] = useState<Project>(INITIAL_PROJECT);
@@ -202,13 +241,17 @@ export default function App() {
     project.scenes.find((s) => s.id === project.activeSceneId) || project.scenes[0];
   const activeLayer = activeScene.layers.find((l) => l.id === selectedLayerId) || null;
 
-  // Playback loop using requestAnimationFrame accumulator (supports 24fps through 120fps accurately)
+  // Playback loop using requestAnimationFrame accumulator (supports 24fps-120fps and playbackSpeed 0.25x-2x)
   useEffect(() => {
-    if (!project.isPlaying) return;
+    if (!project.isPlaying) {
+      audioEngine.pauseHtmlAudio();
+      return;
+    }
     let rafId = 0;
     let lastTime = performance.now();
     let accumulator = 0;
-    const frameInterval = 1000 / Math.max(1, project.fps);
+    const speed = Math.max(0.25, Math.min(2, project.playbackSpeed || 1));
+    const frameInterval = 1000 / Math.max(1, project.fps * speed);
 
     const tick = (now: number) => {
       const delta = Math.min(100, now - lastTime);
@@ -223,7 +266,16 @@ export default function App() {
           if (nextFrame > prev.workArea.end) {
             nextFrame = prev.loop ? prev.workArea.start : prev.workArea.end;
           }
-          return { ...prev, currentFrame: nextFrame };
+          const curScene =
+            prev.scenes.find((s) => s.id === prev.activeSceneId) || prev.scenes[0];
+          if (curScene) {
+            audioEngine.syncPlaybackFrame(nextFrame, prev.fps, curScene.audioTracks, speed);
+          }
+          return {
+            ...prev,
+            currentFrame: nextFrame,
+            isPlaying: !prev.loop && nextFrame >= prev.workArea.end ? false : prev.isPlaying,
+          };
         });
       }
       rafId = requestAnimationFrame(tick);
@@ -232,10 +284,12 @@ export default function App() {
     rafId = requestAnimationFrame(tick);
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      audioEngine.pauseHtmlAudio();
     };
-  }, [project.isPlaying, project.fps, project.loop, project.workArea]);
+  }, [project.isPlaying, project.fps, project.playbackSpeed, project.loop, project.workArea]);
 
   // Execute an action wrapped in the Command Pattern
+  const dragBeforeRef = useRef<Project | null>(null);
   const executeCommand = useCallback(
     (name: string, executeFn: () => void, undoFn: () => void) => {
       const cmd: ICommand = {
@@ -248,6 +302,27 @@ export default function App() {
       commandManager.execute(cmd);
     },
     []
+  );
+
+  const beginTransformSession = useCallback(() => {
+    if (!dragBeforeRef.current) {
+      dragBeforeRef.current = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    }
+  }, []);
+
+  const commitTransformSession = useCallback(
+    (label = 'Transform Layer') => {
+      const beforeSnapshot = dragBeforeRef.current;
+      dragBeforeRef.current = null;
+      if (!beforeSnapshot) return;
+      const afterSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+      executeCommand(
+        label,
+        () => setProject(afterSnapshot),
+        () => setProject(beforeSnapshot)
+      );
+    },
+    [executeCommand]
   );
 
   // Global Keyboard Shortcuts
@@ -320,10 +395,13 @@ export default function App() {
       if (k === 'y') setActiveTool('anchor');
       if (k === 'p') setActiveTool('pen');
       if (k === 'b') setActiveTool('brush');
+      if (k === 'n') setActiveTool('pencil');
+      if (k === 'e') setActiveTool('eraser');
       if (k === 'u') setActiveTool('shape');
       if (k === 't') setActiveTool('text');
       if (k === 'm') setActiveTool('mask');
       if (k === 'k') setActiveTool('bone');
+      if (k === 'c') setActiveTool('camera');
       if (k === 'h') setActiveTool('hand');
       if (k === 'z') setActiveTool('zoom');
     };
@@ -410,25 +488,32 @@ export default function App() {
   };
 
   const deleteKeyframe = (layerId: string, property: string, keyframeId: string) => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          layers: s.layers.map((l) => {
-            if (l.id !== layerId) return l;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Delete Keyframe (${property})`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
             return {
-              ...l,
-              keyframes: {
-                ...l.keyframes,
-                [property]: (l.keyframes[property] || []).filter((k) => k.id !== keyframeId),
-              },
+              ...s,
+              layers: s.layers.map((l) => {
+                if (l.id !== layerId) return l;
+                return {
+                  ...l,
+                  keyframes: {
+                    ...l.keyframes,
+                    [property]: (l.keyframes[property] || []).filter((k) => k.id !== keyframeId),
+                  },
+                };
+              }),
             };
           }),
-        };
-      }),
-    }));
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
   };
 
   const updateKeyframeInterpolation = (
@@ -437,53 +522,80 @@ export default function App() {
     keyframeId: string,
     interpolation: InterpolationType
   ) => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          layers: s.layers.map((l) => {
-            if (l.id !== layerId) return l;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Change Easing (${interpolation})`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
             return {
-              ...l,
-              keyframes: {
-                ...l.keyframes,
-                [property]: (l.keyframes[property] || []).map((k) =>
-                  k.id === keyframeId ? { ...k, interpolation } : k
-                ),
-              },
+              ...s,
+              layers: s.layers.map((l) => {
+                if (l.id !== layerId) return l;
+                return {
+                  ...l,
+                  keyframes: {
+                    ...l.keyframes,
+                    [property]: (l.keyframes[property] || []).map((k) =>
+                      k.id === keyframeId ? { ...k, interpolation } : k
+                    ),
+                  },
+                };
+              }),
             };
           }),
-        };
-      }),
-    }));
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
   };
 
   const toggleLayerVisibility = (layerId: string) => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          layers: s.layers.map((l) => (l.id === layerId ? { ...l, visible: !l.visible } : l)),
-        };
-      }),
-    }));
+    const target = activeScene.layers.find((l) => l.id === layerId);
+    if (!target) return;
+    const nextVisible = !target.visible;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Toggle Layer Visibility: ${target.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return {
+              ...s,
+              layers: s.layers.map((l) => (l.id === layerId ? { ...l, visible: nextVisible } : l)),
+            };
+          }),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
   };
 
   const toggleLayerLock = (layerId: string) => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          layers: s.layers.map((l) => (l.id === layerId ? { ...l, locked: !l.locked } : l)),
-        };
-      }),
-    }));
+    const target = activeScene.layers.find((l) => l.id === layerId);
+    if (!target) return;
+    const nextLocked = !target.locked;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Toggle Layer Lock: ${target.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return {
+              ...s,
+              layers: s.layers.map((l) => (l.id === layerId ? { ...l, locked: nextLocked } : l)),
+            };
+          }),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
   };
 
   const toggleLayerExpanded = (layerId: string) => {
@@ -502,48 +614,80 @@ export default function App() {
   };
 
   const toggleLayerSolo = (layerId: string) => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          layers: s.layers.map((l) => (l.id === layerId ? { ...l, solo: !l.solo } : l)),
-        };
-      }),
-    }));
+    const target = activeScene.layers.find((l) => l.id === layerId);
+    if (!target) return;
+    const nextSolo = !target.solo;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Toggle Layer Solo: ${target.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return {
+              ...s,
+              layers: s.layers.map((l) => (l.id === layerId ? { ...l, solo: nextSolo } : l)),
+            };
+          }),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
   };
 
   const updateLayer = (layerId: string, updates: Partial<Layer>) => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          layers: s.layers.map((l) => (l.id === layerId ? { ...l, ...updates } : l)),
-        };
-      }),
-    }));
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Update Layer Properties`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return {
+              ...s,
+              layers: s.layers.map((l) => (l.id === layerId ? { ...l, ...updates } : l)),
+            };
+          }),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
   };
 
   const deleteLayer = (layerId: string) => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return {
-          ...s,
-          layers: s.layers.filter((l) => l.id !== layerId),
-        };
-      }),
-    }));
-    if (selectedLayerId === layerId) setSelectedLayerId(null);
+    const target = activeScene.layers.find((l) => l.id === layerId);
+    if (!target) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
+    executeCommand(
+      `Delete Layer: ${target.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return {
+              ...s,
+              layers: s.layers.filter((l) => l.id !== layerId),
+            };
+          }),
+        }));
+        if (selectedLayerId === layerId) setSelectedLayerId(null);
+      },
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
+    );
   };
 
   const duplicateLayer = (layerId: string) => {
     const target = activeScene.layers.find((l) => l.id === layerId);
     if (!target) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
     const dup: Layer = {
       ...JSON.parse(JSON.stringify(target)),
       id: `layer-${Date.now()}`,
@@ -554,31 +698,73 @@ export default function App() {
         y: target.transform.y + 30,
       },
     };
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return { ...s, layers: [dup, ...s.layers] };
-      }),
-    }));
-    setSelectedLayerId(dup.id);
+    executeCommand(
+      `Duplicate Layer: ${target.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return { ...s, layers: [dup, ...s.layers] };
+          }),
+        }));
+        setSelectedLayerId(dup.id);
+      },
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
+    );
   };
 
   const reorderLayer = (layerId: string, direction: 'up' | 'down') => {
-    setProject((prev) => ({
-      ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        const idx = s.layers.findIndex((l) => l.id === layerId);
-        if (idx === -1) return s;
-        const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-        if (targetIdx < 0 || targetIdx >= s.layers.length) return s;
-        const newLayers = [...s.layers];
-        const [moved] = newLayers.splice(idx, 1);
-        newLayers.splice(targetIdx, 0, moved);
-        return { ...s, layers: newLayers };
-      }),
-    }));
+    const idx = activeScene.layers.findIndex((l) => l.id === layerId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= activeScene.layers.length) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Reorder Layer ${direction}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            const curIdx = s.layers.findIndex((l) => l.id === layerId);
+            if (curIdx === -1) return s;
+            const nextIdx = direction === 'up' ? curIdx - 1 : curIdx + 1;
+            if (nextIdx < 0 || nextIdx >= s.layers.length) return s;
+            const newLayers = [...s.layers];
+            const [moved] = newLayers.splice(curIdx, 1);
+            newLayers.splice(nextIdx, 0, moved);
+            return { ...s, layers: newLayers };
+          }),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const addCustomLayer = (newL: Layer, label?: string) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
+    executeCommand(
+      label || `Add Layer: ${newL.name}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return { ...s, layers: [newL, ...s.layers] };
+          }),
+        }));
+        setSelectedLayerId(newL.id);
+      },
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
+    );
   };
 
   const addLayer = (type: any) => {
@@ -615,14 +801,14 @@ export default function App() {
       keyframes: {},
     };
 
+    addCustomLayer(newL, `Add ${type} Layer`);
+  };
+
+  const updateCameraTransform = (updates: Partial<CameraData>) => {
     setProject((prev) => ({
       ...prev,
-      scenes: prev.scenes.map((s) => {
-        if (s.id !== prev.activeSceneId) return s;
-        return { ...s, layers: [newL, ...s.layers] };
-      }),
+      camera: { ...prev.camera, ...updates },
     }));
-    setSelectedLayerId(newL.id);
   };
 
   // Character Rig Handlers
@@ -643,8 +829,7 @@ export default function App() {
     }));
   };
 
-  const updateBoneAngle = (boneId: string, angle: number) => {
-    if (!selectedLayerId) return;
+  const updateLayerBoneAngle = (layerId: string, boneId: string, angle: number) => {
     setProject((prev) => ({
       ...prev,
       scenes: prev.scenes.map((s) => {
@@ -652,7 +837,7 @@ export default function App() {
         return {
           ...s,
           layers: s.layers.map((l) => {
-            if (l.id !== selectedLayerId || !l.rig) return l;
+            if (l.id !== layerId || !l.rig) return l;
             return {
               ...l,
               rig: {
@@ -664,6 +849,112 @@ export default function App() {
         };
       }),
     }));
+  };
+
+  const updateBoneAngle = (boneId: string, angle: number) => {
+    if (!selectedLayerId) return;
+    updateLayerBoneAngle(selectedLayerId, boneId, angle);
+  };
+
+  const emitParticleBurst = ({
+    emissionRate,
+    velocitySpread,
+    color,
+    startFrame,
+  }: {
+    emissionRate: number;
+    velocitySpread: number;
+    color: string;
+    startFrame: number;
+  }) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
+    const count = Math.max(4, Math.min(12, Math.round(emissionRate / 25)));
+    const originX = activeLayer ? activeLayer.transform.x : projectRef.current.width / 2;
+    const originY = activeLayer ? activeLayer.transform.y : projectRef.current.height / 2;
+    const spreadRad = (velocitySpread * Math.PI) / 180;
+    const baseDir = -Math.PI / 2;
+    const stamp = Date.now();
+    const duration = 28;
+
+    const particles: Layer[] = Array.from({ length: count }).map((_, idx) => {
+      const ratio = count === 1 ? 0.5 : idx / (count - 1);
+      const angle = baseDir - spreadRad / 2 + ratio * spreadRad;
+      const dist = 90 + ((idx * 37) % 140);
+      const size = 10 + ((idx * 7) % 14);
+      const endX = Math.round(originX + Math.cos(angle) * dist);
+      const endY = Math.round(originY + Math.sin(angle) * dist);
+      return {
+        id: `particle-${stamp}-${idx}`,
+        name: `Particle #${idx + 1}`,
+        type: 'shape',
+        visible: true,
+        locked: false,
+        solo: false,
+        opacity: 1,
+        blendMode: 'screen',
+        parentId: null,
+        colorTag: color,
+        fill: color,
+        stroke: '#ffffff',
+        strokeWidth: 1,
+        shapeSubtype: idx % 3 === 0 ? 'star' : 'circle',
+        width: size,
+        height: size,
+        transform: {
+          x: originX,
+          y: originY,
+          scaleX: 0.4,
+          scaleY: 0.4,
+          rotation: 0,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          opacity: 0,
+        },
+        effects: [{ id: `eff-${stamp}-${idx}`, name: 'Particle Glow', type: 'glow', enabled: true, intensity: 0.7 }],
+        keyframes: {
+          x: [
+            { id: `px1-${stamp}-${idx}`, frame: startFrame, value: originX, interpolation: 'easeOut' },
+            { id: `px2-${stamp}-${idx}`, frame: startFrame + duration, value: endX, interpolation: 'easeOut' },
+          ],
+          y: [
+            { id: `py1-${stamp}-${idx}`, frame: startFrame, value: originY, interpolation: 'easeOut' },
+            { id: `py2-${stamp}-${idx}`, frame: startFrame + duration, value: endY, interpolation: 'easeOut' },
+          ],
+          scaleX: [
+            { id: `psx1-${stamp}-${idx}`, frame: startFrame, value: 0.35, interpolation: 'easeOut' },
+            { id: `psx2-${stamp}-${idx}`, frame: startFrame + 6, value: 1.25, interpolation: 'easeOut' },
+            { id: `psx3-${stamp}-${idx}`, frame: startFrame + duration, value: 0.1, interpolation: 'easeIn' },
+          ],
+          scaleY: [
+            { id: `psy1-${stamp}-${idx}`, frame: startFrame, value: 0.35, interpolation: 'easeOut' },
+            { id: `psy2-${stamp}-${idx}`, frame: startFrame + 6, value: 1.25, interpolation: 'easeOut' },
+            { id: `psy3-${stamp}-${idx}`, frame: startFrame + duration, value: 0.1, interpolation: 'easeIn' },
+          ],
+          opacity: [
+            { id: `po1-${stamp}-${idx}`, frame: startFrame, value: 1, interpolation: 'linear' },
+            { id: `po2-${stamp}-${idx}`, frame: startFrame + duration, value: 0, interpolation: 'easeOut' },
+          ],
+        },
+      };
+    });
+
+    executeCommand(
+      `Emit Particle Burst (${count} particles)`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) =>
+            s.id === prev.activeSceneId ? { ...s, layers: [...particles, ...s.layers] } : s
+          ),
+        }));
+        if (particles[0]) setSelectedLayerId(particles[0].id);
+      },
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
+    );
   };
 
   // Motion Preset Application
@@ -916,8 +1207,105 @@ export default function App() {
     return targetLayer.name;
   };
 
-  // Add asset from library to scene
+  // Add asset from library to scene (supports video, audio, image, character, prop)
   const addAssetToScene = (asset: Asset) => {
+    if (asset.type === 'audio') {
+      const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+      const track: AudioTrack = {
+        id: `audio-${Date.now()}`,
+        name: asset.name,
+        volume: 0.85,
+        muted: false,
+        solo: false,
+        durationFrames: projectRef.current.totalFrames,
+        offsetFrame: 0,
+        audioSrc: asset.dataUrl,
+        waveforms: Array.from({ length: Math.max(120, projectRef.current.totalFrames) }, (_, i) =>
+          Number((0.25 + Math.abs(Math.sin(i * 0.25)) * 0.65).toFixed(2))
+        ),
+      };
+      executeCommand(
+        `Add Audio Track: ${asset.name}`,
+        () => {
+          setProject((prev) => ({
+            ...prev,
+            scenes: prev.scenes.map((s) =>
+              s.id === prev.activeSceneId
+                ? { ...s, audioTracks: [...s.audioTracks, track] }
+                : s
+            ),
+          }));
+        },
+        () => setProject(beforeSnapshot)
+      );
+      return;
+    }
+
+    if (asset.type === 'video' && asset.dataUrl) {
+      const videoLayer: Layer = {
+        id: `layer-vid-${Date.now()}`,
+        name: asset.name,
+        type: 'video',
+        visible: true,
+        locked: false,
+        solo: false,
+        opacity: 1,
+        blendMode: 'normal',
+        parentId: null,
+        colorTag: '#06b6d4',
+        videoSrc: asset.dataUrl,
+        startFrame: 0,
+        width: asset.dimensions?.width || 640,
+        height: asset.dimensions?.height || 360,
+        transform: {
+          x: projectRef.current.width / 2,
+          y: projectRef.current.height / 2,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          opacity: 1,
+        },
+        effects: [],
+        keyframes: {},
+      };
+      addCustomLayer(videoLayer, `Import Video Layer: ${asset.name}`);
+      return;
+    }
+
+    if (asset.type === 'image' && asset.dataUrl) {
+      const imgLayer: Layer = {
+        id: `layer-img-${Date.now()}`,
+        name: asset.name,
+        type: 'raster',
+        visible: true,
+        locked: false,
+        solo: false,
+        opacity: 1,
+        blendMode: 'normal',
+        parentId: null,
+        colorTag: '#85AFA1',
+        imageSrc: asset.dataUrl,
+        width: asset.dimensions?.width || 360,
+        height: asset.dimensions?.height || 240,
+        transform: {
+          x: projectRef.current.width / 2,
+          y: projectRef.current.height / 2,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          opacity: 1,
+        },
+        effects: [],
+        keyframes: {},
+      };
+      addCustomLayer(imgLayer, `Add Image Layer: ${asset.name}`);
+      return;
+    }
+
     addLayer(asset.type === 'character' ? 'character' : 'shape');
   };
 
@@ -992,6 +1380,8 @@ export default function App() {
   };
 
   const addScene = (name?: string) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
     const sceneId = `scene-${Date.now()}`;
     const newScene: Scene = {
       id: sceneId,
@@ -1031,14 +1421,20 @@ export default function App() {
           scenes: [...prev.scenes, newScene],
           activeSceneId: sceneId,
         }));
+        setSelectedLayerId(newScene.layers[0]?.id || null);
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
     );
   };
 
   const duplicateScene = (sceneId: string) => {
     const target = project.scenes.find((s) => s.id === sceneId);
     if (!target) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
     const newId = `scene-${Date.now()}`;
     const dup: Scene = {
       ...JSON.parse(JSON.stringify(target)),
@@ -1054,12 +1450,17 @@ export default function App() {
           activeSceneId: newId,
         }));
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
     );
   };
 
   const deleteScene = (sceneId: string) => {
     if (project.scenes.length <= 1) return;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
     executeCommand(
       `Delete Scene`,
       () => {
@@ -1072,7 +1473,10 @@ export default function App() {
           };
         });
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
     );
   };
 
@@ -1081,6 +1485,105 @@ export default function App() {
       ...prev,
       scenes: prev.scenes.map((s) => (s.id === sceneId ? { ...s, ...updates } : s)),
     }));
+  };
+
+  const reorderScene = (sceneId: string, direction: 'up' | 'down') => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Reorder Scene (${direction})`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: reorderScenesList(prev.scenes, sceneId, direction),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const handleSplitShotAtFrame = (frame: number) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Split Shot at Frame ${frame}`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) =>
+            s.id === prev.activeSceneId ? { ...s, shots: splitShotsAtFrame(s.shots, frame) } : s
+          ),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const handleCutWorkAreaRange = () => {
+    const cur = projectRef.current;
+    const targetScene = cur.scenes.find((s) => s.id === cur.activeSceneId) || cur.scenes[0];
+    if (!targetScene) return;
+    const res = cutSceneFrameRange(
+      targetScene,
+      cur.totalFrames,
+      cur.workArea.start,
+      cur.workArea.end
+    );
+    if (res.cutFrames <= 0) return;
+
+    const beforeSnapshot = JSON.parse(JSON.stringify(cur)) as Project;
+    executeCommand(
+      `Cut Timeline Section (${res.cutFrames}f)`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          totalFrames: res.totalFrames,
+          workArea: { start: 0, end: res.totalFrames },
+          currentFrame: Math.min(prev.currentFrame, res.totalFrames),
+          scenes: prev.scenes.map((s) => (s.id === targetScene.id ? res.scene : s)),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const handleUpdateAudioTrack = (trackId: string, updates: Partial<AudioTrack>) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Update Audio Track`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) =>
+            s.id === prev.activeSceneId
+              ? {
+                  ...s,
+                  audioTracks: s.audioTracks.map((tr) =>
+                    tr.id === trackId ? { ...tr, ...updates } : tr
+                  ),
+                }
+              : s
+          ),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const handleDeleteAudioTrack = (trackId: string) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Delete Audio Track`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) =>
+            s.id === prev.activeSceneId
+              ? { ...s, audioTracks: s.audioTracks.filter((tr) => tr.id !== trackId) }
+              : s
+          ),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
   };
 
   const handleUpdateSceneLens = (nextLens: SceneLens, summary = 'Update Smart Lens') => {
@@ -1174,7 +1677,12 @@ export default function App() {
   ) => {
     const preset = SAMPLE_ANIMATIONS.find((item) => item.id === sampleId);
     if (!preset) return;
-    const newScene = preset.buildScene();
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
+    const prevWorkspace = activeWorkspace;
+    const builtScenes = preset.buildScenes ? preset.buildScenes() : [preset.buildScene()];
+    const newScene = builtScenes[0];
+    if (!newScene) return;
     const firstEditable =
       newScene.layers.find((l) => l.type === 'character') ||
       newScene.layers.find((l) => !l.locked) ||
@@ -1186,25 +1694,35 @@ export default function App() {
         setProject((prev) => ({
           ...prev,
           fps: preset.fps,
+          playbackSpeed: 1,
           totalFrames: preset.durationFrames,
           workArea: { start: 0, end: preset.durationFrames },
           currentFrame: 0,
           isPlaying: targetWorkspace !== 'render',
-          scenes: [...prev.scenes, newScene],
+          scenes: [...prev.scenes, ...builtScenes],
           activeSceneId: newScene.id,
         }));
         setSelectedLayerId(firstEditable?.id || null);
         setIsGraphEditorOpen(false);
         setActiveWorkspace(targetWorkspace);
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+        setActiveWorkspace(prevWorkspace);
+      }
     );
   };
 
   const handleImportAllSamples = () => {
-    const builtScenes = SAMPLE_ANIMATIONS.map((s) => s.buildScene());
+    const builtScenes = SAMPLE_ANIMATIONS.flatMap((s) =>
+      s.buildScenes ? s.buildScenes() : [s.buildScene()]
+    );
     const firstScene = builtScenes[0];
     if (!firstScene) return;
+    const firstPresetFrames = SAMPLE_ANIMATIONS[0]?.durationFrames || 120;
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    const prevSelected = selectedLayerId;
     const firstEditable =
       firstScene.layers.find((l) => l.type === 'character') ||
       firstScene.layers.find((l) => !l.locked) ||
@@ -1215,8 +1733,8 @@ export default function App() {
       () => {
         setProject((prev) => ({
           ...prev,
-          totalFrames: 120,
-          workArea: { start: 0, end: 120 },
+          totalFrames: firstPresetFrames,
+          workArea: { start: 0, end: firstPresetFrames },
           currentFrame: 0,
           isPlaying: false,
           scenes: [...prev.scenes, ...builtScenes],
@@ -1224,7 +1742,10 @@ export default function App() {
         }));
         setSelectedLayerId(firstEditable?.id || null);
       },
-      () => {}
+      () => {
+        setProject(beforeSnapshot);
+        setSelectedLayerId(prevSelected);
+      }
     );
   };
 
@@ -1508,376 +2029,434 @@ export default function App() {
 
         {/* Active Dedicated Page */}
         <main className="flex-1 flex overflow-hidden min-w-0">
-          <PageStageTransition pageKey={isProductionStagePage ? 'production-stage' : activeWorkspace}>
-            {activeWorkspace === 'overview' && (
-            <StudioOverviewPage
-              project={project}
-              activeScene={activeScene}
-              onSelectScene={selectScene}
-              onAddScene={addScene}
-              onDuplicateScene={duplicateScene}
-              onDeleteScene={deleteScene}
-              onNavigate={setActiveWorkspace}
-              onLoadSampleAnimation={handleLoadSampleAnimation}
-              onImportAllSamples={handleImportAllSamples}
-            />
-          )}
-
-          {activeWorkspace === 'reports' && (
-            <StudioReportsPage
-              project={project}
-              activeScene={activeScene}
-              onSelectScene={selectScene}
-              onSyncTimelineToShots={syncTimelineToShots}
-              onNavigate={setActiveWorkspace}
-            />
-          )}
-
-          {activeWorkspace === 'decoupage' && (
-            <AiDecoupageDirectorWorkspace
-              project={project}
-              activeScene={activeScene}
-              fps={project.fps}
-              currentFrame={project.currentFrame}
-              isPlaying={project.isPlaying}
-              selectedLayerName={activeLayer?.name || null}
-              onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
-              onSeekFrame={(frame) =>
-                setProject((p) => ({
-                  ...p,
-                  currentFrame: Math.max(0, Math.min(p.totalFrames, frame)),
-                }))
-              }
-              onSelectScene={selectScene}
-              onAddScene={addScene}
-              onUpdateScene={updateScene}
-              onAddShot={addShot}
-              onUpdateShot={updateShot}
-              onDeleteShot={deleteShot}
-              onDuplicateShot={duplicateShot}
-              onReorderShot={reorderShot}
-              onSyncTimelineToShots={syncTimelineToShots}
-              onBakeShotCameraMove={bakeShotCameraMove}
-              onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
-              onOpenSmartLens={() => setActiveWorkspace('lens')}
-              onApplyDecoupageToScene={handleApplyDecoupageToScene}
-            />
-          )}
-
-          {activeWorkspace === 'lens' && (
-            <SmartLensWorkspace
-              sessionId={reSessionId}
-              activeScene={activeScene}
-              camera={project.camera}
-              currentFrame={project.currentFrame}
-              totalFrames={project.totalFrames}
-              canvasWidth={project.width}
-              canvasHeight={project.height}
-              isPlaying={project.isPlaying}
-              onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
-              onUpdateSceneLens={handleUpdateSceneLens}
-              onApplyPredictivePatch={handleApplyPredictiveLensPatch}
-            />
-          )}
-
-          {activeWorkspace === 'storyboard' && (
-            <StoryboardWorkspace
-              shots={activeScene.shots}
-              onAddShot={addShot}
-              onUpdateShot={updateShot}
-              onDeleteShot={deleteShot}
-              onDuplicateShot={duplicateShot}
-              fps={project.fps}
-            />
-          )}
-
-          {activeWorkspace === 'ai-studio' && (
-            <AiProductionPage
-              project={project}
-              activeScene={activeScene}
-              activeLayer={activeLayer}
-              currentFrame={project.currentFrame}
-              onExecuteCommands={executeAiCommands}
-              onImportStoryboardShots={handleImportStoryboardShots}
-              onAddGeneratedLayer={handleAddGeneratedLayer}
-              onApplyLipSyncKeyframes={handleApplyLipSyncKeyframes}
-              onUpdateScene={updateScene}
-              onAddScene={addScene}
-            />
-          )}
-
-          {activeWorkspace === 'reverse-engineering' && (
-            <ReverseEngineeringPage
-              sessionId={reSessionId}
-              activeJob={activeReJob}
-              onJobChange={setActiveReJob}
-              activeScene={activeScene}
-              activeLayer={activeLayer}
-              onSaveCharacterAsset={handleSaveReCharacterAsset}
-              onSendLayersToEditor={handleSendReLayersToEditor}
-              onApplyMotionToSelectedLayer={handleApplyReMotionToSelectedLayer}
-              onCreateSceneFromReanimation={handleCreateSceneFromReanimation}
-            />
-          )}
-
-          {activeWorkspace === 'assets' && (
-            <AssetsLibraryPage
-              assets={project.assets}
-              audioTracks={activeScene.audioTracks}
-              onAddAssetToScene={(asset) => {
-                addAssetToScene(asset);
-                setActiveWorkspace('animation');
-              }}
-              onImportAsset={(asset) => {
-                setProject((p) => ({ ...p, assets: [asset, ...p.assets] }));
-                addAssetToScene(asset);
-              }}
-              onLoadProjectJson={(data) => {
-                if (data.scenes && data.name) {
-                  setProject(data);
-                }
-              }}
-            />
-          )}
-
-          {activeWorkspace === 'render' && (
-            <RenderExportPage
-              project={project}
-              activeScene={activeScene}
-              onUpdateOutputProfile={handleUpdateOutputProfile}
-            />
-          )}
-
-          {activeWorkspace === 'infra' && <InfrastructureControlPage />}
-
-          {activeWorkspace === 'settings' && (
-            <StudioSettingsPage
-              project={project}
-              onUpdateProjectSpecs={(updates) =>
-                setProject((prev) => ({
-                  ...prev,
-                  ...updates,
-                  settings: updates.fps
-                    ? { ...prev.settings, fps: updates.fps as FrameRatePreset }
-                    : prev.settings,
-                  workArea: updates.totalFrames
-                    ? { start: prev.workArea.start, end: updates.totalFrames }
-                    : prev.workArea,
-                }))
-              }
-              onNavigate={setActiveWorkspace}
-            />
-          )}
-
-          {/* Focused Production Stage (Animation / Rigging / Motion & Curves) */}
-          {isProductionStagePage && (
-            <div className="flex flex-1 overflow-hidden min-w-0">
-              {showDrawingTools && (
-                <LeftToolPanel
-                  activeTool={activeTool}
-                  onSelectTool={setActiveTool}
-                  activeShapeSubtype={activeShapeSubtype}
-                  onSelectShapeSubtype={setActiveShapeSubtype}
-                  fillColor={fillColor}
-                  strokeColor={strokeColor}
-                  strokeWidth={strokeWidth}
-                  onChangeFillColor={setFillColor}
-                  onChangeStrokeColor={setStrokeColor}
-                  onChangeStrokeWidth={setStrokeWidth}
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center bg-[#202329] text-xs text-[#9DA5B4]">
+                Loading workspace...
+              </div>
+            }
+          >
+            <PageStageTransition pageKey={isProductionStagePage ? 'production-stage' : activeWorkspace}>
+              {activeWorkspace === 'overview' && (
+                <StudioOverviewPage
+                  project={project}
+                  activeScene={activeScene}
+                  onSelectScene={selectScene}
+                  onAddScene={addScene}
+                  onDuplicateScene={duplicateScene}
+                  onDeleteScene={deleteScene}
+                  onReorderScene={reorderScene}
+                  onNavigate={setActiveWorkspace}
+                  onLoadSampleAnimation={handleLoadSampleAnimation}
+                  onImportAllSamples={handleImportAllSamples}
                 />
               )}
 
-              <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-                <CanvasViewport
-                  layers={activeScene.layers}
-                  selectedLayerId={selectedLayerId}
-                  onSelectLayer={setSelectedLayerId}
+              {activeWorkspace === 'reports' && (
+                <StudioReportsPage
+                  project={project}
+                  activeScene={activeScene}
+                  onSelectScene={selectScene}
+                  onSyncTimelineToShots={syncTimelineToShots}
+                  onNavigate={setActiveWorkspace}
+                />
+              )}
+
+              {activeWorkspace === 'decoupage' && (
+                <AiDecoupageDirectorWorkspace
+                  project={project}
+                  activeScene={activeScene}
+                  fps={project.fps}
+                  currentFrame={project.currentFrame}
+                  isPlaying={project.isPlaying}
+                  selectedLayerName={activeLayer?.name || null}
+                  onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
+                  onSeekFrame={(frame) =>
+                    setProject((p) => ({
+                      ...p,
+                      currentFrame: Math.max(0, Math.min(p.totalFrames, frame)),
+                    }))
+                  }
+                  onSelectScene={selectScene}
+                  onAddScene={addScene}
+                  onUpdateScene={updateScene}
+                  onAddShot={addShot}
+                  onUpdateShot={updateShot}
+                  onDeleteShot={deleteShot}
+                  onDuplicateShot={duplicateShot}
+                  onReorderShot={reorderShot}
+                  onSyncTimelineToShots={syncTimelineToShots}
+                  onBakeShotCameraMove={bakeShotCameraMove}
+                  onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
+                  onOpenSmartLens={() => setActiveWorkspace('lens')}
+                  onApplyDecoupageToScene={handleApplyDecoupageToScene}
+                />
+              )}
+
+              {activeWorkspace === 'lens' && (
+                <SmartLensWorkspace
+                  sessionId={reSessionId}
+                  activeScene={activeScene}
+                  camera={project.camera}
                   currentFrame={project.currentFrame}
                   totalFrames={project.totalFrames}
                   canvasWidth={project.width}
                   canvasHeight={project.height}
-                  activeTool={activeTool}
-                  camera={project.camera}
-                  onUpdateLayerTransform={updateLayerTransform}
-                  onionSkinEnabled={onionSkinEnabled}
-                  onToggleOnionSkin={() => setOnionSkinEnabled((prev) => !prev)}
-                  showGrid={showGrid}
-                  onToggleGrid={() => setShowGrid((prev) => !prev)}
-                  showGuides={showGuides}
-                  onToggleGuides={() => setShowGuides((prev) => !prev)}
-                  showSafeAreas={showSafeAreas}
-                  onToggleSafeAreas={() => setShowSafeAreas((prev) => !prev)}
-                  showMotionPath={showMotionPath}
-                  onToggleMotionPath={() => setShowMotionPath((prev) => !prev)}
-                  viewMode={viewMode}
-                  onChangeViewMode={setViewMode}
-                  atmosphere={activeScene.atmosphere}
-                  lens={activeScene.lens}
-                />
-
-                {showGraphDock ? (
-                  <GraphEditor
-                    layer={activeLayer}
-                    currentFrame={project.currentFrame}
-                    totalFrames={project.totalFrames}
-                    onClose={() => {
-                      setIsGraphEditorOpen(false);
-                      if (activeWorkspace === 'graph') setActiveWorkspace('animation');
-                    }}
-                    onUpdateKeyframe={(prop, kfId, val, interp) =>
-                      updateKeyframeInterpolation(selectedLayerId || '', prop, kfId, interp)
-                    }
-                  />
-                ) : (
-                  <TimelinePanel
-                    layers={activeScene.layers}
-                    shots={activeScene.shots}
-                    selectedLayerId={selectedLayerId}
-                    onSelectLayer={setSelectedLayerId}
-                    currentFrame={project.currentFrame}
-                    totalFrames={project.totalFrames}
-                    fps={project.fps}
-                    isPlaying={project.isPlaying}
-                    loop={project.loop}
-                    snapping={project.snapping}
-                    workArea={project.workArea}
-                    audioTracks={activeScene.audioTracks}
-                    onSetCurrentFrame={(f) => setProject((prev) => ({ ...prev, currentFrame: f }))}
-                    onTogglePlay={() => setProject((prev) => ({ ...prev, isPlaying: !prev.isPlaying }))}
-                    onStop={() =>
-                      setProject((prev) => ({ ...prev, isPlaying: false, currentFrame: prev.workArea.start }))
-                    }
-                    onToggleLoop={() => setProject((prev) => ({ ...prev, loop: !prev.loop }))}
-                    onToggleSnapping={() => setProject((prev) => ({ ...prev, snapping: !prev.snapping }))}
-                    onChangeFps={(fps) =>
-                      setProject((prev) => ({
-                        ...prev,
-                        fps,
-                        settings: { ...prev.settings, fps: fps as FrameRatePreset },
-                      }))
-                    }
-                    onAddKeyframe={addKeyframe}
-                    onDeleteKeyframe={deleteKeyframe}
-                    onUpdateKeyframeInterpolation={updateKeyframeInterpolation}
-                    onToggleLayerVisibility={toggleLayerVisibility}
-                    onToggleLayerLock={toggleLayerLock}
-                    onToggleLayerExpanded={toggleLayerExpanded}
-                    onOpenGraphEditor={() => setIsGraphEditorOpen((prev) => !prev)}
-                    isGraphEditorOpen={isGraphEditorOpen}
-                  />
-                )}
-              </div>
-
-              {activeWorkspace === 'character' && (
-                <CharacterRigPanel
-                  layer={activeLayer}
-                  onUpdateRig={updateRig}
-                  onUpdateBoneAngle={updateBoneAngle}
+                  isPlaying={project.isPlaying}
+                  onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
+                  onUpdateSceneLens={handleUpdateSceneLens}
+                  onApplyPredictivePatch={handleApplyPredictiveLensPatch}
                 />
               )}
 
-              {(activeWorkspace === 'motion' || activeWorkspace === 'graph') && (
-                <MotionPresetsPanel
-                  selectedLayer={activeLayer}
+              {activeWorkspace === 'storyboard' && (
+                <StoryboardWorkspace
+                  shots={activeScene.shots}
+                  onAddShot={addShot}
+                  onUpdateShot={updateShot}
+                  onDeleteShot={deleteShot}
+                  onDuplicateShot={duplicateShot}
+                  fps={project.fps}
+                />
+              )}
+
+              {activeWorkspace === 'ai-studio' && (
+                <AiProductionPage
+                  project={project}
+                  activeScene={activeScene}
+                  activeLayer={activeLayer}
                   currentFrame={project.currentFrame}
-                  onApplyPreset={applyPreset}
+                  onExecuteCommands={executeAiCommands}
+                  onImportStoryboardShots={handleImportStoryboardShots}
+                  onAddGeneratedLayer={handleAddGeneratedLayer}
+                  onApplyLipSyncKeyframes={handleApplyLipSyncKeyframes}
+                  onUpdateScene={updateScene}
+                  onAddScene={addScene}
                 />
               )}
 
-              {activeWorkspace === 'animation' && (
-                <LayersPanel
-                  layers={activeScene.layers}
-                  selectedLayerId={selectedLayerId}
-                  onSelectLayer={setSelectedLayerId}
-                  onToggleVisibility={toggleLayerVisibility}
-                  onToggleLock={toggleLayerLock}
-                  onToggleSolo={toggleLayerSolo}
-                  onUpdateLayer={updateLayer}
-                  onDeleteLayer={deleteLayer}
-                  onDuplicateLayer={duplicateLayer}
-                  onReorderLayer={reorderLayer}
-                  onAddLayer={addLayer}
+              {activeWorkspace === 'reverse-engineering' && (
+                <ReverseEngineeringPage
+                  sessionId={reSessionId}
+                  activeJob={activeReJob}
+                  onJobChange={setActiveReJob}
+                  activeScene={activeScene}
+                  activeLayer={activeLayer}
+                  onSaveCharacterAsset={handleSaveReCharacterAsset}
+                  onSendLayersToEditor={handleSendReLayersToEditor}
+                  onApplyMotionToSelectedLayer={handleApplyReMotionToSelectedLayer}
+                  onCreateSceneFromReanimation={handleCreateSceneFromReanimation}
                 />
               )}
-            </div>
-          )}
-          </PageStageTransition>
+
+              {activeWorkspace === 'assets' && (
+                <AssetsLibraryPage
+                  assets={project.assets}
+                  audioTracks={activeScene.audioTracks}
+                  onAddAssetToScene={(asset) => {
+                    addAssetToScene(asset);
+                    setActiveWorkspace('animation');
+                  }}
+                  onImportAsset={(asset) => {
+                    setProject((p) => ({ ...p, assets: [asset, ...p.assets] }));
+                    addAssetToScene(asset);
+                  }}
+                  onLoadProjectJson={(data) => {
+                    if (data.scenes && data.name) {
+                      setProject(data);
+                    }
+                  }}
+                />
+              )}
+
+              {activeWorkspace === 'render' && (
+                <RenderExportPage
+                  project={project}
+                  activeScene={activeScene}
+                  onUpdateOutputProfile={handleUpdateOutputProfile}
+                />
+              )}
+
+              {activeWorkspace === 'infra' && <InfrastructureControlPage />}
+
+              {activeWorkspace === 'settings' && (
+                <StudioSettingsPage
+                  project={project}
+                  onUpdateProjectSpecs={(updates) =>
+                    setProject((prev) => ({
+                      ...prev,
+                      ...updates,
+                      settings: updates.fps
+                        ? { ...prev.settings, fps: updates.fps as FrameRatePreset }
+                        : prev.settings,
+                      workArea: updates.totalFrames
+                        ? { start: prev.workArea.start, end: updates.totalFrames }
+                        : prev.workArea,
+                    }))
+                  }
+                  onNavigate={setActiveWorkspace}
+                />
+              )}
+
+              {/* Focused Production Stage (Animation / Rigging / Motion & Curves) */}
+              {isProductionStagePage && (
+                <div className="flex flex-1 overflow-hidden min-w-0">
+                  {showDrawingTools && (
+                    <LeftToolPanel
+                      activeTool={activeTool}
+                      onSelectTool={setActiveTool}
+                      activeShapeSubtype={activeShapeSubtype}
+                      onSelectShapeSubtype={setActiveShapeSubtype}
+                      fillColor={fillColor}
+                      strokeColor={strokeColor}
+                      strokeWidth={strokeWidth}
+                      onChangeFillColor={setFillColor}
+                      onChangeStrokeColor={setStrokeColor}
+                      onChangeStrokeWidth={setStrokeWidth}
+                    />
+                  )}
+
+                  <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+                    <CanvasViewport
+                      layers={activeScene.layers}
+                      shots={activeScene.shots}
+                      fps={project.fps}
+                      selectedLayerId={selectedLayerId}
+                      onSelectLayer={setSelectedLayerId}
+                      currentFrame={project.currentFrame}
+                      totalFrames={project.totalFrames}
+                      isPlaying={project.isPlaying}
+                      playbackSpeed={project.playbackSpeed || 1}
+                      canvasWidth={project.width}
+                      canvasHeight={project.height}
+                      activeTool={activeTool}
+                      activeShapeSubtype={activeShapeSubtype}
+                      fillColor={fillColor}
+                      strokeColor={strokeColor}
+                      strokeWidth={strokeWidth}
+                      camera={project.camera}
+                      onUpdateLayerTransform={updateLayerTransform}
+                      onBeginTransform={beginTransformSession}
+                      onCommitTransform={commitTransformSession}
+                      onAddLayerFromTool={addCustomLayer}
+                      onDeleteLayer={deleteLayer}
+                      onUpdateLayer={updateLayer}
+                      onUpdateCamera={updateCameraTransform}
+                      onUpdateBoneAngle={updateLayerBoneAngle}
+                      onionSkinEnabled={onionSkinEnabled}
+                      onToggleOnionSkin={() => setOnionSkinEnabled((prev) => !prev)}
+                      showGrid={showGrid}
+                      onToggleGrid={() => setShowGrid((prev) => !prev)}
+                      showGuides={showGuides}
+                      onToggleGuides={() => setShowGuides((prev) => !prev)}
+                      showSafeAreas={showSafeAreas}
+                      onToggleSafeAreas={() => setShowSafeAreas((prev) => !prev)}
+                      showMotionPath={showMotionPath}
+                      onToggleMotionPath={() => setShowMotionPath((prev) => !prev)}
+                      viewMode={viewMode}
+                      onChangeViewMode={setViewMode}
+                      atmosphere={activeScene.atmosphere}
+                      lens={activeScene.lens}
+                    />
+
+                    {showGraphDock ? (
+                      <GraphEditor
+                        layer={activeLayer}
+                        currentFrame={project.currentFrame}
+                        totalFrames={project.totalFrames}
+                        onClose={() => {
+                          setIsGraphEditorOpen(false);
+                          if (activeWorkspace === 'graph') setActiveWorkspace('animation');
+                        }}
+                        onUpdateKeyframe={(prop, kfId, val, interp) =>
+                          updateKeyframeInterpolation(selectedLayerId || '', prop, kfId, interp)
+                        }
+                      />
+                    ) : (
+                      <TimelinePanel
+                        layers={activeScene.layers}
+                        shots={activeScene.shots}
+                        selectedLayerId={selectedLayerId}
+                        onSelectLayer={setSelectedLayerId}
+                        currentFrame={project.currentFrame}
+                        totalFrames={project.totalFrames}
+                        fps={project.fps}
+                        isPlaying={project.isPlaying}
+                        playbackSpeed={project.playbackSpeed || 1}
+                        loop={project.loop}
+                        snapping={project.snapping}
+                        workArea={project.workArea}
+                        audioTracks={activeScene.audioTracks}
+                        onSetCurrentFrame={(f) => setProject((prev) => ({ ...prev, currentFrame: f }))}
+                        onTogglePlay={() => setProject((prev) => ({ ...prev, isPlaying: !prev.isPlaying }))}
+                        onStop={() =>
+                          setProject((prev) => ({ ...prev, isPlaying: false, currentFrame: prev.workArea.start }))
+                        }
+                        onChangePlaybackSpeed={(speed) =>
+                          setProject((prev) => ({ ...prev, playbackSpeed: speed }))
+                        }
+                        onToggleLoop={() => setProject((prev) => ({ ...prev, loop: !prev.loop }))}
+                        onToggleSnapping={() => setProject((prev) => ({ ...prev, snapping: !prev.snapping }))}
+                        onChangeFps={(fps) =>
+                          setProject((prev) => ({
+                            ...prev,
+                            fps,
+                            settings: { ...prev.settings, fps: fps as FrameRatePreset },
+                          }))
+                        }
+                        onSetWorkAreaStart={(f) =>
+                          setProject((prev) => ({
+                            ...prev,
+                            workArea: {
+                              start: Math.max(0, Math.min(f, prev.workArea.end - 1)),
+                              end: prev.workArea.end,
+                            },
+                          }))
+                        }
+                        onSetWorkAreaEnd={(f) =>
+                          setProject((prev) => ({
+                            ...prev,
+                            workArea: {
+                              start: prev.workArea.start,
+                              end: Math.min(prev.totalFrames, Math.max(f, prev.workArea.start + 1)),
+                            },
+                          }))
+                        }
+                        onSplitShotAtFrame={handleSplitShotAtFrame}
+                        onCutWorkAreaRange={handleCutWorkAreaRange}
+                        onUpdateAudioTrack={handleUpdateAudioTrack}
+                        onDeleteAudioTrack={handleDeleteAudioTrack}
+                        onAddKeyframe={addKeyframe}
+                        onDeleteKeyframe={deleteKeyframe}
+                        onUpdateKeyframeInterpolation={updateKeyframeInterpolation}
+                        onToggleLayerVisibility={toggleLayerVisibility}
+                        onToggleLayerLock={toggleLayerLock}
+                        onToggleLayerExpanded={toggleLayerExpanded}
+                        onOpenGraphEditor={() => setIsGraphEditorOpen((prev) => !prev)}
+                        isGraphEditorOpen={isGraphEditorOpen}
+                      />
+                    )}
+                  </div>
+
+                  {activeWorkspace === 'character' && (
+                    <CharacterRigPanel
+                      layer={activeLayer}
+                      onUpdateRig={updateRig}
+                      onUpdateBoneAngle={updateBoneAngle}
+                    />
+                  )}
+
+                  {(activeWorkspace === 'motion' || activeWorkspace === 'graph') && (
+                    <MotionPresetsPanel
+                      selectedLayer={activeLayer}
+                      currentFrame={project.currentFrame}
+                      onApplyPreset={applyPreset}
+                      onEmitParticles={emitParticleBurst}
+                    />
+                  )}
+
+                  {activeWorkspace === 'animation' && (
+                    <LayersPanel
+                      layers={activeScene.layers}
+                      selectedLayerId={selectedLayerId}
+                      onSelectLayer={setSelectedLayerId}
+                      onToggleVisibility={toggleLayerVisibility}
+                      onToggleLock={toggleLayerLock}
+                      onToggleSolo={toggleLayerSolo}
+                      onUpdateLayer={updateLayer}
+                      onDeleteLayer={deleteLayer}
+                      onDuplicateLayer={duplicateLayer}
+                      onReorderLayer={reorderLayer}
+                      onAddLayer={addLayer}
+                    />
+                  )}
+                </div>
+              )}
+            </PageStageTransition>
+          </Suspense>
         </main>
 
         {/* AI Animation Editing Co-Pilot Drawer */}
         {isAiPanelOpen && (
-          <AiAssistantPanel
-            activeLayer={activeLayer}
-            currentFrame={project.currentFrame}
-            totalFrames={project.totalFrames}
-            activeTool={activeTool}
-            activeWorkspace={activeWorkspace}
-            canUndo={commandManager.canUndo()}
-            canRedo={commandManager.canRedo()}
-            undoHistory={commandManager.getUndoHistory()}
-            redoHistory={commandManager.getRedoHistory()}
-            onUndo={() => commandManager.undo()}
-            onRedo={() => commandManager.redo()}
-            onExecuteCommands={executeAiCommands}
-            projectContext={buildAiContext(project, activeScene, {
-              activeLayerId: selectedLayerId,
-              activeTool,
-              activeWorkspace,
-              recentCommands: commandManager.getUndoHistory().map((h) => h.name),
-              reverseEngineering: activeReJob
-                ? {
-                    jobId: activeReJob.id,
-                    fileName: activeReJob.fileName,
-                    status: activeReJob.status,
-                    overallConfidence: activeReJob.result?.overview?.overallConfidence,
-                    characters: (activeReJob.result?.characters || []).map((c: any) => ({
-                      id: c.id,
-                      name: c.name,
-                      role: c.role,
-                      confidence: c.confidence,
-                      primaryAction: c.motionPattern?.primaryAction || '',
-                      cycleType: c.motionPattern?.cycleType || 'custom',
-                    })),
-                    layers: (activeReJob.result?.layers || []).map((l: any) => ({
-                      id: l.id,
-                      name: l.name,
-                      category: l.category,
-                      depthPlane: l.depthPlane,
-                      confidence: l.confidence,
-                    })),
-                  }
-                : null,
-            })}
-            onClose={() => setIsAiPanelOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <AiAssistantPanel
+              activeLayer={activeLayer}
+              currentFrame={project.currentFrame}
+              totalFrames={project.totalFrames}
+              activeTool={activeTool}
+              activeWorkspace={activeWorkspace}
+              canUndo={commandManager.canUndo()}
+              canRedo={commandManager.canRedo()}
+              undoHistory={commandManager.getUndoHistory()}
+              redoHistory={commandManager.getRedoHistory()}
+              onUndo={() => commandManager.undo()}
+              onRedo={() => commandManager.redo()}
+              onExecuteCommands={executeAiCommands}
+              projectContext={buildAiContext(project, activeScene, {
+                activeLayerId: selectedLayerId,
+                activeTool,
+                activeWorkspace,
+                recentCommands: commandManager.getUndoHistory().map((h) => h.name),
+                reverseEngineering: activeReJob
+                  ? {
+                      jobId: activeReJob.id,
+                      fileName: activeReJob.fileName,
+                      status: activeReJob.status,
+                      overallConfidence: activeReJob.result?.overview?.overallConfidence,
+                      characters: (activeReJob.result?.characters || []).map((c: any) => ({
+                        id: c.id,
+                        name: c.name,
+                        role: c.role,
+                        confidence: c.confidence,
+                        primaryAction: c.motionPattern?.primaryAction || '',
+                        cycleType: c.motionPattern?.cycleType || 'custom',
+                      })),
+                      layers: (activeReJob.result?.layers || []).map((l: any) => ({
+                        id: l.id,
+                        name: l.name,
+                        category: l.category,
+                        depthPlane: l.depthPlane,
+                        confidence: l.confidence,
+                      })),
+                    }
+                  : null,
+              })}
+              onClose={() => setIsAiPanelOpen(false)}
+            />
+          </Suspense>
         )}
       </div>
 
       {/* Scene Director & Prompt Engineering Console */}
       {isDirectorConsoleOpen && (
-        <SceneDirectorConsole
-          project={project}
-          activeScene={activeScene}
-          onSelectScene={selectScene}
-          onAddScene={addScene}
-          onDuplicateScene={duplicateScene}
-          onDeleteScene={deleteScene}
-          onUpdateScene={updateScene}
-          onClose={() => setIsDirectorConsoleOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <SceneDirectorConsole
+            project={project}
+            activeScene={activeScene}
+            onSelectScene={selectScene}
+            onAddScene={addScene}
+            onDuplicateScene={duplicateScene}
+            onDeleteScene={deleteScene}
+            onReorderScene={reorderScene}
+            onUpdateScene={updateScene}
+            onClose={() => setIsDirectorConsoleOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Quick Command Palette (Cmd+K) */}
       {isCommandPaletteOpen && (
-        <CommandPalette
-          onClose={() => setIsCommandPaletteOpen(false)}
-          onSelectTool={setActiveTool}
-          onSelectWorkspace={setActiveWorkspace}
-          onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
-          onToggleOnionSkin={() => setOnionSkinEnabled((p) => !p)}
-          onOpenRenderModal={() => setActiveWorkspace('render')}
-          onToggleAiPanel={() => setIsAiPanelOpen((p) => !p)}
-        />
+        <Suspense fallback={null}>
+          <CommandPalette
+            onClose={() => setIsCommandPaletteOpen(false)}
+            onSelectTool={setActiveTool}
+            onSelectWorkspace={setActiveWorkspace}
+            onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
+            onToggleOnionSkin={() => setOnionSkinEnabled((p) => !p)}
+            onOpenRenderModal={() => setActiveWorkspace('render')}
+            onToggleAiPanel={() => setIsAiPanelOpen((p) => !p)}
+          />
+        </Suspense>
       )}
     </div>
   );

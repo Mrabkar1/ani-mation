@@ -18,7 +18,7 @@ import {
   RESOLUTION_PRESETS,
   USE_CASE_PROFILES,
 } from '../../data/videoProfiles';
-import { exportSceneFrameToPng, exportSceneToWebM } from '../../engine/videoExporter';
+import { exportSceneFrameToPng, exportSceneToWebM, transcodeWebMOnServer } from '../../engine/videoExporter';
 import { useMotionSystem } from '../../motion/MotionSystemContext';
 
 interface RenderExportPageProps {
@@ -44,7 +44,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
   const [resolution, setResolution] = useState<ResolutionPresetId>(
     project.settings?.resolution || '1080p'
   );
-  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('webm');
+  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('mp4');
   const [fps, setFps] = useState<FrameRatePreset>(
     (project.fps as FrameRatePreset) || 24
   );
@@ -53,7 +53,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
   const [progress, setProgress] = useState(0);
   const [currentRenderFrame, setCurrentRenderFrame] = useState(0);
   const [renderedFileUrl, setRenderedFileUrl] = useState<string | null>(null);
-  const [renderedKind, setRenderedKind] = useState<'webm' | 'png' | 'json' | null>(null);
+  const [renderedKind, setRenderedKind] = useState<'mp4' | 'webm' | 'gif' | 'png' | 'json' | null>(null);
   const [renderedSize, setRenderedSize] = useState<string>('');
   const [renderError, setRenderError] = useState<string | null>(null);
 
@@ -68,7 +68,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
     };
   }, [renderedFileUrl]);
 
-  const AVAILABLE = new Set(['webm', 'png-seq', 'json']);
+  const AVAILABLE = new Set(['webm', 'mp4', 'gif', 'png-seq', 'json']);
 
   const applyProfile = (nextRes: ResolutionPresetId, nextFps: FrameRatePreset) => {
     setResolution(nextRes);
@@ -79,7 +79,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
     onUpdateOutputProfile?.(nextRes, nextFps);
   };
 
-  const startRender = async (overrideFormat?: 'webm' | 'png-seq' | 'json') => {
+  const startRender = async (overrideFormat?: 'mp4' | 'webm' | 'gif' | 'png-seq' | 'json') => {
     const targetFormat = overrideFormat || format;
     if (!AVAILABLE.has(targetFormat)) return;
     if (overrideFormat && overrideFormat !== format) setFormat(overrideFormat);
@@ -95,7 +95,8 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
     const [width, height] = RESOLUTION_DIMS_MAP[resolution] || [1920, 1080];
 
     try {
-      if (targetFormat === 'webm') {
+      if ((targetFormat === 'webm' || targetFormat === 'mp4' || targetFormat === 'gif') && activeScene) {
+        const needsTranscode = targetFormat === 'mp4' || targetFormat === 'gif';
         const result = await exportSceneToWebM(
           activeScene,
           project.width,
@@ -108,15 +109,22 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
           quality,
           (cur, pct) => {
             setCurrentRenderFrame(cur);
-            setProgress(pct);
+            setProgress(needsTranscode ? Math.round(pct * 0.75) : pct);
           },
           { motionBlurEnabled: isCategoryActive('canvasMotionBlur') }
         );
-        setRenderedFileUrl(URL.createObjectURL(result.blob));
-        setRenderedKind('webm');
-        setRenderedSize(formatBytes(result.blob.size));
+
+        let finalBlob = result.blob;
+        if (targetFormat === 'mp4' || targetFormat === 'gif') {
+          setProgress(82);
+          finalBlob = await transcodeWebMOnServer(result.blob, targetFormat, fps);
+        }
+
+        setRenderedFileUrl(URL.createObjectURL(finalBlob));
+        setRenderedKind(targetFormat);
+        setRenderedSize(formatBytes(finalBlob.size));
         setProgress(100);
-      } else if (targetFormat === 'png-seq') {
+      } else if (targetFormat === 'png-seq' && activeScene) {
         const blob = await exportSceneFrameToPng(
           activeScene,
           project.width,
@@ -159,7 +167,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
   const downloadFile = () => {
     if (!renderedFileUrl || !renderedKind) return;
     const base = project.name.replace(/[^\w\-]+/g, '_') || 'kinetix_animation';
-    const ext = renderedKind === 'webm' ? 'webm' : renderedKind === 'png' ? 'png' : 'json';
+    const ext = renderedKind;
     const a = document.createElement('a');
     a.href = renderedFileUrl;
     a.download = `${base}_${resolution}_${fps}fps.${ext}`;
@@ -218,15 +226,15 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
           </div>
         </div>
 
-        {/* Rendered Test Video / PNG Preview Player (achromatic #141518 surround for true colors) */}
-        {renderedFileUrl && renderedKind === 'webm' && (
+        {/* Rendered Test Video / GIF / PNG Preview Player (achromatic #141518 surround for true colors) */}
+        {renderedFileUrl && (renderedKind === 'webm' || renderedKind === 'mp4') && (
           <section className="bg-[#292E36] border border-[#85AFA1]/50 rounded-xl p-5 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[#85AFA1] font-semibold text-xs">
                 <Check className="w-4 h-4 text-[#85AFA1] shrink-0" />
                 <span>{t('testPlayerTitle')}</span>
                 <span className="text-[#9DA5B4] font-mono-numbers" dir="ltr">
-                  · {resolution} · {fps}fps · {renderedSize} · {t('trueColorPreviewBadge')}
+                  · {renderedKind.toUpperCase()} · {resolution} · {fps}fps · {renderedSize} · {t('trueColorPreviewBadge')}
                 </span>
               </div>
               <button
@@ -234,7 +242,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                 className="px-4 py-1.5 rounded-lg bg-[#3B6D5F] hover:bg-[#487F70] text-[#F1F5FA] text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>{t('saveFile')} (.webm)</span>
+                <span>{t('saveFile')} (.{renderedKind})</span>
               </button>
             </div>
             <div className="rounded-lg overflow-hidden bg-[#141518] border border-[#353C46] flex items-center justify-center max-h-[380px]">
@@ -250,23 +258,27 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
           </section>
         )}
 
-        {renderedFileUrl && renderedKind === 'png' && (
+        {renderedFileUrl && (renderedKind === 'png' || renderedKind === 'gif') && (
           <section className="bg-[#292E36] border border-[#85AFA1]/50 rounded-xl p-5 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-[#85AFA1] font-semibold text-xs">
                 <Check className="w-4 h-4 text-[#85AFA1] shrink-0" />
-                <span>{t('pngReadyNotice', { size: renderedSize })} · {t('trueColorPreviewBadge')}</span>
+                <span>
+                  {renderedKind === 'gif'
+                    ? `GIF (${renderedSize}) · ${t('trueColorPreviewBadge')}`
+                    : `${t('pngReadyNotice', { size: renderedSize })} · ${t('trueColorPreviewBadge')}`}
+                </span>
               </div>
               <button
                 onClick={downloadFile}
                 className="px-4 py-1.5 rounded-lg bg-[#3B6D5F] hover:bg-[#487F70] text-[#F1F5FA] text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>{t('saveFile')} (.png)</span>
+                <span>{t('saveFile')} (.{renderedKind})</span>
               </button>
             </div>
             <div className="rounded-lg overflow-hidden bg-[#141518] border border-[#353C46] flex items-center justify-center max-h-[340px]">
-              <img src={renderedFileUrl} alt="Rendered frame" className="max-h-[340px] w-auto object-contain" />
+              <img src={renderedFileUrl} alt="Rendered output" className="max-h-[340px] w-auto object-contain" />
             </div>
           </section>
         )}
@@ -282,7 +294,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                     {t('outputFormat')}
                   </label>
                   <div className="grid grid-cols-5 gap-1.5 bg-[#23272F] p-1 rounded-lg border border-[#353C46]" dir="ltr">
-                    {(['webm', 'png-seq', 'json', 'mp4', 'gif'] as const).map((fmt) => (
+                    {(['mp4', 'webm', 'gif', 'png-seq', 'json'] as const).map((fmt) => (
                       <button
                         key={fmt}
                         onClick={() => {
@@ -292,17 +304,17 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                           setRenderError(null);
                         }}
                         title={
-                          fmt === 'webm'
+                          fmt === 'mp4'
+                            ? 'Export H.264 MP4 video'
+                            : fmt === 'webm'
                             ? t('exportWebmTooltip')
+                            : fmt === 'gif'
+                            ? 'Export Animated GIF'
                             : fmt === 'png-seq'
                             ? t('exportPngTooltip')
-                            : fmt === 'json'
-                            ? t('exportJsonTooltip')
-                            : t('encoderUnavailableTooltip')
+                            : t('exportJsonTooltip')
                         }
                         className={`py-2 rounded-md font-mono font-medium text-xs uppercase transition-colors whitespace-nowrap ${
-                          !AVAILABLE.has(fmt) ? 'opacity-50 ' : ''
-                        }${
                           format === fmt
                             ? 'bg-[#4B6B9B] text-[#F1F5FA]'
                             : 'text-[#9DA5B4] hover:text-[#E4E8EE] hover:bg-[#303640]'

@@ -1,7 +1,17 @@
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createStudioProject, getStudioProject, updateStudioProject } from './infra/dbManager.ts';
+import { resolveConfinedFile } from './infra/security.ts';
 import { mountInfraControlPlane } from './infraControlPlane.ts';
+
+const execFileAsync = promisify(execFile);
+const EXPORT_TMP_DIR = path.resolve(process.cwd(), '.kinetix_data', 'export_tmp');
+fs.mkdirSync(EXPORT_TMP_DIR, { recursive: true });
 
 const MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
 const PROMPT_MAX_CHARS = parseInt(process.env.AI_PROMPT_MAX_CHARS || '2000', 10) || 2000;
@@ -845,12 +855,16 @@ export function mountStudioApi(app: Express) {
     return { ok: true, name, data, sizeBytes };
   }
 
+  function extractProjectOwner(req: Request): string {
+    return String(req.headers['x-studio-client'] || req.headers['x-studio-session'] || '').trim().slice(0, 128);
+  }
+
   router.post('/projects', (req: Request, res: Response) => {
     const validated = validateProjectBody(req.body);
     if (!validated.ok) {
       return res.status(400).json(errorBody(validated.error, 'validation_error'));
     }
-    const project = createStudioProject(validated.name, validated.data, validated.sizeBytes);
+    const project = createStudioProject(validated.name, validated.data, validated.sizeBytes, extractProjectOwner(req));
     return res.status(201).json({
       success: true,
       id: project.id,
@@ -866,9 +880,12 @@ export function mountStudioApi(app: Express) {
     if (!UUID_RE.test(projectId)) {
       return res.status(404).json(errorBody('Project not found.', 'not_found'));
     }
-    const project = getStudioProject(projectId);
+    const project = getStudioProject(projectId, extractProjectOwner(req));
     if (!project) {
       return res.status(404).json(errorBody('Project not found.', 'not_found'));
+    }
+    if (project.forbidden) {
+      return res.status(403).json(errorBody('Project belongs to another studio client.', 'forbidden'));
     }
     return res.json({
       success: true,
@@ -896,10 +913,14 @@ export function mountStudioApi(app: Express) {
       validated.name,
       validated.data,
       validated.sizeBytes,
-      typeof expected === 'number' ? expected : undefined
+      typeof expected === 'number' ? expected : undefined,
+      extractProjectOwner(req)
     );
     if (outcome.status === 'not_found') {
       return res.status(404).json(errorBody('Project not found.', 'not_found'));
+    }
+    if (outcome.status === 'forbidden') {
+      return res.status(403).json(errorBody('Project belongs to another studio client.', 'forbidden'));
     }
     if (outcome.status === 'conflict') {
       return res.status(409).json(
@@ -919,6 +940,87 @@ export function mountStudioApi(app: Express) {
       updatedAt: outcome.project.updatedAt,
     });
   });
+
+  // ---- Real Server-Side FFmpeg Transcode for MP4 & GIF Exports ----
+  router.post(
+    '/export/transcode',
+    express.raw({
+      limit: '80mb',
+      type: ['video/webm', 'application/octet-stream'],
+    }),
+    async (req: Request, res: Response) => {
+      const targetFormat = req.query?.format === 'gif' ? 'gif' : req.query?.format === 'mp4' ? 'mp4' : null;
+      if (!targetFormat) {
+        return res.status(400).json(errorBody('Query param format must be mp4 or gif.', 'validation_error'));
+      }
+      const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (buf.length < 64) {
+        return res.status(400).json(errorBody('Rendered WebM payload is empty.', 'validation_error'));
+      }
+
+      const fps = Math.round(clamp(Number(req.query?.fps) || 24, 1, 60));
+      const token = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+      const inPath = resolveConfinedFile(EXPORT_TMP_DIR, `in_${token}.webm`, ['webm']);
+      const outPath = resolveConfinedFile(EXPORT_TMP_DIR, `out_${token}.${targetFormat}`, [targetFormat]);
+      if (!inPath || !outPath) {
+        return res.status(400).json(errorBody('Invalid export path.', 'validation_error'));
+      }
+
+      try {
+        await fs.promises.writeFile(inPath, buf);
+        const args =
+          targetFormat === 'mp4'
+            ? [
+                '-y',
+                '-i',
+                inPath,
+                '-vf',
+                'pad=ceil(iw/2)*2:ceil(ih/2)*2',
+                '-r',
+                String(fps),
+                '-c:v',
+                'libx264',
+                '-pix_fmt',
+                'yuv420p',
+                '-preset',
+                'veryfast',
+                '-movflags',
+                '+faststart',
+                '-c:a',
+                'aac',
+                '-b:a',
+                '128k',
+                '-shortest',
+                outPath,
+              ]
+            : [
+                '-y',
+                '-i',
+                inPath,
+                '-vf',
+                `fps=${Math.min(24, fps)},scale=720:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse`,
+                '-loop',
+                '0',
+                outPath,
+              ];
+
+        await execFileAsync('ffmpeg', args, { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+        const outBuf = await fs.promises.readFile(outPath);
+        res.setHeader('Content-Type', targetFormat === 'mp4' ? 'video/mp4' : 'image/gif');
+        res.setHeader('Content-Length', String(outBuf.length));
+        return res.send(outBuf);
+      } catch (err: any) {
+        return res.status(500).json(
+          errorBody(`FFmpeg transcoding failed: ${String(err?.message || 'encoder error').slice(0, 180)}`, 'transcode_error')
+        );
+      } finally {
+        await Promise.allSettled([
+          fs.promises.unlink(inPath).catch(() => {}),
+          fs.promises.unlink(outPath).catch(() => {}),
+        ]);
+      }
+    }
+  );
 
   // Mount Infrastructure Control Plane (/api/v1/*) before /api 404 catch-all
   mountInfraControlPlane(app);

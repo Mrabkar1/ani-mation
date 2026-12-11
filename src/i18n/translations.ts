@@ -1037,6 +1037,31 @@ export const TRANSLATIONS = {
     modeNight: 'Night Photography',
     modeMacro: 'Macro',
     modeCinematicAction: 'Cinematic Action',
+
+    // Steam Boiler Cartoon Demo & Open-License Cartoon & Enhanced Timeline/Scene Editing
+    sampleCatTestProject: 'Animation Test Project',
+    sampleCatOpenCartoon: 'Open License Cartoon (CC BY 3.0)',
+    sampleSteamBoilerTitle: 'Steam Boiler Cartoon – Demo',
+    sampleSteamBoilerDesc:
+      'Original 3-minute (4320f @ 24fps) 6-shot animated cartoon test scene with rigged Stoker character, lip-sync, steam FX, transitions, and 2 audio tracks for full studio evaluation.',
+    sampleCaminandesTitle: 'Caminandes 3: Llamigos (CC BY 3.0)',
+    sampleCaminandesDesc:
+      'Open-licensed Blender Foundation animated short (02:30 · 3600f @ 24fps · CC BY 3.0) with real 960×540 H.264 video, stereo soundtrack, 5 scene cuts, and editable overlay.',
+    playbackSpeedLabel: 'Speed',
+    fitTimelineBtn: 'Fit',
+    setInTitle: 'Set Work-Area Start (In) to Current Frame',
+    setOutTitle: 'Set Work-Area End (Out) to Current Frame',
+    splitShotBtn: 'Split Shot',
+    splitShotTitle: 'Split active shot at playhead frame',
+    cutSectionBtn: 'Cut Range',
+    cutSectionTitle: 'Cut and ripple-delete active work-area frame range',
+    moveSceneUpTitle: 'Move scene earlier',
+    moveSceneDownTitle: 'Move scene later',
+    muteAudioTitle: 'Mute / Unmute audio track',
+    nudgeAudioLeftTitle: 'Shift audio -12 frames',
+    nudgeAudioRightTitle: 'Shift audio +12 frames',
+    deleteAudioTitle: 'Remove audio track',
+    dropzoneMediaHint: 'Supports MP4, WebM, PNG, SVG, MP3, WAV, or Project JSON',
   },
   fa: {
     // Top Navigation & Status
@@ -2074,6 +2099,31 @@ export const TRANSLATIONS = {
     modeNight: 'عکاسی شب',
     modeMacro: 'ماکرو (Macro)',
     modeCinematicAction: 'اکشن سینمایی',
+
+    // نمونه آزمایشی کارتون دیگ بخار، کارتون با مجوز آزاد و ابزارهای پیشرفته تایم‌لاین و سکانس
+    sampleCatTestProject: 'Animation Test Project',
+    sampleCatOpenCartoon: 'انیمیشن آزاد (CC BY 3.0)',
+    sampleSteamBoilerTitle: 'Steam Boiler Cartoon – Demo',
+    sampleSteamBoilerDesc:
+      'پروژه آزمایشی ۳ دقیقه‌ای (۴۳۲۰ فریم · ۲۴fps) الهام‌گرفته از فضای کارتون دیگ بخار با ۶ شات، کاراکتر ریگ‌شده، سینک لب، ترنزیشن و ۲ ترک صدا برای تست کامل ادیتور.',
+    sampleCaminandesTitle: 'Caminandes 3: Llamigos (انتشار آزاد CC BY 3.0)',
+    sampleCaminandesDesc:
+      'کارتون کوتاه محصول Blender Foundation با مجوز آزاد CC BY 3.0 (مدت ۰۲:۳۰ · ۳۶۰۰ فریم · ۲۴fps) شامل ویدئوی واقعی ۹۶۰×۵۴۰، صدای استریو، ۵ برش سکانس واقعی و لایه متن قابل ویرایش.',
+    playbackSpeedLabel: 'سرعت پخش',
+    fitTimelineBtn: 'نمای کل',
+    setInTitle: 'تنظیم شروع محدوده برش روی فریم فعلی',
+    setOutTitle: 'تنظیم پایان محدوده برش روی فریم فعلی',
+    splitShotBtn: 'برش شات',
+    splitShotTitle: 'تقسیم شات فعال در محل Playhead',
+    cutSectionBtn: 'حذف بازه',
+    cutSectionTitle: 'برش و حذف بازه انتخاب‌شده از تایم‌لاین',
+    moveSceneUpTitle: 'انتقال سکانس به قبل',
+    moveSceneDownTitle: 'انتقال سکانس به بعد',
+    muteAudioTitle: 'قطع / وصل صدای ترک',
+    nudgeAudioLeftTitle: 'جابه‌جایی صدا ۱۲ فریم به عقب',
+    nudgeAudioRightTitle: 'جابه‌جایی صدا ۱۲ فریم به جلو',
+    deleteAudioTitle: 'حذف ترک صدا',
+    dropzoneMediaHint: 'پشتیبانی از MP4، WebM، PNG، SVG، MP3، WAV و فایل پروژه JSON',
   },
 } as const;
 

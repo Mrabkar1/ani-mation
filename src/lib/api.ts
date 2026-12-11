@@ -16,12 +16,20 @@ const FRIENDLY: Record<string, string> = {
   throttled: 'Too many requests. Please wait a moment and try again.',
 };
 
-export async function apiRequest<T = any>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function apiRequest<T = any>(
+  method: string,
+  url: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  extraHeaders?: Record<string, string>
+): Promise<T> {
   let res: Response;
   try {
+    const headers: Record<string, string> = { ...(extraHeaders || {}) };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
     res = await fetch(url, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });

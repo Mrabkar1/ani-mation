@@ -91,6 +91,17 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
         CREATE INDEX IF NOT EXISTS idx_projects_updated ON projects(updated_at DESC);
       `,
     },
+    {
+      version: '0002_project_owners',
+      description: 'Create project ownership mapping table for client isolation',
+      sql: `
+        CREATE TABLE IF NOT EXISTS project_owners (
+          project_id TEXT PRIMARY KEY,
+          owner_key TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+      `,
+    },
   ],
   ai_workflows: [
     {
@@ -956,7 +967,7 @@ export function restoreDatabaseBackup(fileName: string): { ok: true; serviceDb: 
 }
 
 // ---- Transactional Studio Core Project Persistence ----
-export function createStudioProject(name: string, data: any, sizeBytes: number) {
+export function createStudioProject(name: string, data: any, sizeBytes: number, ownerKey?: string) {
   const db = getServiceDb('studio_core');
   const id = crypto.randomUUID();
   const updatedAt = new Date().toISOString();
@@ -965,6 +976,13 @@ export function createStudioProject(name: string, data: any, sizeBytes: number) 
     db.prepare(
       'INSERT INTO projects (id, name, data_json, version, size_bytes, updated_at) VALUES (?, ?, ?, 1, ?, ?)'
     ).run(id, name, JSON.stringify(data), sizeBytes, updatedAt);
+    if (ownerKey && ownerKey.trim().length >= 8) {
+      db.prepare('INSERT OR REPLACE INTO project_owners (project_id, owner_key, created_at) VALUES (?, ?, ?)').run(
+        id,
+        ownerKey.trim().slice(0, 128),
+        updatedAt
+      );
+    }
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
@@ -973,13 +991,18 @@ export function createStudioProject(name: string, data: any, sizeBytes: number) 
   return { id, name, version: 1, sizeBytes, updatedAt };
 }
 
-export function getStudioProject(id: string) {
+export function getStudioProject(id: string, ownerKey?: string) {
   const db = getServiceDb('studio_core');
   const row = db
     .prepare('SELECT id, name, data_json, version, size_bytes, updated_at FROM projects WHERE id = ?')
     .get(id) as any;
   if (!row) return null;
+  const ownerRow = db.prepare('SELECT owner_key FROM project_owners WHERE project_id = ?').get(id) as { owner_key: string } | undefined;
+  if (ownerRow?.owner_key && ownerRow.owner_key !== (ownerKey || '').trim()) {
+    return { forbidden: true as const };
+  }
   return {
+    forbidden: false as const,
     id: row.id,
     name: row.name,
     version: row.version,
@@ -1001,9 +1024,11 @@ export function updateStudioProject(
   name: string,
   data: any,
   sizeBytes: number,
-  expectedVersion?: number
+  expectedVersion?: number,
+  ownerKey?: string
 ):
   | { status: 'not_found' }
+  | { status: 'forbidden' }
   | { status: 'conflict'; currentVersion: number }
   | { status: 'ok'; project: { id: string; name: string; version: number; sizeBytes: number; updatedAt: string } } {
   const db = getServiceDb('studio_core');
@@ -1013,6 +1038,11 @@ export function updateStudioProject(
     if (!existing) {
       db.exec('ROLLBACK');
       return { status: 'not_found' };
+    }
+    const ownerRow = db.prepare('SELECT owner_key FROM project_owners WHERE project_id = ?').get(id) as { owner_key: string } | undefined;
+    if (ownerRow?.owner_key && ownerRow.owner_key !== (ownerKey || '').trim()) {
+      db.exec('ROLLBACK');
+      return { status: 'forbidden' };
     }
     if (expectedVersion !== undefined && expectedVersion !== existing.version) {
       db.exec('ROLLBACK');

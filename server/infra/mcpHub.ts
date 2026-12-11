@@ -182,18 +182,28 @@ export function listMcpServers(): McpServerRecord[] {
 export function upsertMcpServer(input: {
   id?: string;
   name: string;
-  transport: 'internal' | 'streamable-http' | 'sse';
-  endpointUrl: string;
+  transport: string;
+  endpointUrl?: string;
+  endpoint?: string;
   protocolVersion?: string;
   authToken?: string;
   timeoutMs?: number;
   maxRetries?: number;
   rateLimitRpm?: number;
+  rateLimitPerMin?: number;
   allowedTools?: string[];
   enabled?: boolean;
 }): { ok: true; record: McpServerRecord } | { ok: false; error: string } {
-  const urlCheck = validateExternalUrl(input.endpointUrl, { allowInternalScheme: true });
+  const rawEndpoint = String(input.endpointUrl || input.endpoint || '');
+  const urlCheck = validateExternalUrl(rawEndpoint, { allowInternalScheme: true });
   if (!urlCheck.ok) return { ok: false, error: urlCheck.error };
+
+  const normalizedTransport: 'internal' | 'streamable-http' | 'sse' =
+    input.transport === 'internal_rpc' || input.transport === 'internal'
+      ? 'internal'
+      : input.transport === 'sse'
+      ? 'sse'
+      : 'streamable-http';
 
   const db = getServiceDb('ai_workflows');
   const id =
@@ -207,11 +217,11 @@ export function upsertMcpServer(input: {
     encToken = encryptSecret(input.authToken.trim());
   }
 
-  const tools = existing?.tools_json || (input.transport === 'internal' ? JSON.stringify(INTERNAL_TOOLS) : '[]');
+  const tools = existing?.tools_json || (normalizedTransport === 'internal' ? JSON.stringify(INTERNAL_TOOLS) : '[]');
   const resources =
-    existing?.resources_json || (input.transport === 'internal' ? JSON.stringify(INTERNAL_RESOURCES) : '[]');
+    existing?.resources_json || (normalizedTransport === 'internal' ? JSON.stringify(INTERNAL_RESOURCES) : '[]');
   const prompts =
-    existing?.prompts_json || (input.transport === 'internal' ? JSON.stringify(INTERNAL_PROMPTS) : '[]');
+    existing?.prompts_json || (normalizedTransport === 'internal' ? JSON.stringify(INTERNAL_PROMPTS) : '[]');
 
   db.prepare(`
     INSERT INTO mcp_servers (
@@ -232,14 +242,14 @@ export function upsertMcpServer(input: {
       enabled = excluded.enabled
   `).run(
     id,
-    input.name.trim().slice(0, 80),
-    input.transport,
+    String(input.name || 'External MCP Server').trim().slice(0, 80),
+    normalizedTransport,
     urlCheck.normalized,
     (input.protocolVersion || '2025-03-26').slice(0, 32),
     encToken,
     Math.max(500, Math.min(30000, Math.round(Number(input.timeoutMs || 10000)))),
     Math.max(0, Math.min(5, Math.round(Number(input.maxRetries ?? 2)))),
-    Math.max(1, Math.min(1000, Math.round(Number(input.rateLimitRpm || 60)))),
+    Math.max(1, Math.min(1000, Math.round(Number(input.rateLimitRpm || input.rateLimitPerMin || 60)))),
     JSON.stringify(Array.isArray(input.allowedTools) && input.allowedTools.length ? input.allowedTools : ['*']),
     tools,
     resources,

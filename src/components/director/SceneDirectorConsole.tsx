@@ -9,6 +9,8 @@ import {
   Trash2,
   Copy,
   Check,
+  ChevronUp,
+  ChevronDown,
   Wand2,
   CheckCircle2,
   X,
@@ -28,6 +30,7 @@ interface SceneDirectorConsoleProps {
   onAddScene: (name?: string) => void;
   onDuplicateScene: (sceneId: string) => void;
   onDeleteScene: (sceneId: string) => void;
+  onReorderScene?: (sceneId: string, direction: 'up' | 'down') => void;
   onUpdateScene: (sceneId: string, updates: Partial<Scene>) => void;
   onClose: () => void;
 }
@@ -39,6 +42,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
   onAddScene,
   onDuplicateScene,
   onDeleteScene,
+  onReorderScene,
   onUpdateScene,
   onClose,
 }) => {
@@ -312,6 +316,32 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
 
                     {/* Scene Quick Actions */}
                     <div className="flex items-center justify-end gap-1 pt-1 border-t border-[#232635] mt-0.5">
+                      {onReorderScene && (
+                        <>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onReorderScene(scene.id, 'up');
+                            }}
+                            disabled={idx === 0}
+                            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252838] disabled:opacity-30"
+                            title={t('moveSceneUpTitle')}
+                          >
+                            <ChevronUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onReorderScene(scene.id, 'down');
+                            }}
+                            disabled={idx === project.scenes.length - 1}
+                            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#252838] disabled:opacity-30"
+                            title={t('moveSceneDownTitle')}
+                          >
+                            <ChevronDown className="w-3 h-3" />
+                          </button>
+                        </>
+                      )}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

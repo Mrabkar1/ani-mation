@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Layer } from '../../types/animation';
 import { Sparkles, Flame, Activity, Zap, Cpu, Radio, Waves } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -7,14 +7,25 @@ interface MotionPresetsPanelProps {
   selectedLayer: Layer | null;
   currentFrame: number;
   onApplyPreset: (layerId: string, presetName: string, startFrame: number) => void;
+  onEmitParticles?: (options: {
+    emissionRate: number;
+    velocitySpread: number;
+    color: string;
+    startFrame: number;
+  }) => void;
 }
 
 export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
   selectedLayer,
   currentFrame,
   onApplyPreset,
+  onEmitParticles,
 }) => {
   const { t } = useI18n();
+  const [emissionRate, setEmissionRate] = useState<number>(120);
+  const [velocitySpread, setVelocitySpread] = useState<number>(45);
+  const [particleColor, setParticleColor] = useState<string>('#f59e0b');
+  const [emitNotice, setEmitNotice] = useState<string | null>(null);
 
   const presets = [
     {
@@ -58,6 +69,19 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
       desc: t('presetSmoothFadeDesc'),
     },
   ];
+
+  const handleEmit = () => {
+    if (!onEmitParticles) return;
+    onEmitParticles({
+      emissionRate,
+      velocitySpread,
+      color: particleColor,
+      startFrame: currentFrame,
+    });
+    const spawned = Math.max(4, Math.min(12, Math.round(emissionRate / 25)));
+    setEmitNotice(`+${spawned} animated particles @ F${currentFrame}`);
+    setTimeout(() => setEmitNotice(null), 2600);
+  };
 
   return (
     <div className="flex flex-col h-full bg-[#292E36] border-s border-[#353C46] select-none text-xs w-72 shrink-0 overflow-y-auto">
@@ -124,29 +148,58 @@ export const MotionPresetsPanel: React.FC<MotionPresetsPanelProps> = ({
           <div className="bg-[#23272F] p-2.5 rounded-lg border border-[#353C46] flex flex-col gap-2.5 text-[11px]">
             <div className="flex items-center justify-between text-zinc-300">
               <span>{t('emissionRate')}</span>
-              <span className="font-mono-numbers text-zinc-400" dir="ltr">120 p/s</span>
+              <span className="font-mono-numbers text-zinc-400" dir="ltr">{emissionRate} p/s</span>
             </div>
             <input
               type="range"
               min="20"
               max="300"
-              defaultValue="120"
+              value={emissionRate}
+              onChange={(e) => setEmissionRate(Number(e.target.value))}
               className="w-full accent-amber-500 cursor-pointer"
               dir="ltr"
             />
 
             <div className="flex items-center justify-between text-zinc-300">
               <span>{t('velocitySpread')}</span>
-              <span className="font-mono-numbers text-zinc-400" dir="ltr">45°</span>
+              <span className="font-mono-numbers text-zinc-400" dir="ltr">{velocitySpread}°</span>
             </div>
             <input
               type="range"
               min="10"
               max="180"
-              defaultValue="45"
+              value={velocitySpread}
+              onChange={(e) => setVelocitySpread(Number(e.target.value))}
               className="w-full accent-amber-500 cursor-pointer"
               dir="ltr"
             />
+
+            <div className="flex items-center justify-between pt-1">
+              <label className="flex items-center gap-1.5 text-zinc-300 cursor-pointer">
+                <input
+                  type="color"
+                  value={particleColor}
+                  onChange={(e) => setParticleColor(e.target.value)}
+                  className="w-5 h-5 rounded bg-transparent border border-[#353C46] cursor-pointer"
+                />
+                <span>Color</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={handleEmit}
+                disabled={!onEmitParticles}
+                className="px-2.5 py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white font-semibold text-[11px] disabled:opacity-40 transition-colors"
+              >
+                Emit Burst @ F{currentFrame}
+              </button>
+            </div>
+
+            {emitNotice && (
+              <div className="text-[10px] text-emerald-400 font-mono" dir="ltr">
+                {emitNotice}
+              </div>
+            )}
           </div>
         </div>
       </div>

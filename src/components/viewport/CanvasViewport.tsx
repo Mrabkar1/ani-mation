@@ -1,7 +1,9 @@
 import React, { useRef, useState, useEffect } from 'react';
 import {
   Layer,
+  Shot,
   ToolType,
+  ShapeSubtype,
   ViewMode,
   LayerTransform,
   CameraData,
@@ -15,15 +17,10 @@ import {
   solveCharacterRigBones,
   evaluateLayerVelocity,
 } from '../../engine/animationEngine';
+import { evaluateActiveShotAndTransition } from '../../engine/timelineEditor';
 import { useMotionSystem } from '../../motion/MotionSystemContext';
 import {
   Grid,
-  Maximize2,
-  Minimize2,
-  Eye,
-  Sliders,
-  Move,
-  RotateCw,
   Compass,
   Crosshair,
   Layers,
@@ -34,15 +31,30 @@ import { useI18n } from '../../i18n/LanguageContext';
 
 interface CanvasViewportProps {
   layers: Layer[];
+  shots?: Shot[];
+  fps?: number;
   selectedLayerId: string | null;
   onSelectLayer: (id: string | null) => void;
   currentFrame: number;
   totalFrames: number;
+  isPlaying?: boolean;
+  playbackSpeed?: number;
   canvasWidth: number;
   canvasHeight: number;
   activeTool: ToolType;
+  activeShapeSubtype?: ShapeSubtype;
+  fillColor?: string;
+  strokeColor?: string;
+  strokeWidth?: number;
   camera: CameraData;
   onUpdateLayerTransform: (layerId: string, transform: Partial<LayerTransform>) => void;
+  onBeginTransform?: () => void;
+  onCommitTransform?: (label?: string) => void;
+  onAddLayerFromTool?: (layer: Layer, label?: string) => void;
+  onDeleteLayer?: (layerId: string) => void;
+  onUpdateLayer?: (layerId: string, updates: Partial<Layer>) => void;
+  onUpdateCamera?: (updates: Partial<CameraData>) => void;
+  onUpdateBoneAngle?: (layerId: string, boneId: string, angle: number) => void;
   onionSkinEnabled: boolean;
   onToggleOnionSkin: () => void;
   showGrid: boolean;
@@ -61,15 +73,30 @@ interface CanvasViewportProps {
 
 export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   layers,
+  shots,
+  fps = 24,
   selectedLayerId,
   onSelectLayer,
   currentFrame,
   totalFrames,
+  isPlaying = false,
+  playbackSpeed = 1,
   canvasWidth,
   canvasHeight,
   activeTool,
+  activeShapeSubtype = 'rect',
+  fillColor = '#8b5cf6',
+  strokeColor = '#ffffff',
+  strokeWidth = 2,
   camera,
   onUpdateLayerTransform,
+  onBeginTransform,
+  onCommitTransform,
+  onAddLayerFromTool,
+  onDeleteLayer,
+  onUpdateLayer,
+  onUpdateCamera,
+  onUpdateBoneAngle,
   onionSkinEnabled,
   onToggleOnionSkin,
   showGrid,
@@ -87,7 +114,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 }) => {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   const [zoom, setZoom] = useState<number>(0.85);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -99,6 +126,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [initialTransform, setInitialTransform] = useState<LayerTransform | null>(null);
   const [activeHandle, setActiveHandle] = useState<string | null>(null);
+  const [didDragChange, setDidDragChange] = useState(false);
+
+  // Camera tool dragging
+  const [isDraggingCamera, setIsDraggingCamera] = useState(false);
+  const [initialCamera, setInitialCamera] = useState<CameraData | null>(null);
+
+  // Bone drag tool state
+  const [isDraggingBone, setIsDraggingBone] = useState(false);
+  const [boneDragInfo, setBoneDragInfo] = useState<{ layerId: string; boneId: string; baseAngle: number } | null>(null);
+
+  // Freehand Pen / Brush / Pencil stroke points in stage coordinates
+  const [drawingPoints, setDrawingPoints] = useState<{ x: number; y: number }[] | null>(null);
+
+  // Inline text edit overlay on double click
+  const [editingTextLayerId, setEditingTextLayerId] = useState<string | null>(null);
+  const [editingTextValue, setEditingTextValue] = useState<string>('');
 
   const { config, isCategoryActive, effectiveReducedMotion } = useMotionSystem();
   const motionBlurActive = isCategoryActive('canvasMotionBlur') && !effectiveReducedMotion;
@@ -119,17 +162,125 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
   }, [canvasWidth, canvasHeight]);
 
+  const clientToStage = (clientX: number, clientY: number) => {
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      return { x: canvasWidth / 2, y: canvasHeight / 2 };
+    }
+    return {
+      x: Math.round(((clientX - rect.left) / rect.width) * canvasWidth),
+      y: Math.round(((clientY - rect.top) / rect.height) * canvasHeight),
+    };
+  };
+
   // Handle Mouse Down on Viewport
   const handleMouseDown = (e: React.MouseEvent) => {
-    // If Space is pressed or Hand tool is active, start panning
-    if (e.button === 1 || activeTool === 'hand' || e.altKey) {
+    if (editingTextLayerId) return;
+
+    // If Middle mouse or Hand tool or Alt+drag (unless Zoom tool Alt+click), start panning
+    if (e.button === 1 || activeTool === 'hand' || (e.altKey && activeTool !== 'zoom')) {
       setIsPanning(true);
       setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
       return;
     }
 
-    if (e.target === containerRef.current || (e.target as HTMLElement).tagName === 'CANVAS') {
-      // Clicked empty background
+    if (activeTool === 'zoom') {
+      const zoomOut = e.altKey || e.shiftKey;
+      setZoom((prev) => Math.max(0.15, Math.min(3.5, prev * (zoomOut ? 0.8 : 1.25))));
+      return;
+    }
+
+    if (activeTool === 'camera') {
+      onBeginTransform?.();
+      setIsDraggingCamera(true);
+      setDragStartPos({ x: e.clientX, y: e.clientY });
+      setInitialCamera({ ...camera });
+      setDidDragChange(false);
+      return;
+    }
+
+    if (activeTool === 'pen' || activeTool === 'brush' || activeTool === 'pencil') {
+      const pt = clientToStage(e.clientX, e.clientY);
+      setDrawingPoints([pt]);
+      return;
+    }
+
+    if (activeTool === 'shape' && onAddLayerFromTool) {
+      const pt = clientToStage(e.clientX, e.clientY);
+      const newLayer: Layer = {
+        id: `layer-${Date.now()}`,
+        name: `${activeShapeSubtype.charAt(0).toUpperCase() + activeShapeSubtype.slice(1)} ${layers.length + 1}`,
+        type: 'shape',
+        visible: true,
+        locked: false,
+        solo: false,
+        opacity: 1,
+        blendMode: 'normal',
+        parentId: null,
+        colorTag: fillColor,
+        fill: fillColor,
+        stroke: strokeColor,
+        strokeWidth,
+        shapeSubtype: activeShapeSubtype,
+        width: 140,
+        height: 140,
+        transform: {
+          x: pt.x,
+          y: pt.y,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          opacity: 1,
+        },
+        effects: [],
+        keyframes: {},
+      };
+      onAddLayerFromTool(newLayer, `Draw ${activeShapeSubtype} Shape`);
+      return;
+    }
+
+    if (activeTool === 'text' && onAddLayerFromTool) {
+      const pt = clientToStage(e.clientX, e.clientY);
+      const newLayer: Layer = {
+        id: `layer-${Date.now()}`,
+        name: `Text ${layers.length + 1}`,
+        type: 'text',
+        visible: true,
+        locked: false,
+        solo: false,
+        opacity: 1,
+        blendMode: 'normal',
+        parentId: null,
+        colorTag: fillColor,
+        fill: fillColor,
+        stroke: strokeColor,
+        strokeWidth: 0,
+        width: 240,
+        height: 54,
+        text: 'ANIMATION TEXT',
+        fontSize: 42,
+        transform: {
+          x: pt.x,
+          y: pt.y,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          opacity: 1,
+        },
+        effects: [],
+        keyframes: {},
+      };
+      onAddLayerFromTool(newLayer, 'Add Text Layer');
+      setEditingTextLayerId(newLayer.id);
+      setEditingTextValue(newLayer.text || 'ANIMATION TEXT');
+      return;
+    }
+
+    if (e.target === containerRef.current || e.target === stageRef.current || (e.target as HTMLElement).tagName === 'CANVAS') {
       if (activeTool === 'select') {
         onSelectLayer(null);
       }
@@ -145,26 +296,79 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
 
+    if (drawingPoints) {
+      const pt = clientToStage(e.clientX, e.clientY);
+      const last = drawingPoints[drawingPoints.length - 1];
+      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 3) {
+        setDrawingPoints((prev) => (prev ? [...prev, pt] : [pt]));
+      }
+      return;
+    }
+
+    if (isDraggingCamera && initialCamera && onUpdateCamera) {
+      const dx = e.clientX - dragStartPos.x;
+      const dy = e.clientY - dragStartPos.y;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) setDidDragChange(true);
+      if (e.shiftKey) {
+        const nextZoom = Number(Math.max(0.4, Math.min(2.5, initialCamera.zoom + dx / 220)).toFixed(2));
+        onUpdateCamera({ zoom: nextZoom });
+      } else {
+        onUpdateCamera({
+          panX: Math.round(initialCamera.panX + dx),
+          panY: Math.round(initialCamera.panY + dy),
+        });
+      }
+      return;
+    }
+
+    if (isDraggingBone && boneDragInfo && onUpdateBoneAngle) {
+      const dx = e.clientX - dragStartPos.x;
+      const dy = e.clientY - dragStartPos.y;
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) setDidDragChange(true);
+      const nextAngle = Math.round(Math.max(-160, Math.min(160, boneDragInfo.baseAngle + (dx - dy) * 0.65)));
+      onUpdateBoneAngle(boneDragInfo.layerId, boneDragInfo.boneId, nextAngle);
+      return;
+    }
+
     if (isDraggingLayer && selectedLayer && initialTransform) {
       const dx = (e.clientX - dragStartPos.x) / zoom;
       const dy = (e.clientY - dragStartPos.y) / zoom;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        setDidDragChange(true);
+      }
 
-      if (activeHandle === 'move' || activeTool === 'move' || activeTool === 'select') {
+      if (activeHandle === 'anchor' || activeTool === 'anchor') {
+        const lw = selectedLayer.width || 140;
+        const lh = selectedLayer.height || 140;
+        const nextAx = Number(Math.max(-0.5, Math.min(1.5, initialTransform.anchorX + dx / lw)).toFixed(2));
+        const nextAy = Number(Math.max(-0.5, Math.min(1.5, initialTransform.anchorY + dy / lh)).toFixed(2));
         onUpdateLayerTransform(selectedLayer.id, {
-          x: Math.round(initialTransform.x + dx),
-          y: Math.round(initialTransform.y + dy),
+          anchorX: nextAx,
+          anchorY: nextAy,
         });
-      } else if (activeHandle === 'rotate' || activeTool === 'rotate') {
+      } else if (activeHandle === 'rotate' || (activeHandle === 'move' && activeTool === 'rotate') || activeTool === 'rotate') {
         const rad = Math.atan2(dy, dx);
         const deg = (rad * 180) / Math.PI;
         onUpdateLayerTransform(selectedLayer.id, {
           rotation: Math.round((initialTransform.rotation + deg) % 360),
         });
-      } else if (activeHandle === 'se' || activeTool === 'scale') {
-        const factor = 1 + dx / 150;
+      } else if (
+        activeHandle === 'se' ||
+        activeHandle === 'nw' ||
+        activeHandle === 'ne' ||
+        activeHandle === 'sw' ||
+        activeTool === 'scale'
+      ) {
+        const sign = activeHandle === 'nw' || activeHandle === 'sw' ? -1 : 1;
+        const factor = Math.max(0.1, 1 + (dx * sign) / 150);
         onUpdateLayerTransform(selectedLayer.id, {
           scaleX: Number((initialTransform.scaleX * factor).toFixed(2)),
           scaleY: Number((initialTransform.scaleY * factor).toFixed(2)),
+        });
+      } else {
+        onUpdateLayerTransform(selectedLayer.id, {
+          x: Math.round(initialTransform.x + dx),
+          y: Math.round(initialTransform.y + dy),
         });
       }
       return;
@@ -185,10 +389,89 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const handleMouseUp = () => {
+    if (drawingPoints && drawingPoints.length >= 2 && onAddLayerFromTool) {
+      const xs = drawingPoints.map((p) => p.x);
+      const ys = drawingPoints.map((p) => p.y);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const span = Math.hypot(maxX - minX, maxY - minY);
+      if (span >= 4) {
+        const pad = Math.max(8, strokeWidth * 2);
+        const w = Math.max(24, Math.round(maxX - minX + pad * 2));
+        const h = Math.max(24, Math.round(maxY - minY + pad * 2));
+        const ox = minX - pad;
+        const oy = minY - pad;
+        const d =
+          drawingPoints
+            .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${Math.round(p.x - ox)} ${Math.round(p.y - oy)}`)
+            .join(' ') + (activeTool === 'pen' ? ' Z' : '');
+
+        const toolLabel = activeTool === 'pen' ? 'Pen Path' : activeTool === 'brush' ? 'Brush Stroke' : 'Pencil Sketch';
+        const effectiveWidth = activeTool === 'brush' ? Math.max(4, strokeWidth * 2) : activeTool === 'pencil' ? Math.max(1, Math.min(2, strokeWidth)) : Math.max(2, strokeWidth);
+        const newLayer: Layer = {
+          id: `layer-${Date.now()}`,
+          name: `${toolLabel} ${layers.length + 1}`,
+          type: 'vector',
+          visible: true,
+          locked: false,
+          solo: false,
+          opacity: 1,
+          blendMode: 'normal',
+          parentId: null,
+          colorTag: strokeColor,
+          fill: activeTool === 'pen' ? fillColor : 'none',
+          stroke: strokeColor,
+          strokeWidth: effectiveWidth,
+          width: w,
+          height: h,
+          vectorShapes: [
+            {
+              d,
+              fill: activeTool === 'pen' ? fillColor : 'none',
+              stroke: activeTool === 'pen' ? strokeColor : fillColor,
+              strokeWidth: effectiveWidth,
+              opacity: activeTool === 'pencil' ? 0.85 : 1,
+            },
+          ],
+          transform: {
+            x: Math.round(ox + w / 2),
+            y: Math.round(oy + h / 2),
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+            anchorX: 0.5,
+            anchorY: 0.5,
+            opacity: 1,
+          },
+          effects: [],
+          keyframes: {},
+        };
+        onAddLayerFromTool(newLayer, `Draw ${toolLabel}`);
+      }
+    }
+    setDrawingPoints(null);
+
+    if (isDraggingLayer && didDragChange) {
+      onCommitTransform?.(activeTool === 'anchor' ? 'Move Anchor Point' : 'Transform Layer');
+    }
+    if (isDraggingCamera && didDragChange) {
+      onCommitTransform?.('Adjust Viewport Camera');
+    }
+    if (isDraggingBone && didDragChange) {
+      onCommitTransform?.('Rotate Character Bone');
+    }
+
     setIsPanning(false);
     setIsDraggingLayer(false);
+    setIsDraggingCamera(false);
+    setIsDraggingBone(false);
+    setBoneDragInfo(null);
+    setInitialCamera(null);
     setActiveHandle(null);
     setInitialTransform(null);
+    setDidDragChange(false);
   };
 
   const handleWheel = (e: React.WheelEvent) => {
@@ -207,24 +490,106 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // Start dragging a layer / handle
   const startDragTransform = (handle: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!selectedLayer) return;
+    if (!selectedLayer || selectedLayer.locked) return;
+
+    if (activeTool === 'bone' && selectedLayer.type === 'character' && selectedLayer.rig && selectedLayer.rig.bones.length > 0) {
+      const movable =
+        selectedLayer.rig.bones.find((b) => b.id === 'r_arm' || b.id === 'arm_r' || b.parentId !== null) ||
+        selectedLayer.rig.bones[0];
+      onBeginTransform?.();
+      setIsDraggingBone(true);
+      setDragStartPos({ x: e.clientX, y: e.clientY });
+      setBoneDragInfo({ layerId: selectedLayer.id, boneId: movable.id, baseAngle: movable.currentAngle });
+      setDidDragChange(false);
+      return;
+    }
+
+    onBeginTransform?.();
     const currentT = getInterpolatedLayerTransform(selectedLayer, currentFrame);
     setIsDraggingLayer(true);
     setActiveHandle(handle);
     setDragStartPos({ x: e.clientX, y: e.clientY });
     setInitialTransform(currentT);
+    setDidDragChange(false);
   };
 
-  // Motion path points for selected layer
+  const handleLayerInteraction = (e: React.MouseEvent, layer: Layer) => {
+    e.stopPropagation();
+
+    if (activeTool === 'eraser') {
+      if (!layer.locked && onDeleteLayer) {
+        onDeleteLayer(layer.id);
+      }
+      return;
+    }
+
+    onSelectLayer(layer.id);
+
+    if (activeTool === 'mask' && !layer.locked && onUpdateLayer) {
+      const cur = layer.borderRadius || 0;
+      const nextRadius = cur === 0 ? 28 : cur < 999 ? 999 : 0;
+      onUpdateLayer(layer.id, { borderRadius: nextRadius });
+      return;
+    }
+
+    if (
+      !layer.locked &&
+      (activeTool === 'move' ||
+        activeTool === 'rotate' ||
+        activeTool === 'scale' ||
+        activeTool === 'anchor' ||
+        activeTool === 'bone')
+    ) {
+      if (activeTool === 'bone' && layer.type === 'character' && layer.rig && layer.rig.bones.length > 0) {
+        const movable =
+          layer.rig.bones.find((b) => b.id === 'r_arm' || b.id === 'arm_r' || b.parentId !== null) ||
+          layer.rig.bones[0];
+        onBeginTransform?.();
+        setIsDraggingBone(true);
+        setDragStartPos({ x: e.clientX, y: e.clientY });
+        setBoneDragInfo({ layerId: layer.id, boneId: movable.id, baseAngle: movable.currentAngle });
+        setDidDragChange(false);
+        return;
+      }
+
+      onBeginTransform?.();
+      const currentT = getInterpolatedLayerTransform(layer, currentFrame);
+      setIsDraggingLayer(true);
+      setActiveHandle(activeTool);
+      setDragStartPos({ x: e.clientX, y: e.clientY });
+      setInitialTransform(currentT);
+      setDidDragChange(false);
+    }
+  };
+
+  // Motion path points for selected layer (adapt step for multi-minute timelines)
+  const motionPathStep = Math.max(2, Math.ceil(totalFrames / 120));
   const motionPathPoints =
     showMotionPath && selectedLayer
-      ? computeMotionPathPoints(selectedLayer, layers, 0, totalFrames, 2)
+      ? computeMotionPathPoints(selectedLayer, layers, 0, totalFrames, motionPathStep)
       : [];
 
-  // Onion skin frames: [current - 4, current - 2, current + 2, current + 4]
+  const shotState = evaluateActiveShotAndTransition(shots, currentFrame, 12);
+
+  // Onion skin frames
   const onionFrames = onionSkinEnabled
     ? [-4, -2, 2, 4].filter((offset) => currentFrame + offset >= 0 && currentFrame + offset <= totalFrames)
     : [];
+
+  const viewportCursorClass =
+    isPanning || activeTool === 'hand'
+      ? isPanning
+        ? 'cursor-grabbing'
+        : 'cursor-grab'
+      : activeTool === 'zoom'
+      ? 'cursor-zoom-in'
+      : activeTool === 'pen' || activeTool === 'brush' || activeTool === 'pencil' || activeTool === 'shape'
+      ? 'cursor-crosshair'
+      : activeTool === 'text'
+      ? 'cursor-text'
+      : activeTool === 'camera'
+      ? 'cursor-move'
+      : 'cursor-default';
 
   return (
     <div
@@ -232,9 +597,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
-      onMouseLeave={() => setParallaxOffset({ x: 0, y: 0 })}
+      onMouseLeave={() => {
+        setParallaxOffset({ x: 0, y: 0 });
+        if (drawingPoints || isDraggingLayer || isDraggingCamera || isDraggingBone || isPanning) {
+          handleMouseUp();
+        }
+      }}
       onWheel={handleWheel}
-      className="relative flex-1 h-full bg-[#141518] overflow-hidden select-none cursor-default flex items-center justify-center"
+      className={`relative flex-1 h-full bg-[#141518] overflow-hidden select-none flex items-center justify-center ${viewportCursorClass}`}
     >
       {/* Viewport Control Bar Header */}
       <div className="absolute top-2 left-3 right-3 flex items-center justify-between z-30 pointer-events-none">
@@ -263,7 +633,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
         {/* Center / Right: Overlays, Guides & Zoom Controls */}
         <div className="flex items-center gap-1.5 bg-[#292E36]/95 backdrop-blur border border-[#353C46] p-1 rounded-md pointer-events-auto text-xs shadow-lg">
-          {/* Onion Skin */}
           <button
             onClick={onToggleOnionSkin}
             title={t('onionSkinTitle')}
@@ -277,7 +646,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             <span>{t('onionSkin')}</span>
           </button>
 
-          {/* Grid Toggle */}
           <button
             onClick={onToggleGrid}
             title={t('gridTitle')}
@@ -288,7 +656,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             <Grid className="w-3.5 h-3.5" />
           </button>
 
-          {/* Safe Areas */}
           <button
             onClick={onToggleSafeAreas}
             title={t('safeAreasTitle')}
@@ -299,7 +666,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             <Crosshair className="w-3.5 h-3.5" />
           </button>
 
-          {/* Motion Path */}
           <button
             onClick={onToggleMotionPath}
             title={t('motionPathTitle')}
@@ -312,7 +678,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
           <span className="w-px h-3.5 bg-[#353C46]"></span>
 
-          {/* Zoom In / Out / Reset */}
           <button
             onClick={() => setZoom((z) => Math.max(0.2, z - 0.1))}
             className="p-1 rounded text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640]"
@@ -346,7 +711,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         </div>
       </div>
 
-      {/* Main Transformable Canvas Container (achromatic neutral stage for true-color artwork accuracy) */}
+      {/* Main Transformable Canvas Container */}
       {(() => {
         const focalScale = viewMode === 'camera' && lens
           ? Number(Math.max(0.86, Math.min(1.24, 1 + ((lens.focalLength - 35) / 100) * 0.24)).toFixed(3))
@@ -354,6 +719,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         const perspDeg = viewMode === 'camera' && lens?.perspectiveCorrection ? lens.perspectiveCorrection * 0.25 : 0;
         return (
       <div
+        ref={stageRef}
         dir="ltr"
         style={{
           transform: `translate(${pan.x + (camera?.panX || 0)}px, ${pan.y + (camera?.panY || 0)}px) rotate(${(camera?.roll || 0) + perspDeg}deg) scale(${zoom * (camera?.zoom || 1) * focalScale})`,
@@ -363,12 +729,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         }}
         className="relative bg-[#18191D] shadow-2xl transition-transform duration-75 ease-out select-none border border-[#353C46]"
       >
-        {/* Background Grid Pattern if active */}
         {showGrid && (
           <div className="absolute inset-0 studio-grid-bg pointer-events-none opacity-40"></div>
         )}
 
-        {/* Cinematic Atmospheric Volumetric Fog & Color Tint */}
         {atmosphere && atmosphere.fogDensity > 0 && (
           <div
             className="absolute inset-0 pointer-events-none z-10 transition-all duration-300"
@@ -380,7 +744,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           />
         )}
 
-        {/* Cinematic Vignette Overlay */}
         {atmosphere && atmosphere.vignette > 0 && (
           <div
             className="absolute inset-0 pointer-events-none z-25 transition-all duration-300"
@@ -390,10 +753,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           />
         )}
 
-        {/* Safe Area Guides (Action 80%, Title 90%) */}
         {showSafeAreas && (
           <div className="absolute inset-0 pointer-events-none z-20">
-            {/* Title Safe 90% */}
             <div
               className="absolute border border-cyan-500/25 border-dashed"
               style={{
@@ -407,7 +768,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 {t('titleSafe')}
               </span>
             </div>
-            {/* Action Safe 80% */}
             <div
               className="absolute border border-amber-500/25 border-dashed"
               style={{
@@ -421,7 +781,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 {t('actionSafe')}
               </span>
             </div>
-            {/* Center Crosshair */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 pointer-events-none flex items-center justify-center opacity-30">
               <div className="w-full h-px bg-white"></div>
               <div className="h-full w-px bg-white absolute"></div>
@@ -429,7 +788,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           </div>
         )}
 
-        {/* Active Smart Lens Composition Overlay when Camera view or Guides active */}
         {showGuides && lens?.framingRule && (
           <div className="absolute inset-0 pointer-events-none z-20 opacity-25">
             {lens.framingRule === 'rule-of-thirds' && (
@@ -468,7 +826,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           </div>
         )}
 
-        {/* ONION SKINNING RENDER (Past in Cyan, Future in Magenta) */}
+        {/* ONION SKINNING RENDER */}
         {onionSkinEnabled &&
           onionFrames.map((offset) => {
             const frame = currentFrame + offset;
@@ -483,22 +841,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               >
                 {layers.map((l) => {
                   if (!l.visible) return null;
-                  const t = getGlobalLayerTransform(l, layers, frame);
+                  const tr = getGlobalLayerTransform(l, layers, frame);
                   return (
                     <div
                       key={`onion-${l.id}-${offset}`}
                       style={{
                         position: 'absolute',
-                        left: `${t.x}px`,
-                        top: `${t.y}px`,
-                        transform: `translate(-${t.anchorX * 100}%, -${t.anchorY * 100}%) rotate(${t.rotation}deg) scale(${t.scaleX}, ${t.scaleY})`,
+                        left: `${tr.x}px`,
+                        top: `${tr.y}px`,
+                        transform: `translate(-${tr.anchorX * 100}%, -${tr.anchorY * 100}%) rotate(${tr.rotation}deg) scale(${tr.scaleX}, ${tr.scaleY})`,
                         filter: isPast
                           ? 'drop-shadow(0 0 6px #06b6d4) hue-rotate(180deg)'
                           : 'drop-shadow(0 0 6px #ec4899) hue-rotate(300deg)',
                       }}
                       className="opacity-60"
                     >
-                      {renderLayerGraphic(l, t, frame, true)}
+                      {renderLayerGraphic(l, tr, frame, true, fps)}
                     </div>
                   );
                 })}
@@ -509,7 +867,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         {/* MOTION PATH SPLINE OVERLAY */}
         {showMotionPath && selectedLayer && motionPathPoints.length > 1 && (
           <svg className="absolute inset-0 w-full h-full pointer-events-none z-20 overflow-visible">
-            {/* Path Line */}
             <path
               d={motionPathPoints.reduce((acc, p, idx) => {
                 return idx === 0 ? `M ${p.x} ${p.y}` : `${acc} L ${p.x} ${p.y}`;
@@ -520,7 +877,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               strokeDasharray="3 3"
               className="opacity-70"
             />
-            {/* Frame Dots & Keyframe Diamonds */}
             {motionPathPoints.map((pt) =>
               pt.isKeyframe ? (
                 <rect
@@ -550,7 +906,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         {/* ACTUAL LAYER STACK RENDERING */}
         {layers.map((layer) => {
           if (!layer.visible) return null;
-          const t = getGlobalLayerTransform(layer, layers, currentFrame);
+          const tr = getGlobalLayerTransform(layer, layers, currentFrame);
           const vel = motionBlurActive
             ? evaluateLayerVelocity(layer, layers, currentFrame)
             : { vx: 0, vy: 0, speed: 0 };
@@ -587,7 +943,6 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             effectFilters.push(`blur(${motionBlurPx}px)`);
           }
 
-          // Optical Depth of Field (DOF): keep focusTargetLayerId (or character layers) sharp, gently defocus background planes
           if (lens?.depthOfField && lens.aperture < 5.6) {
             const isFocusLayer = lens.focusTargetLayerId
               ? layer.id === lens.focusTargetLayerId
@@ -605,29 +960,68 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             }
           }
 
+          const isEditingThisText = editingTextLayerId === layer.id && layer.type === 'text';
+
           return (
             <div
               key={layer.id}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectLayer(layer.id);
+              onMouseDown={(e) => handleLayerInteraction(e, layer)}
+              onDoubleClick={(e) => {
+                if (layer.type === 'text' && !layer.locked && onUpdateLayer) {
+                  e.stopPropagation();
+                  setEditingTextLayerId(layer.id);
+                  setEditingTextValue(layer.text || '');
+                }
               }}
               style={{
                 position: 'absolute',
-                left: `${t.x}px`,
-                top: `${t.y}px`,
-                transform: `translate3d(${px}px, ${py}px, 0) translate(-${t.anchorX * 100}%, -${t.anchorY * 100}%) rotate(${t.rotation}deg) scale(${t.scaleX}, ${t.scaleY})`,
-                opacity: t.opacity,
+                left: `${tr.x}px`,
+                top: `${tr.y}px`,
+                transform: `translate3d(${px}px, ${py}px, 0) translate(-${tr.anchorX * 100}%, -${tr.anchorY * 100}%) rotate(${tr.rotation}deg) scale(${tr.scaleX}, ${tr.scaleY})`,
+                opacity: tr.opacity,
                 mixBlendMode: layer.blendMode as any,
                 filter: effectFilters.length > 0 ? effectFilters.join(' ') : undefined,
+                borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : undefined,
+                overflow: layer.borderRadius ? 'hidden' : undefined,
               }}
               className={`transition-opacity duration-75 ${
                 viewMode === 'wireframe' ? 'border border-[#89A2CE] bg-transparent' : ''
-              }`}
+              } ${activeTool === 'eraser' && !layer.locked ? 'hover:ring-2 hover:ring-rose-500/80 cursor-crosshair' : ''}`}
             >
-              {renderLayerGraphic(layer, t, currentFrame, false)}
+              {isEditingThisText ? (
+                <input
+                  autoFocus
+                  type="text"
+                  value={editingTextValue}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onChange={(e) => setEditingTextValue(e.target.value)}
+                  onBlur={() => {
+                    if (onUpdateLayer && editingTextValue.trim()) {
+                      onUpdateLayer(layer.id, { text: editingTextValue.trim() });
+                    }
+                    setEditingTextLayerId(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      if (onUpdateLayer && editingTextValue.trim()) {
+                        onUpdateLayer(layer.id, { text: editingTextValue.trim() });
+                      }
+                      setEditingTextLayerId(null);
+                    } else if (e.key === 'Escape') {
+                      setEditingTextLayerId(null);
+                    }
+                  }}
+                  style={{
+                    color: layer.fill || '#ffffff',
+                    fontSize: `${layer.fontSize || 36}px`,
+                    fontWeight: layer.fontWeight || 'bold',
+                  }}
+                  className="bg-[#141518]/90 border border-[#89A2CE] rounded px-2 py-0.5 outline-none min-w-[160px]"
+                />
+              ) : (
+                renderLayerGraphic(layer, tr, currentFrame, false, fps, isPlaying, playbackSpeed)
+              )}
 
-              {/* Character Rig Bones Visualizer if Character Layer */}
               {layer.type === 'character' && layer.rig && (
                 <CharacterRigBonesCanvas layer={layer} currentFrame={currentFrame} />
               )}
@@ -635,8 +1029,54 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           );
         })}
 
+        {/* SHOT BOUNDARY TRANSITION OVERLAY (fade-to-black, dissolve, whip-pan) */}
+        {shotState.transitionOpacity > 0.01 && shotState.transitionType !== 'cut' && (
+          <div
+            className="absolute inset-0 pointer-events-none z-35"
+            style={{
+              backgroundColor:
+                shotState.transitionType === 'fade-to-black'
+                  ? '#000000'
+                  : shotState.transitionType === 'whip-pan'
+                  ? 'rgba(220,232,250,0.4)'
+                  : 'rgba(18,22,34,0.85)',
+              opacity:
+                shotState.transitionType === 'fade-to-black'
+                  ? shotState.transitionOpacity * 0.92
+                  : shotState.transitionOpacity * 0.55,
+              backdropFilter:
+                shotState.transitionType === 'whip-pan'
+                  ? `blur(${Math.round(shotState.transitionOpacity * 10)}px)`
+                  : undefined,
+            }}
+          />
+        )}
+
+        {/* FREEHAND PEN / BRUSH / PENCIL LIVE STROKE PREVIEW */}
+        {drawingPoints && drawingPoints.length > 1 && (
+          <svg
+            width={canvasWidth}
+            height={canvasHeight}
+            viewBox={`0 0 ${canvasWidth} ${canvasHeight}`}
+            className="absolute inset-0 pointer-events-none z-50"
+          >
+            <path
+              d={
+                drawingPoints
+                  .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`)
+                  .join(' ') + (activeTool === 'pen' ? ' Z' : '')
+              }
+              fill={activeTool === 'pen' ? `${fillColor}44` : 'none'}
+              stroke={activeTool === 'pen' ? strokeColor : fillColor}
+              strokeWidth={activeTool === 'brush' ? Math.max(4, strokeWidth * 2) : Math.max(2, strokeWidth)}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+
         {/* INTERACTIVE TRANSFORM HANDLES & BOUNDING BOX FOR SELECTED LAYER */}
-        {selectedLayer && (
+        {selectedLayer && viewMode !== 'render' && (
           <TransformBoundingBox
             layer={selectedLayer}
             allLayers={layers}
@@ -669,11 +1109,79 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 };
 
 // Sub-component: Visual Graphic for each Layer Type
+function VideoLayerPlayer({
+  layer,
+  currentFrame,
+  fps,
+  isPlaying,
+  playbackSpeed,
+}: {
+  layer: Layer;
+  currentFrame: number;
+  fps: number;
+  isPlaying: boolean;
+  playbackSpeed: number;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !layer.videoSrc) return;
+    const targetTime = Math.max(0, (currentFrame - (layer.startFrame || 0)) / Math.max(1, fps));
+    const safeSpeed = Math.max(0.25, Math.min(2, playbackSpeed || 1));
+
+    if (isPlaying) {
+      el.playbackRate = safeSpeed;
+      if (Math.abs(el.currentTime - targetTime) > 0.35) {
+        try {
+          el.currentTime = targetTime;
+        } catch {
+          // Ignore seek before metadata loaded
+        }
+      }
+      if (el.paused) {
+        el.play().catch(() => {});
+      }
+    } else {
+      if (!el.paused) {
+        el.pause();
+      }
+      if (Math.abs(el.currentTime - targetTime) > 0.04) {
+        try {
+          el.currentTime = targetTime;
+        } catch {
+          // Ignore seek before metadata loaded
+        }
+      }
+    }
+  }, [currentFrame, fps, isPlaying, playbackSpeed, layer.videoSrc, layer.startFrame]);
+
+  if (!layer.videoSrc) return null;
+  return (
+    <video
+      ref={videoRef}
+      src={layer.videoSrc}
+      muted
+      playsInline
+      preload="auto"
+      style={{
+        width: `${layer.width || 640}px`,
+        height: `${layer.height || 360}px`,
+        objectFit: 'contain',
+        borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : undefined,
+      }}
+      className="pointer-events-auto select-none bg-black"
+    />
+  );
+}
+
 function renderLayerGraphic(
   layer: Layer,
   transform: LayerTransform,
   currentFrame: number,
-  isOnionSkin: boolean
+  isOnionSkin: boolean,
+  fps = 24,
+  isPlaying = false,
+  playbackSpeed = 1
 ) {
   switch (layer.type) {
     case 'text':
@@ -693,7 +1201,7 @@ function renderLayerGraphic(
         </div>
       );
 
-    case 'shape':
+    case 'shape': {
       const w = layer.width || 120;
       const h = layer.height || 120;
       if (layer.shapeSubtype === 'circle') {
@@ -744,9 +1252,9 @@ function renderLayerGraphic(
           }}
         />
       );
+    }
 
     case 'character': {
-      // Evaluate current phoneme from lipSyncTrack if present, otherwise fallback to static currentPhoneme
       let activePhoneme = layer.rig?.currentPhoneme || 'Rest';
       if (layer.rig?.lipSyncTrack && layer.rig.lipSyncTrack.length > 0) {
         const sorted = [...layer.rig.lipSyncTrack].sort((a, b) => a.frame - b.frame);
@@ -774,40 +1282,32 @@ function renderLayerGraphic(
               width: `${layer.width || 160}px`,
               height: `${layer.height || 220}px`,
               objectFit: 'contain',
-              borderRadius: '10px',
+              borderRadius: `${layer.borderRadius || 10}px`,
             }}
             className="pointer-events-auto select-none shadow-md"
           />
         );
       }
 
-      // Procedural stylized Cyberpunk character vector puppet
       return (
         <div className="relative w-40 h-64 pointer-events-auto">
-          {/* Head & Glowing Visor */}
           <div className="absolute top-2 left-1/2 -translate-x-1/2 w-12 h-14 bg-gradient-to-b from-zinc-800 to-zinc-900 rounded-2xl border border-[#89A2CE] shadow-md flex flex-col items-center justify-center gap-1.5 pt-1">
-            {/* Cyber Visor */}
             <div className="w-9 h-3.5 bg-cyan-400 rounded-sm shadow-[0_0_8px_#06b6d4] flex items-center justify-between px-1">
               <span className="w-1 h-1 bg-white rounded-full" />
               <span className="text-[7px] text-zinc-900 font-mono font-black">HUD</span>
             </div>
-            {/* Animated Mouth Viseme */}
             <div className="h-3.5 flex items-center justify-center">
               <div className={`${mouthClass} transition-all duration-75 shadow-[0_0_6px_rgba(34,211,238,0.65)]`} />
             </div>
           </div>
 
-          {/* Torso & Armor Vest */}
           <div className="absolute top-16 left-1/2 -translate-x-1/2 w-20 h-24 bg-gradient-to-b from-zinc-900 to-zinc-950 rounded-xl border border-zinc-700 shadow-xl overflow-hidden">
-            {/* Power Core */}
             <div className="absolute top-4 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-[#4B6B9B] border border-[#89A2CE] flex items-center justify-center shadow-[0_0_12px_#4B6B9B]">
               <div className="w-2 h-2 rounded-full bg-white" />
             </div>
-            {/* Cybernetic Straps */}
             <div className="absolute bottom-2 inset-x-2 h-1 bg-pink-500/60 rounded"></div>
           </div>
 
-          {/* Limbs & Silhouette */}
           <div className="absolute top-40 left-8 w-6 h-20 bg-zinc-800 rounded-full border border-zinc-700"></div>
           <div className="absolute top-40 right-8 w-6 h-20 bg-zinc-800 rounded-full border border-zinc-700"></div>
         </div>
@@ -825,6 +1325,7 @@ function renderLayerGraphic(
               width: `${layer.width || 320}px`,
               height: `${layer.height || 180}px`,
               objectFit: 'contain',
+              borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : undefined,
             }}
             className="pointer-events-auto select-none"
           />
@@ -834,7 +1335,6 @@ function renderLayerGraphic(
 
     case 'vector':
       if (layer.id === 'layer-ground-grid') {
-        // Futuristic Cyber Perspective Grid
         return (
           <div className="w-[960px] h-48 relative overflow-hidden pointer-events-none">
             <svg className="w-full h-full" viewBox="0 0 960 200">
@@ -844,7 +1344,6 @@ function renderLayerGraphic(
                   <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.05" />
                 </linearGradient>
               </defs>
-              {/* Vanishing Lines */}
               {Array.from({ length: 19 }).map((_, i) => (
                 <line
                   key={`line-${i}`}
@@ -856,7 +1355,6 @@ function renderLayerGraphic(
                   strokeWidth="1.2"
                 />
               ))}
-              {/* Horizontal rungs */}
               {[20, 35, 55, 80, 115, 155, 195].map((y, idx) => (
                 <line
                   key={`rung-${idx}`}
@@ -874,7 +1372,6 @@ function renderLayerGraphic(
         );
       }
       if (layer.id === 'layer-bg-city') {
-        // Neo City Skyline SVG
         return (
           <svg width="1200" height="260" viewBox="0 0 1200 260" className="overflow-visible pointer-events-none">
             <path
@@ -885,12 +1382,11 @@ function renderLayerGraphic(
         );
       }
       if (layer.vectorShapes && layer.vectorShapes.length > 0) {
-        // Generated vector artwork (AI environment synthesizer)
         const vw = layer.width || 960;
         const vh = layer.height || 540;
         const gradId = `vgrad-${layer.id.replace(/[^A-Za-z0-9_-]/g, '')}`;
         return (
-          <svg width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} className="pointer-events-none">
+          <svg width={vw} height={vh} viewBox={`0 0 ${vw} ${vh}`} className="pointer-events-auto">
             {layer.gradientStops && (
               <>
                 <defs>
@@ -903,12 +1399,32 @@ function renderLayerGraphic(
               </>
             )}
             {layer.vectorShapes.map((s, i) => (
-              <path key={i} d={s.d} fill={s.fill} opacity={s.opacity} />
+              <path
+                key={i}
+                d={s.d}
+                fill={s.fill}
+                stroke={s.stroke}
+                strokeWidth={s.strokeWidth}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={s.opacity}
+              />
             ))}
           </svg>
         );
       }
       return null;
+
+    case 'video':
+      return (
+        <VideoLayerPlayer
+          layer={layer}
+          currentFrame={currentFrame}
+          fps={fps}
+          isPlaying={!isOnionSkin && isPlaying}
+          playbackSpeed={playbackSpeed}
+        />
+      );
 
     default:
       return null;
@@ -918,14 +1434,12 @@ function renderLayerGraphic(
 // Sub-component: Skeleton Bones forward-kinematic overlay
 function CharacterRigBonesCanvas({ layer, currentFrame }: { layer: Layer; currentFrame: number }) {
   const bones = solveCharacterRigBones(layer, currentFrame);
-
   if (bones.length === 0) return null;
 
   return (
     <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible z-30">
       {bones.map((b) => (
         <g key={b.boneId}>
-          {/* Bone Segment */}
           <line
             x1={b.startX}
             y1={b.startY}
@@ -935,7 +1449,6 @@ function CharacterRigBonesCanvas({ layer, currentFrame }: { layer: Layer; curren
             strokeWidth="3"
             strokeLinecap="round"
           />
-          {/* Joint Node */}
           <circle cx={b.startX} cy={b.startY} r="4" fill="#ec4899" stroke="#ffffff" strokeWidth="1" />
           <circle cx={b.endX} cy={b.endY} r="3" fill="#06b6d4" stroke="#ffffff" strokeWidth="1" />
         </g>
@@ -944,7 +1457,7 @@ function CharacterRigBonesCanvas({ layer, currentFrame }: { layer: Layer; curren
   );
 }
 
-// Sub-component: Transform Bounding Box with 8 resize handles & rotate handle
+// Sub-component: Transform Bounding Box with 4 resize handles, rotate handle & draggable anchor
 function TransformBoundingBox({
   layer,
   allLayers,
@@ -972,14 +1485,12 @@ function TransformBoundingBox({
       }}
       className="pointer-events-none z-40 border border-[#89A2CE] shadow-[0_0_8px_rgba(137,162,206,0.28)]"
     >
-      {/* Center Drag Pivot / Move area */}
       <div
         onMouseDown={(e) => onStartDrag('move', e)}
         className="absolute inset-0 cursor-move pointer-events-auto"
         title="Drag to reposition"
       />
 
-      {/* Rotation Handle with stem */}
       <div className="absolute -top-7 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-auto">
         <div
           onMouseDown={(e) => onStartDrag('rotate', e)}
@@ -989,7 +1500,6 @@ function TransformBoundingBox({
         <div className="w-px h-3 bg-[#89A2CE]"></div>
       </div>
 
-      {/* 4 Corner Resize Handles */}
       <div
         onMouseDown={(e) => onStartDrag('nw', e)}
         className="absolute -top-1.5 -left-1.5 w-3 h-3 bg-[#D5DAE2] border border-[#4B6B9B] pointer-events-auto cursor-nwse-resize"
@@ -1007,13 +1517,15 @@ function TransformBoundingBox({
         className="absolute -bottom-1.5 -right-1.5 w-3 h-3 bg-[#D5DAE2] border border-[#4B6B9B] pointer-events-auto cursor-nwse-resize"
       />
 
-      {/* Center Anchor Point Crosshair */}
+      {/* Interactive Anchor Point Crosshair */}
       <div
+        onMouseDown={(e) => onStartDrag('anchor', e)}
         style={{
           left: `${t.anchorX * 100}%`,
           top: `${t.anchorY * 100}%`,
         }}
-        className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border border-[#C9AD7D] flex items-center justify-center pointer-events-none"
+        title="Drag to adjust anchor point"
+        className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border border-[#C9AD7D] flex items-center justify-center pointer-events-auto cursor-crosshair hover:scale-125 transition-transform"
       >
         <div className="w-1.5 h-1.5 rounded-full bg-[#C9AD7D]"></div>
       </div>

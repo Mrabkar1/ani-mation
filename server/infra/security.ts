@@ -26,6 +26,13 @@ function getTokenSigningKey(): Buffer {
   return crypto.createHash('sha256').update(raw, 'utf8').digest();
 }
 
+export function getSecurityRuntimeSummary() {
+  return {
+    vaultPersistent: Boolean((process.env.INFRA_MASTER_KEY || '').trim()),
+    jwtPersistent: Boolean((process.env.INFRA_JWT_SECRET || process.env.DJANGO_SECRET_KEY || '').trim()),
+  };
+}
+
 export function encryptSecret(plaintext: string): string {
   if (!plaintext) return '';
   const iv = crypto.randomBytes(12);
@@ -228,8 +235,15 @@ export function validateDbHost(rawHost: string): { ok: true; host: string } | { 
   return { ok: true, host };
 }
 
-export function resolveConfinedFile(baseDir: string, fileName: string): string | null {
-  if (!/^[a-zA-Z0-9_-]{1,64}\.db$/.test(fileName)) return null;
+export function resolveConfinedFile(
+  baseDir: string,
+  fileName: string,
+  allowedExtensions: string[] = ['db']
+): string | null {
+  const safeExts = allowedExtensions.map((e) => e.replace(/[^a-zA-Z0-9]/g, '')).filter(Boolean);
+  if (safeExts.length === 0) return null;
+  const re = new RegExp(`^[a-zA-Z0-9_-]{1,64}\\.(?:${safeExts.join('|')})$`);
+  if (!re.test(fileName)) return null;
   const resolvedBase = path.resolve(baseDir);
   const resolvedTarget = path.resolve(resolvedBase, fileName);
   if (!resolvedTarget.startsWith(resolvedBase + path.sep)) return null;

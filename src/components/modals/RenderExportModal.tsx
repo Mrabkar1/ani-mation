@@ -7,7 +7,7 @@ import {
   RESOLUTION_DIMS_MAP,
   RESOLUTION_PRESETS,
 } from '../../data/videoProfiles';
-import { exportSceneFrameToPng, exportSceneToWebM } from '../../engine/videoExporter';
+import { exportSceneFrameToPng, exportSceneToWebM, transcodeWebMOnServer } from '../../engine/videoExporter';
 
 interface RenderExportModalProps {
   project: Project;
@@ -19,14 +19,14 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
   const [resolution, setResolution] = useState<ResolutionPresetId>(
     project.settings?.resolution || '1080p'
   );
-  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('webm');
+  const [format, setFormat] = useState<'mp4' | 'webm' | 'gif' | 'png-seq' | 'json'>('mp4');
   const [fps, setFps] = useState<FrameRatePreset>((project.fps as FrameRatePreset) || 24);
   const [quality, setQuality] = useState<number>(project.settings?.quality || 90);
   const [isRendering, setIsRendering] = useState(false);
   const [progress, setProgress] = useState(0);
   const [currentRenderFrame, setCurrentRenderFrame] = useState(0);
   const [renderedFileUrl, setRenderedFileUrl] = useState<string | null>(null);
-  const [renderedKind, setRenderedKind] = useState<'webm' | 'png' | 'json' | null>(null);
+  const [renderedKind, setRenderedKind] = useState<'mp4' | 'webm' | 'gif' | 'png' | 'json' | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
     };
   }, [renderedFileUrl]);
 
-  const AVAILABLE = new Set(['webm', 'png-seq', 'json']);
+  const AVAILABLE = new Set(['webm', 'mp4', 'gif', 'png-seq', 'json']);
   const RES_DIMS = RESOLUTION_DIMS_MAP;
 
   const activeScene =
@@ -53,7 +53,8 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
     const [width, height] = RES_DIMS[resolution] || [1920, 1080];
 
     try {
-      if (format === 'webm' && activeScene) {
+      if ((format === 'webm' || format === 'mp4' || format === 'gif') && activeScene) {
+        const needsTranscode = format === 'mp4' || format === 'gif';
         const result = await exportSceneToWebM(
           activeScene,
           project.width,
@@ -66,11 +67,16 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
           quality,
           (cur, pct) => {
             setCurrentRenderFrame(cur);
-            setProgress(pct);
+            setProgress(needsTranscode ? Math.round(pct * 0.75) : pct);
           }
         );
-        setRenderedFileUrl(URL.createObjectURL(result.blob));
-        setRenderedKind('webm');
+        let finalBlob = result.blob;
+        if (format === 'mp4' || format === 'gif') {
+          setProgress(82);
+          finalBlob = await transcodeWebMOnServer(result.blob, format, fps);
+        }
+        setRenderedFileUrl(URL.createObjectURL(finalBlob));
+        setRenderedKind(format);
         setProgress(100);
       } else if (format === 'png-seq' && activeScene) {
         const blob = await exportSceneFrameToPng(
@@ -113,7 +119,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
   const downloadFile = () => {
     if (!renderedFileUrl || !renderedKind) return;
     const base = project.name.replace(/[^\w\-]+/g, '_') || 'kinetix_animation';
-    const ext = renderedKind === 'webm' ? 'webm' : renderedKind === 'png' ? 'png' : 'json';
+    const ext = renderedKind;
     const a = document.createElement('a');
     a.href = renderedFileUrl;
     a.download = `${base}_${resolution}_${fps}fps.${ext}`;
@@ -144,7 +150,7 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
               {t('outputFormat')}
             </label>
             <div className="grid grid-cols-5 gap-1.5 bg-[#101117] p-1 rounded-lg border border-[#222536]" dir="ltr">
-              {(['webm', 'png-seq', 'json', 'mp4', 'gif'] as const).map((fmt) => (
+              {(['mp4', 'webm', 'gif', 'png-seq', 'json'] as const).map((fmt) => (
                 <button
                   key={fmt}
                   onClick={() => {
@@ -154,17 +160,17 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                     setRenderError(null);
                   }}
                   title={
-                    fmt === 'webm'
+                    fmt === 'mp4'
+                      ? 'Export H.264 MP4 video'
+                      : fmt === 'webm'
                       ? t('exportWebmTooltip')
+                      : fmt === 'gif'
+                      ? 'Export Animated GIF'
                       : fmt === 'png-seq'
                       ? t('exportPngTooltip')
-                      : fmt === 'json'
-                      ? t('exportJsonTooltip')
-                      : t('encoderUnavailableTooltip')
+                      : t('exportJsonTooltip')
                   }
                   className={`py-1.5 rounded font-mono font-medium text-[11px] uppercase transition-colors ${
-                    !AVAILABLE.has(fmt) ? 'opacity-50 ' : ''
-                  }${
                     format === fmt
                       ? 'bg-[#4B6B9B] text-white shadow-sm'
                       : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#1a1c26]'
@@ -278,8 +284,10 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                 <div className="flex items-center gap-2 text-emerald-300 font-medium text-xs">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
-                    {renderedKind === 'webm'
+                    {renderedKind === 'webm' || renderedKind === 'mp4'
                       ? t('testPlayerTitle')
+                      : renderedKind === 'gif'
+                      ? 'Animated GIF Ready'
                       : t('projectJsonReady', { total: project.totalFrames })}
                   </span>
                 </div>
@@ -288,10 +296,10 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                   className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 shadow transition-all shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{t('saveFile')}</span>
+                  <span>{t('saveFile')} (.{renderedKind})</span>
                 </button>
               </div>
-              {renderedKind === 'webm' && (
+              {(renderedKind === 'webm' || renderedKind === 'mp4') && (
                 <video
                   src={renderedFileUrl}
                   controls
@@ -301,10 +309,10 @@ export const RenderExportModal: React.FC<RenderExportModalProps> = ({ project, o
                   className="w-full max-h-52 rounded bg-black border border-white/10"
                 />
               )}
-              {renderedKind === 'png' && (
+              {(renderedKind === 'png' || renderedKind === 'gif') && (
                 <img
                   src={renderedFileUrl}
-                  alt="Rendered snapshot"
+                  alt="Rendered output"
                   className="w-full max-h-52 object-contain rounded bg-black border border-white/10"
                 />
               )}

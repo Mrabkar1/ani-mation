@@ -170,8 +170,10 @@ export interface Layer {
   fontWeight?: string;
   svgPath?: string;
   imageSrc?: string;
-  // Generated vector artwork (AI background): validated path data, drawn in a viewBox of width x height
-  vectorShapes?: { d: string; fill: string; opacity: number }[];
+  videoSrc?: string;
+  startFrame?: number;
+  // Generated vector artwork (AI background & freehand pen/brush strokes): validated path data, drawn in a viewBox of width x height
+  vectorShapes?: { d: string; fill: string; opacity: number; stroke?: string; strokeWidth?: number }[];
   gradientStops?: [string, string];
 
   // Character specific
@@ -201,6 +203,7 @@ export interface AudioTrack {
   waveforms: number[]; // pre-computed normalized peaks 0-1 for waveform rendering
   durationFrames: number;
   offsetFrame: number;
+  audioSrc?: string;
 }
 
 export interface CameraSetup {
@@ -426,6 +429,7 @@ export interface Project {
   height: number;
   currentFrame: number;
   isPlaying: boolean;
+  playbackSpeed?: number;
   loop: boolean;
   snapping: boolean;
   workArea: {

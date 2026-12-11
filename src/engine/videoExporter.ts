@@ -1,5 +1,89 @@
 import { Layer, Scene } from '../types/animation';
 import { getGlobalLayerTransform, evaluateLayerVelocity } from './animationEngine';
+import { evaluateActiveShotAndTransition } from './timelineEditor';
+
+export async function preloadSceneVideos(scene: Scene): Promise<Map<string, HTMLVideoElement>> {
+  const cache = new Map<string, HTMLVideoElement>();
+  const urls = Array.from(
+    new Set(
+      (scene.layers || [])
+        .map((l) => l.videoSrc)
+        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+    )
+  );
+  if (urls.length === 0) return cache;
+  await Promise.all(
+    urls.map(
+      (url) =>
+        new Promise<void>((resolve) => {
+          const vid = document.createElement('video');
+          vid.muted = true;
+          vid.playsInline = true;
+          vid.preload = 'auto';
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          const timer = setTimeout(finish, 4000);
+          vid.onloadeddata = () => {
+            clearTimeout(timer);
+            cache.set(url, vid);
+            finish();
+          };
+          vid.onerror = () => {
+            clearTimeout(timer);
+            finish();
+          };
+          vid.src = url;
+        })
+    )
+  );
+  return cache;
+}
+
+export async function preloadSceneImages(scene: Scene): Promise<Map<string, HTMLImageElement>> {
+  const cache = new Map<string, HTMLImageElement>();
+  const urls = Array.from(
+    new Set(
+      (scene.layers || [])
+        .map((l) => l.imageSrc)
+        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+    )
+  );
+  if (urls.length === 0) return cache;
+
+  await Promise.all(
+    urls.map(
+      (url) =>
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          if (!url.startsWith('data:') && !url.startsWith('blob:')) {
+            img.crossOrigin = 'anonymous';
+          }
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          const timer = setTimeout(finish, 4000);
+          img.onload = () => {
+            clearTimeout(timer);
+            cache.set(url, img);
+            finish();
+          };
+          img.onerror = () => {
+            clearTimeout(timer);
+            finish();
+          };
+          img.src = url;
+        })
+    )
+  );
+  return cache;
+}
 
 function getActivePhoneme(layer: Layer, frame: number): 'Rest' | 'A' | 'E' | 'O' | 'M' {
   let active = layer.rig?.currentPhoneme || 'Rest';
@@ -29,10 +113,40 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function drawContainedImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  boxW: number,
+  boxH: number,
+  anchorX: number,
+  anchorY: number,
+  borderRadius = 0
+) {
+  const ax = anchorX * boxW;
+  const ay = anchorY * boxH;
+  ctx.save();
+  ctx.translate(-ax, -ay);
+  if (borderRadius > 0) {
+    drawRoundedRect(ctx, 0, 0, boxW, boxH, borderRadius);
+    ctx.clip();
+  }
+  const iw = img.naturalWidth || boxW;
+  const ih = img.naturalHeight || boxH;
+  const ratio = Math.min(boxW / iw, boxH / ih);
+  const dw = iw * ratio;
+  const dh = ih * ratio;
+  const dx = (boxW - dw) / 2;
+  const dy = (boxH - dh) / 2;
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+}
+
 function drawLayerGraphic(
   ctx: CanvasRenderingContext2D,
   layer: Layer,
-  frame: number
+  frame: number,
+  imageCache?: Map<string, HTMLImageElement>,
+  videoCache?: Map<string, HTMLVideoElement>
 ) {
   switch (layer.type) {
     case 'text': {
@@ -130,7 +244,37 @@ function drawLayerGraphic(
       break;
     }
 
+    case 'raster': {
+      const img = layer.imageSrc ? imageCache?.get(layer.imageSrc) : undefined;
+      if (img && img.complete && img.naturalWidth > 0) {
+        drawContainedImage(
+          ctx,
+          img,
+          layer.width || 320,
+          layer.height || 180,
+          layer.transform.anchorX ?? 0.5,
+          layer.transform.anchorY ?? 0.5,
+          layer.borderRadius || 0
+        );
+      }
+      break;
+    }
+
     case 'character': {
+      const cachedImg = layer.imageSrc ? imageCache?.get(layer.imageSrc) : undefined;
+      if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+        drawContainedImage(
+          ctx,
+          cachedImg,
+          layer.width || 160,
+          layer.height || 220,
+          layer.transform.anchorX ?? 0.5,
+          layer.transform.anchorY ?? 0.5,
+          layer.borderRadius || 10
+        );
+        break;
+      }
+
       const cw = 160;
       const ch = 256;
       const ax = (layer.transform.anchorX ?? 0.5) * cw;
@@ -138,7 +282,6 @@ function drawLayerGraphic(
       ctx.save();
       ctx.translate(-ax, -ay);
 
-      // Head (top: 8, left: 56..104, w: 48, h: 56)
       drawRoundedRect(ctx, 56, 8, 48, 56, 14);
       ctx.fillStyle = '#27272a';
       ctx.fill();
@@ -146,12 +289,10 @@ function drawLayerGraphic(
       ctx.strokeStyle = '#8b5cf6';
       ctx.stroke();
 
-      // Visor
       drawRoundedRect(ctx, 62, 22, 36, 14, 3);
       ctx.fillStyle = '#22d3ee';
       ctx.fill();
 
-      // Animated Mouth Viseme
       const phoneme = getActivePhoneme(layer, frame);
       ctx.fillStyle = phoneme === 'Rest' ? '#71717a' : '#67e8f9';
       if (phoneme === 'A') {
@@ -172,7 +313,6 @@ function drawLayerGraphic(
         ctx.fill();
       }
 
-      // Torso (top: 64, left: 40..120, w: 80, h: 96)
       drawRoundedRect(ctx, 40, 64, 80, 96, 12);
       ctx.fillStyle = '#18181b';
       ctx.fill();
@@ -180,7 +320,6 @@ function drawLayerGraphic(
       ctx.strokeStyle = '#3f3f46';
       ctx.stroke();
 
-      // Power Core
       ctx.beginPath();
       ctx.arc(80, 92, 12, 0, Math.PI * 2);
       ctx.fillStyle = '#7c3aed';
@@ -194,12 +333,10 @@ function drawLayerGraphic(
       ctx.fillStyle = '#ffffff';
       ctx.fill();
 
-      // Cybernetic strap
       drawRoundedRect(ctx, 48, 148, 64, 4, 2);
       ctx.fillStyle = 'rgba(236, 72, 153, 0.65)';
       ctx.fill();
 
-      // Legs (top: 160, h: 80)
       drawRoundedRect(ctx, 32, 160, 24, 80, 12);
       ctx.fillStyle = '#27272a';
       ctx.fill();
@@ -249,8 +386,10 @@ function drawLayerGraphic(
       } else if (layer.vectorShapes && layer.vectorShapes.length > 0) {
         const vw = layer.width || 960;
         const vh = layer.height || 540;
+        const ax = (layer.transform.anchorX ?? 0.5) * vw;
+        const ay = (layer.transform.anchorY ?? 0.5) * vh;
         ctx.save();
-        ctx.translate(-vw / 2, -vh / 2);
+        ctx.translate(-ax, -ay);
         if (layer.gradientStops) {
           const grad = ctx.createLinearGradient(0, 0, 0, vh);
           grad.addColorStop(0, layer.gradientStops[0]);
@@ -261,10 +400,35 @@ function drawLayerGraphic(
         layer.vectorShapes.forEach((shape) => {
           ctx.save();
           ctx.globalAlpha *= shape.opacity ?? 1;
-          ctx.fillStyle = shape.fill;
-          ctx.fill(new Path2D(shape.d));
+          const p2d = new Path2D(shape.d);
+          if (shape.fill && shape.fill !== 'none' && shape.fill !== 'transparent') {
+            ctx.fillStyle = shape.fill;
+            ctx.fill(p2d);
+          }
+          if (shape.stroke && shape.stroke !== 'none' && (shape.strokeWidth ?? 0) > 0) {
+            ctx.strokeStyle = shape.stroke;
+            ctx.lineWidth = shape.strokeWidth || 2;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke(p2d);
+          }
           ctx.restore();
         });
+        ctx.restore();
+      }
+      break;
+    }
+
+    case 'video': {
+      const vid = layer.videoSrc ? videoCache?.get(layer.videoSrc) : undefined;
+      if (vid && vid.readyState >= 2) {
+        const boxW = layer.width || 640;
+        const boxH = layer.height || 360;
+        const ax = (layer.transform.anchorX ?? 0.5) * boxW;
+        const ay = (layer.transform.anchorY ?? 0.5) * boxH;
+        ctx.save();
+        ctx.translate(-ax, -ay);
+        ctx.drawImage(vid, 0, 0, boxW, boxH);
         ctx.restore();
       }
       break;
@@ -283,13 +447,17 @@ export function drawSceneFrameToCanvas(
   outHeight: number,
   stageWidth = 960,
   stageHeight = 540,
-  options?: { motionBlurEnabled?: boolean }
+  options?: {
+    motionBlurEnabled?: boolean;
+    imageCache?: Map<string, HTMLImageElement>;
+    videoCache?: Map<string, HTMLVideoElement>;
+    fps?: number;
+  }
 ) {
   ctx.save();
   ctx.fillStyle = '#0d0e14';
   ctx.fillRect(0, 0, outWidth, outHeight);
 
-  // Uniform fit scale with letterbox/pillarbox preservation if aspect ratios differ
   const scale = Math.min(outWidth / stageWidth, outHeight / stageHeight);
   const offsetX = (outWidth - stageWidth * scale) / 2;
   const offsetY = (outHeight - stageHeight * scale) / 2;
@@ -297,14 +465,10 @@ export function drawSceneFrameToCanvas(
   ctx.translate(offsetX, offsetY);
   ctx.scale(scale, scale);
 
-  // Clip to stage bounds
   ctx.beginPath();
   ctx.rect(0, 0, stageWidth, stageHeight);
   ctx.clip();
 
-  // Render layers in order (layers in project are top-to-bottom or stack order matching CanvasViewport)
-  // Note: CanvasViewport iterates layers.map(...) so later items paint on top if positioned identically,
-  // or DOM order matches array order.
   for (const layer of scene.layers) {
     if (!layer.visible) continue;
     const t = getGlobalLayerTransform(layer, scene.layers, frame);
@@ -320,17 +484,27 @@ export function drawSceneFrameToCanvas(
       ctx.globalCompositeOperation = 'overlay';
     }
 
-    // Apply glow / blur effects + optional velocity-proportional motion blur
     const filters: string[] = [];
     for (const eff of layer.effects || []) {
       if (!eff.enabled) continue;
       if (eff.type === 'glow') {
         ctx.shadowColor = layer.fill || '#8b5cf6';
         ctx.shadowBlur = eff.intensity * 18;
+      } else if (eff.type === 'dropShadow') {
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowOffsetY = Math.round(eff.intensity * 8);
+        ctx.shadowBlur = Math.round(eff.intensity * 14);
       } else if (eff.type === 'blur') {
         filters.push(`blur(${Math.round(eff.intensity * 10)}px)`);
+      } else if (eff.type === 'colorAdjust') {
+        filters.push(
+          `contrast(${(1 + (eff.intensity - 0.5) * 0.45).toFixed(2)}) saturate(${(1 + eff.intensity * 0.35).toFixed(2)})`
+        );
+      } else if (eff.type === 'glitch') {
+        filters.push(`hue-rotate(${Math.round(eff.intensity * 35)}deg) contrast(1.15)`);
       }
     }
+
     if (options?.motionBlurEnabled) {
       const vel = evaluateLayerVelocity(layer, scene.layers, frame);
       if (vel.speed > 1.2) {
@@ -338,6 +512,21 @@ export function drawSceneFrameToCanvas(
         filters.push(`blur(${blurPx}px)`);
       }
     }
+
+    if (scene.lens?.depthOfField && scene.lens.aperture < 5.6) {
+      const isFocusLayer = scene.lens.focusTargetLayerId
+        ? layer.id === scene.lens.focusTargetLayerId
+        : layer.type === 'character';
+      if (!isFocusLayer) {
+        const isDistant = layer.type === 'vector' || layer.id.includes('bg') || layer.id.includes('grid');
+        const blurFactor = isDistant ? 1 : 0.45;
+        const dofBlur = Number(
+          Math.min(7, Math.max(0.4, (5.6 - scene.lens.aperture) * 1.15 * blurFactor)).toFixed(2)
+        );
+        filters.push(`blur(${dofBlur}px)`);
+      }
+    }
+
     if (filters.length > 0) {
       ctx.filter = filters.join(' ');
     }
@@ -346,11 +535,41 @@ export function drawSceneFrameToCanvas(
     ctx.rotate((t.rotation * Math.PI) / 180);
     ctx.scale(t.scaleX, t.scaleY);
 
-    drawLayerGraphic(ctx, layer, frame);
+    if (layer.type === 'video' && layer.videoSrc) {
+      const vid = options?.videoCache?.get(layer.videoSrc);
+      if (vid) {
+        const targetSec = Math.max(0, (frame - (layer.startFrame || 0)) / Math.max(1, options?.fps || 24));
+        if (Math.abs(vid.currentTime - targetSec) > 0.08) {
+          try {
+            vid.currentTime = targetSec;
+          } catch {
+            // ignore seek failure
+          }
+        }
+      }
+    }
+
+    drawLayerGraphic(ctx, layer, frame, options?.imageCache, options?.videoCache);
     ctx.restore();
   }
 
-  // Atmospheric volumetric tint
+  const shotState = evaluateActiveShotAndTransition(scene.shots, frame, 12);
+  if (shotState.transitionOpacity > 0.01 && shotState.transitionType !== 'cut') {
+    ctx.save();
+    ctx.globalAlpha =
+      shotState.transitionType === 'fade-to-black'
+        ? shotState.transitionOpacity * 0.92
+        : shotState.transitionOpacity * 0.55;
+    ctx.fillStyle =
+      shotState.transitionType === 'fade-to-black'
+        ? '#000000'
+        : shotState.transitionType === 'whip-pan'
+        ? '#dce8fa'
+        : '#121622';
+    ctx.fillRect(0, 0, stageWidth, stageHeight);
+    ctx.restore();
+  }
+
   if (scene.atmosphere && scene.atmosphere.fogDensity > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
@@ -360,7 +579,6 @@ export function drawSceneFrameToCanvas(
     ctx.restore();
   }
 
-  // Vignette overlay
   if (scene.atmosphere && scene.atmosphere.vignette > 0) {
     const vig = ctx.createRadialGradient(
       stageWidth / 2,
@@ -385,15 +603,59 @@ export async function exportSceneFrameToPng(
   stageHeight: number,
   outWidth: number,
   outHeight: number,
-  frame: number
+  frame: number,
+  fps = 24
 ): Promise<Blob> {
+  const [imageCache, videoCache] = await Promise.all([
+    preloadSceneImages(scene),
+    preloadSceneVideos(scene),
+  ]);
+
+  if (videoCache.size > 0) {
+    await Promise.all(
+      (scene.layers || [])
+        .filter((l) => l.visible && l.type === 'video' && l.videoSrc)
+        .map(
+          (l) =>
+            new Promise<void>((resolve) => {
+              const vid = l.videoSrc ? videoCache.get(l.videoSrc) : undefined;
+              if (!vid) return resolve();
+              const targetSec = Math.max(0, (frame - (l.startFrame || 0)) / Math.max(1, fps));
+              if (Math.abs(vid.currentTime - targetSec) <= 0.04 && vid.readyState >= 2) {
+                return resolve();
+              }
+              let done = false;
+              const onSeeked = () => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                vid.removeEventListener('seeked', onSeeked);
+                resolve();
+              };
+              const timer = setTimeout(onSeeked, 1200);
+              vid.addEventListener('seeked', onSeeked);
+              try {
+                vid.currentTime = targetSec;
+              } catch {
+                clearTimeout(timer);
+                onSeeked();
+              }
+            })
+        )
+    );
+  }
+
   const canvas = document.createElement('canvas');
   canvas.width = outWidth;
   canvas.height = outHeight;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  drawSceneFrameToCanvas(ctx, scene, frame, outWidth, outHeight, stageWidth, stageHeight);
+  drawSceneFrameToCanvas(ctx, scene, frame, outWidth, outHeight, stageWidth, stageHeight, {
+    imageCache,
+    videoCache,
+    fps,
+  });
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -420,6 +682,10 @@ export async function exportSceneToWebM(
     throw new Error('MediaRecorder is not supported in this browser.');
   }
 
+  const [imageCache, videoCache] = await Promise.all([
+    preloadSceneImages(scene),
+    preloadSceneVideos(scene),
+  ]);
   const canvas = document.createElement('canvas');
   canvas.width = outWidth;
   canvas.height = outHeight;
@@ -451,18 +717,45 @@ export async function exportSceneToWebM(
 
   const totalRange = Math.max(1, endFrame - startFrame);
   const frameDurationMs = 1000 / safeFps;
+  const drawOpts = { ...options, imageCache, videoCache, fps: safeFps };
 
-  // Draw initial frame before starting recorder so frame 0 is never black
-  drawSceneFrameToCanvas(ctx, scene, startFrame, outWidth, outHeight, stageWidth, stageHeight, options);
+  const startVideoPlayback = () => {
+    for (const layer of scene.layers || []) {
+      if (!layer.visible || layer.type !== 'video' || !layer.videoSrc) continue;
+      const vid = videoCache.get(layer.videoSrc);
+      if (!vid) continue;
+      const startSec = Math.max(0, (startFrame - (layer.startFrame || 0)) / safeFps);
+      try {
+        vid.currentTime = startSec;
+        vid.playbackRate = 1;
+        vid.play().catch(() => {});
+      } catch {
+        // ignore video play fallback
+      }
+    }
+  };
+
+  const stopVideoPlayback = () => {
+    videoCache.forEach((vid) => {
+      if (!vid.paused) vid.pause();
+    });
+  };
+
+  drawSceneFrameToCanvas(ctx, scene, startFrame, outWidth, outHeight, stageWidth, stageHeight, drawOpts);
 
   return new Promise((resolve, reject) => {
-    recorder.onerror = () => reject(new Error('Video recording failed.'));
+    recorder.onerror = () => {
+      stopVideoPlayback();
+      reject(new Error('Video recording failed.'));
+    };
     recorder.onstop = () => {
+      stopVideoPlayback();
       stream.getTracks().forEach((tr) => tr.stop());
       const blob = new Blob(chunks, { type: mimeType });
       resolve({ blob, mimeType, totalFrames: totalRange });
     };
 
+    startVideoPlayback();
     recorder.start(100);
     const startTime = performance.now();
     let lastDrawn = startFrame;
@@ -473,7 +766,7 @@ export async function exportSceneToWebM(
       const current = Math.min(endFrame, startFrame + frameOffset);
 
       if (current !== lastDrawn) {
-        drawSceneFrameToCanvas(ctx, scene, current, outWidth, outHeight, stageWidth, stageHeight, options);
+        drawSceneFrameToCanvas(ctx, scene, current, outWidth, outHeight, stageWidth, stageHeight, drawOpts);
         lastDrawn = current;
       }
 
@@ -493,4 +786,32 @@ export async function exportSceneToWebM(
 
     requestAnimationFrame(step);
   });
+}
+
+export async function transcodeWebMOnServer(
+  webmBlob: Blob,
+  format: 'mp4' | 'gif',
+  fps: number
+): Promise<Blob> {
+  const res = await fetch(
+    `/api/export/transcode?format=${encodeURIComponent(format)}&fps=${encodeURIComponent(String(fps))}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'video/webm',
+      },
+      body: webmBlob,
+    }
+  );
+  if (!res.ok) {
+    let detail = `Transcode failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body?.error) detail = body.error;
+    } catch {
+      // ignore non-json
+    }
+    throw new Error(detail);
+  }
+  return res.blob();
 }

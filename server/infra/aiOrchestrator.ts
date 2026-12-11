@@ -222,6 +222,7 @@ export function upsertAiModel(input: {
   maxTokens?: number;
   timeoutMs?: number;
   monthlyBudgetUsd?: number;
+  dailyTokenBudget?: number;
   enabled?: boolean;
   isDefault?: boolean;
 }): { ok: true; record: AiModelRecord } | { ok: false; error: string } {
@@ -241,6 +242,13 @@ export function upsertAiModel(input: {
   if (typeof input.apiKey === 'string' && input.apiKey.trim().length > 0) {
     encKey = encryptSecret(input.apiKey.trim());
   }
+
+  const budgetValue =
+    typeof input.monthlyBudgetUsd === 'number'
+      ? input.monthlyBudgetUsd
+      : typeof input.dailyTokenBudget === 'number'
+      ? Number((input.dailyTokenBudget / 5000).toFixed(2))
+      : 50;
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -275,7 +283,7 @@ export function upsertAiModel(input: {
       Math.max(0, Math.min(2, Number(input.temperature ?? 0.2))),
       Math.max(128, Math.min(128000, Math.round(Number(input.maxTokens || 4096)))),
       Math.max(2000, Math.min(120000, Math.round(Number(input.timeoutMs || 45000)))),
-      Math.max(0, Number(input.monthlyBudgetUsd ?? 50)),
+      Math.max(0, budgetValue),
       input.enabled === false ? 0 : 1,
       input.isDefault ? 1 : 0
     );
@@ -428,9 +436,12 @@ export function listAiAgents(): AiAgentRecord[] {
 export function upsertAiAgent(input: {
   id?: string;
   name: string;
-  roleDescription: string;
+  roleDescription?: string;
+  roleTitle?: string;
+  systemPrompt?: string;
   modelConfigId: string;
   allowedMcpIds?: string[];
+  allowedMcpServers?: string[];
   allowedTools?: string[];
   requireHumanApproval?: boolean;
   maxSteps?: number;
@@ -442,6 +453,11 @@ export function upsertAiAgent(input: {
       ? input.id
       : `agent-${crypto.randomUUID().slice(0, 8)}`;
   const now = new Date().toISOString();
+  const roleDesc =
+    (input.roleDescription || [input.roleTitle, input.systemPrompt].filter(Boolean).join(' — ') || 'Studio AI Agent')
+      .trim()
+      .slice(0, 280);
+  const mcpIds = input.allowedMcpIds || input.allowedMcpServers || [];
   db.prepare(`
     INSERT INTO ai_agents (
       id, name, role_description, model_config_id, allowed_mcp_ids_json,
@@ -459,10 +475,10 @@ export function upsertAiAgent(input: {
       updated_at = excluded.updated_at
   `).run(
     id,
-    input.name.trim().slice(0, 80),
-    input.roleDescription.trim().slice(0, 280),
-    input.modelConfigId,
-    JSON.stringify(input.allowedMcpIds || []),
+    String(input.name || 'Studio Agent').trim().slice(0, 80),
+    roleDesc,
+    input.modelConfigId || 'model-gemini-primary',
+    JSON.stringify(mcpIds),
     JSON.stringify(input.allowedTools || []),
     input.requireHumanApproval === false ? 0 : 1,
     Math.max(1, Math.min(20, Math.round(Number(input.maxSteps || 6)))),

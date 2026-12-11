@@ -1,14 +1,9 @@
 /**
- * Kinetix Animation Studio UI server (port 5110): Vite (dev) or dist/ (production) + a same-origin proxy to the
- * Django API (backend/, port 6110).
+ * Kinetix Animation Studio server (default port 3000): Vite (dev) or dist/ (production) +
+ * Studio API (/api/ai/*, /api/projects/*, /api/export/transcode) and Infrastructure Control Plane (/api/v1/*)
+ * backed by separated SQLite WAL service databases (.kinetix_data/) and server-side @google/genai.
  *
- * The AI routes (/api/ai/agent, /lip-sync, /background, /decoupage) and project save/load (/api/projects) live in
- * Django (LangChain structured output, validation, rate limits, logs). Removed from this file on purpose: the
- * in-process Gemini client and the "heuristic" fallbacks that answered every AI request with canned,
- * prompt-independent shots / backgrounds / commands when no key was set or the model failed.
- *
- * Live reload: the Vite HMR websocket shares this HTTP server/port (no separate 24678 listener), so several
- * dev servers can run side by side without clashing. DISABLE_HMR=true turns it off.
+ * Live reload: the Vite HMR websocket shares this HTTP server/port when DISABLE_HMR !== 'true'.
  */
 import express, { Request, Response } from 'express';
 import http from 'node:http';

@@ -54,13 +54,21 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
       };
       reader.readAsText(file);
     } else {
+      const lower = file.name.toLowerCase();
+      const isAudio = file.type.startsWith('audio') || lower.endsWith('.mp3') || lower.endsWith('.wav');
+      const isVideo =
+        file.type.startsWith('video') ||
+        lower.endsWith('.mp4') ||
+        lower.endsWith('.webm') ||
+        lower.endsWith('.mov');
       const newAsset: Asset = {
         id: `asset-file-${Date.now()}`,
         name: file.name,
-        type: file.type.startsWith('audio') ? 'audio' : 'image',
-        category: file.type.startsWith('audio') ? 'Audio' : 'Props',
-        thumbnail: file.type.startsWith('audio') ? '🎵' : '🖼️',
-        tags: ['uploaded', file.type],
+        type: isAudio ? 'audio' : isVideo ? 'video' : 'image',
+        category: isAudio ? 'Audio' : 'Props',
+        thumbnail: isAudio ? '🎵' : isVideo ? '🎬' : '🖼️',
+        dataUrl: URL.createObjectURL(file),
+        tags: ['uploaded', file.type || (isVideo ? 'video' : isAudio ? 'audio' : 'image')],
       };
       onImportAsset(newAsset);
       onClose();
@@ -92,11 +100,11 @@ export const ImportMediaModal: React.FC<ImportMediaModalProps> = ({
           <label className="border-2 border-dashed border-[#2d3145] hover:border-[#89A2CE] rounded-xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer bg-[#101118] transition-colors group">
             <Upload className="w-8 h-8 text-zinc-500 group-hover:text-[#89A2CE] transition-colors" />
             <div className="font-semibold text-zinc-200 text-xs">{t('dropzoneTitle')}</div>
-            <div className="text-[10px] text-zinc-500">{t('dropzoneSub')}</div>
+            <div className="text-[10px] text-zinc-500">{t('dropzoneMediaHint')}</div>
             <input
               type="file"
               onChange={handleFileUpload}
-              accept=".svg,.png,.jpg,.jpeg,.json,.mp3,.wav"
+              accept=".svg,.png,.jpg,.jpeg,.json,.mp3,.wav,.mp4,.webm,.mov"
               className="hidden"
             />
           </label>

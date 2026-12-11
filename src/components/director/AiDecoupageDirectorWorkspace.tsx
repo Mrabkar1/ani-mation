@@ -42,6 +42,7 @@ interface AiDecoupageDirectorWorkspaceProps {
   onSyncTimelineToShots: () => number;
   onBakeShotCameraMove: (shot: Shot, startFrame: number) => string | null;
   onOpenDirectorConsole: () => void;
+  onOpenSmartLens?: () => void;
   onApplyDecoupageToScene: (
     sceneTitle: string,
     shots: Shot[],
@@ -73,6 +74,7 @@ export const AiDecoupageDirectorWorkspace: React.FC<AiDecoupageDirectorWorkspace
   onSyncTimelineToShots,
   onBakeShotCameraMove,
   onOpenDirectorConsole,
+  onOpenSmartLens,
   onApplyDecoupageToScene,
 }) => {
   const { lang, t } = useI18n();
@@ -629,6 +631,7 @@ export const AiDecoupageDirectorWorkspace: React.FC<AiDecoupageDirectorWorkspace
           onUpdateScene={onUpdateScene}
           onBakeCameraMove={handleBakeCamera}
           onOpenDirectorConsole={onOpenDirectorConsole}
+          onOpenSmartLens={onOpenSmartLens}
         />
       </div>
     </div>

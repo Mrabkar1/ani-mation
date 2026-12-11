@@ -731,14 +731,21 @@ export function applyAiCommands(project: Project, commands: AiCommand[], ctx: Ct
 
       case 'UPDATE_SCENE_LENS': {
         const cur = scene.lens || { focalLength: 35, aperture: 2.8, depthOfField: true };
-        const focals = [24, 35, 50, 85] as const;
+        const focals = [18, 24, 35, 50, 85, 135] as const;
         const focal = focals.includes(p.focalLength) ? p.focalLength : cur.focalLength;
+        const modes = ['portrait', 'landscape', 'architecture', 'street', 'product', 'night', 'macro', 'cinematic-action'] as const;
+        const framings = ['rule-of-thirds', 'center', 'golden-ratio', 'dutch-angle', 'lead-room'] as const;
         scene = {
           ...scene,
           lens: {
+            ...cur,
             focalLength: focal,
             aperture: num(p.aperture) ? Math.max(1.2, Math.min(16, p.aperture)) : cur.aperture,
             depthOfField: typeof p.depthOfField === 'boolean' ? p.depthOfField : cur.depthOfField,
+            ...(modes.includes(p.mode) ? { mode: p.mode } : {}),
+            ...(framings.includes(p.framingRule) ? { framingRule: p.framingRule } : {}),
+            ...(typeof p.focusTargetLayerId === 'string' ? { focusTargetLayerId: p.focusTargetLayerId } : {}),
+            ...(num(p.perspectiveCorrection) ? { perspectiveCorrection: p.perspectiveCorrection } : {}),
           },
         };
         applied++;

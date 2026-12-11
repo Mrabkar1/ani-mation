@@ -181,7 +181,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
       },
       lens: {
         focalLength:
-          ([24, 35, 50, 85] as const).find((f) => f === compiled?.focalLength) ||
+          ([18, 24, 35, 50, 85, 135] as const).find((f) => f === compiled?.focalLength) ||
           matchedStyle?.lens ||
           35,
         aperture: compiled?.aperture || 2.0,
@@ -620,12 +620,14 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                     <span>{t('masterLensTitle')}</span>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
                     {[
+                      { focal: 18, label: t('lens18Label'), desc: t('lens18Desc') },
                       { focal: 24, label: t('lens24Label'), desc: t('lens24Desc') },
                       { focal: 35, label: t('lens35Label'), desc: t('lens35Desc') },
                       { focal: 50, label: t('lens50Label'), desc: t('lens50Desc') },
                       { focal: 85, label: t('lens85Label'), desc: t('lens85Desc') },
+                      { focal: 135, label: t('lens135Label'), desc: t('lens135Desc') },
                     ].map((opt) => (
                       <button
                         key={opt.focal}
@@ -636,7 +638,7 @@ export const SceneDirectorConsole: React.FC<SceneDirectorConsoleProps> = ({
                         }
                         className={`p-2.5 rounded-lg border text-start flex flex-col gap-1 transition-all ${
                           lens.focalLength === opt.focal
-                            ? 'bg-blue-600/30 border-blue-500 text-white'
+                            ? 'bg-[#4B6B9B]/30 border-[#89A2CE] text-white'
                             : 'bg-[#101117] border-[#252839] text-zinc-400 hover:bg-[#1a1c26]'
                         }`}
                       >

@@ -61,6 +61,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     graph: t('wsMotion'),
     'ai-studio': t('wsAiStudio'),
     'reverse-engineering': t('wsReverseEng'),
+    lens: t('wsLens'),
     assets: t('wsAssets'),
     render: t('wsRender'),
     infra: t('wsInfra'),

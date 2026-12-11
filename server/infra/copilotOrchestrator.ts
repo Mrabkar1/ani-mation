@@ -45,7 +45,7 @@ export const EDITOR_TOOLS_REGISTRY: EditorToolSpec[] = [
   { name: 'UPDATE_EFFECT', category: 'effects', riskLevel: 'safe', description: 'Adjust intensity or enabled state of an existing layer effect.', parameters: ['layerId', 'effectType', 'intensity', 'enabled'] },
   { name: 'REMOVE_EFFECT', category: 'effects', riskLevel: 'destructive', description: 'Remove an effect from a layer (requires confirmation).', parameters: ['layerId', 'effectType'] },
   { name: 'UPDATE_SCENE_ATMOSPHERE', category: 'effects', riskLevel: 'moderate', description: 'Modify scene lighting mood, ambient tint color, fog density, and vignette.', parameters: ['lighting', 'ambientColor', 'fogDensity', 'vignette'] },
-  { name: 'UPDATE_SCENE_LENS', category: 'camera', riskLevel: 'safe', description: 'Change virtual camera focal length (24/35/50/85mm), aperture, and depth of field.', parameters: ['focalLength', 'aperture', 'depthOfField'] },
+  { name: 'UPDATE_SCENE_LENS', category: 'camera', riskLevel: 'safe', description: 'Change virtual camera focal length (18/24/35/50/85/135mm), aperture, depth of field, mode, framingRule, or focusTargetLayerId.', parameters: ['focalLength', 'aperture', 'depthOfField', 'mode', 'framingRule', 'focusTargetLayerId'] },
   { name: 'UPDATE_RIG_POSE', category: 'rigging', riskLevel: 'safe', description: 'Adjust rigged character pose label or bone angles.', parameters: ['layerId', 'poseName'] },
   { name: 'SET_CAMERA', category: 'camera', riskLevel: 'moderate', description: 'Adjust viewport camera zoom, panX, panY, or roll tilt.', parameters: ['zoom', 'panX', 'panY', 'roll'] },
   { name: 'SET_TIMELINE', category: 'timeline', riskLevel: 'moderate', description: 'Adjust fps, totalFrames, workArea bounds, playhead currentFrame, or loop flag.', parameters: ['fps', 'totalFrames', 'workAreaStart', 'workAreaEnd', 'currentFrame', 'loop'] },
@@ -477,9 +477,21 @@ function validateAndNormalizeCommand(
     }
     case 'UPDATE_SCENE_LENS': {
       const payload: Record<string, unknown> = {};
-      if ([24, 35, 50, 85].includes(raw.focalLength)) payload.focalLength = raw.focalLength;
+      if ([18, 24, 35, 50, 85, 135].includes(raw.focalLength)) payload.focalLength = raw.focalLength;
       if (typeof raw.aperture === 'number' && Number.isFinite(raw.aperture)) payload.aperture = clamp(raw.aperture, 1.2, 16);
       if (typeof raw.depthOfField === 'boolean') payload.depthOfField = raw.depthOfField;
+      if (['portrait', 'landscape', 'architecture', 'street', 'product', 'night', 'macro', 'cinematic-action'].includes(raw.mode)) {
+        payload.mode = raw.mode;
+      }
+      if (['rule-of-thirds', 'center', 'golden-ratio', 'dutch-angle', 'lead-room'].includes(raw.framingRule)) {
+        payload.framingRule = raw.framingRule;
+      }
+      if (typeof raw.focusTargetLayerId === 'string' && layerMap.has(raw.focusTargetLayerId)) {
+        payload.focusTargetLayerId = raw.focusTargetLayerId;
+      }
+      if (typeof raw.perspectiveCorrection === 'number' && Number.isFinite(raw.perspectiveCorrection)) {
+        payload.perspectiveCorrection = clamp(raw.perspectiveCorrection, -25, 25);
+      }
       return { risk: 'safe', command: { type: t, payload } };
     }
     case 'UPDATE_RIG_POSE': {
@@ -765,6 +777,10 @@ export async function runCopilotRequest(params: {
                       focalLength: { type: Type.INTEGER },
                       aperture: { type: Type.NUMBER },
                       depthOfField: { type: Type.BOOLEAN },
+                      mode: { type: Type.STRING },
+                      framingRule: { type: Type.STRING },
+                      focusTargetLayerId: { type: Type.STRING },
+                      perspectiveCorrection: { type: Type.NUMBER },
                       poseName: { type: Type.STRING },
                       zoom: { type: Type.NUMBER },
                       panX: { type: Type.NUMBER },

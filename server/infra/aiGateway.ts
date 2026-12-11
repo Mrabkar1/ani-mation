@@ -151,6 +151,8 @@ export function seedGatewayPolicies() {
     'copilot_conversations',
     'copilot_preferences',
     'reverse_eng_jobs',
+    'lens_interactions',
+    'lens_learned_profiles',
   ];
   const apis = [
     '/api/v1/multimodal/analyze',
@@ -161,6 +163,8 @@ export function seedGatewayPolicies() {
     '/api/v1/copilot/analyze',
     '/api/v1/reverse-engineering/analyze',
     '/api/v1/reverse-engineering/reanimate',
+    '/api/v1/lens/analyze',
+    '/api/v1/lens/feedback',
   ];
 
   db.prepare(`
@@ -174,16 +178,39 @@ export function seedGatewayPolicies() {
     JSON.stringify(['studio_core', 'ai_workflows']),
     JSON.stringify(tables),
     JSON.stringify(apis),
-    JSON.stringify(['studio.list_projects', 'studio.get_db_health', 'studio.validate_motion_spec', 'studio.inspect_schema', 'studio.analyze_quality', 're:analyze_animation', 're:reanimate']),
+    JSON.stringify([
+      'studio.list_projects',
+      'studio.get_db_health',
+      'studio.validate_motion_spec',
+      'studio.inspect_schema',
+      'studio.analyze_quality',
+      're:analyze_animation',
+      're:reanimate',
+      'lens:analyze_scene',
+      'lens:record_feedback',
+    ]),
     now
   );
 
-  // Ensure existing agent-studio-director row includes latest copilot & reverse_eng tables
+  // Ensure existing agent-studio-director row includes latest copilot, reverse_eng, and smart lens tables
   const dirRow = db.prepare('SELECT allowed_tables_json FROM gateway_agent_policies WHERE agent_id = ?').get('agent-studio-director') as any;
   if (dirRow) {
     const existingTables: string[] = JSON.parse(dirRow.allowed_tables_json || '[]');
-    if (!existingTables.includes('copilot_conversations') || !existingTables.includes('reverse_eng_jobs')) {
-      const merged = Array.from(new Set([...existingTables, 'copilot_conversations', 'copilot_preferences', 'reverse_eng_jobs']));
+    if (
+      !existingTables.includes('copilot_conversations') ||
+      !existingTables.includes('reverse_eng_jobs') ||
+      !existingTables.includes('lens_interactions')
+    ) {
+      const merged = Array.from(
+        new Set([
+          ...existingTables,
+          'copilot_conversations',
+          'copilot_preferences',
+          'reverse_eng_jobs',
+          'lens_interactions',
+          'lens_learned_profiles',
+        ])
+      );
       db.prepare('UPDATE gateway_agent_policies SET allowed_tables_json = ?, allowed_apis_json = ? WHERE agent_id = ?').run(
         JSON.stringify(merged),
         JSON.stringify(apis),

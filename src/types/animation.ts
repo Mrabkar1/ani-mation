@@ -41,6 +41,7 @@ export type WorkspacePreset =
   | 'character'
   | 'motion'
   | 'graph'
+  | 'lens'
   | 'ai-studio'
   | 'reverse-engineering'
   | 'assets'
@@ -244,10 +245,123 @@ export interface SceneAtmosphere {
   vignette: number;   // 0-1
 }
 
+export type SmartLensModeId =
+  | 'portrait'
+  | 'landscape'
+  | 'architecture'
+  | 'street'
+  | 'product'
+  | 'night'
+  | 'macro'
+  | 'cinematic-action';
+
 export interface SceneLens {
-  focalLength: 24 | 35 | 50 | 85;
+  focalLength: 18 | 24 | 35 | 50 | 85 | 135;
   aperture: number;
   depthOfField: boolean;
+  mode?: SmartLensModeId;
+  framingRule?: CameraSetup['framingRule'];
+  focusTargetLayerId?: string | null;
+  shutterSpeed?: string;
+  iso?: number;
+  exposureBias?: number;
+  perspectiveCorrection?: number;
+}
+
+export interface SmartLensAnalysisResult {
+  analysisId: string;
+  sceneUnderstanding: {
+    sceneType: string;
+    environment: string;
+    lightingCondition: string;
+    compositionSummary: string;
+    sceneStoryIntent: string;
+    userGoalHypothesis: string;
+    confidence: number;
+    detectedSubjects: {
+      name: string;
+      role: string;
+      prominence: 'primary' | 'secondary' | 'background';
+      distancePlane: 'foreground' | 'midground' | 'background';
+      actionOrState: string;
+      layerId?: string;
+    }[];
+  };
+  recommendedMode: {
+    modeId: SmartLensModeId;
+    title: string;
+    reason: string;
+    secondaryModes: {
+      modeId: SmartLensModeId;
+      title: string;
+      whyRelevant: string;
+    }[];
+  };
+  opticalRecommendations: {
+    focalLength: 18 | 24 | 35 | 50 | 85 | 135;
+    focalReason: string;
+    aperture: number;
+    apertureReason: string;
+    depthOfField: boolean;
+    dofReason: string;
+    framingRule: CameraSetup['framingRule'];
+    framingReason: string;
+    focusTargetName: string;
+    focusTargetLayerId?: string | null;
+    perspectiveNote: string;
+    cameraSettings: {
+      shutterSpeed: string;
+      shutterReason: string;
+      iso: number;
+      isoReason: string;
+      exposureBias: number;
+      whiteBalanceK: number;
+      perspectiveCorrection: number;
+    };
+  };
+  adaptiveUiConfig: {
+    essentialControls: string[];
+    hiddenControls: string[];
+    suggestedOverlay: 'rule-of-thirds' | 'golden-ratio' | 'center' | 'lead-room' | 'dutch-angle';
+    surfacePriorityNote: string;
+  };
+  predictiveSuggestions: {
+    id: string;
+    category: 'angle' | 'composition' | 'lens' | 'lighting';
+    title: string;
+    rationale: string;
+    impactLabel: string;
+    actionPatch: {
+      focalLength?: 18 | 24 | 35 | 50 | 85 | 135;
+      aperture?: number;
+      depthOfField?: boolean;
+      mode?: SmartLensModeId;
+      framingRule?: CameraSetup['framingRule'];
+      cameraPanX?: number;
+      cameraPanY?: number;
+      cameraZoom?: number;
+      cameraRoll?: number;
+      exposureBias?: number;
+      perspectiveCorrection?: number;
+    };
+  }[];
+  learningApplied: {
+    personalized: boolean;
+    summary: string;
+    priorInteractions: number;
+  };
+}
+
+export interface SmartLensLearnedProfile {
+  sceneType: string;
+  preferredMode: SmartLensModeId;
+  preferredFocalLength: number;
+  preferredAperture: number;
+  preferredFramingRule: CameraSetup['framingRule'];
+  dofPreferred: boolean;
+  interactionCount: number;
+  acceptanceCount: number;
+  updatedAt: string;
 }
 
 export interface Scene {

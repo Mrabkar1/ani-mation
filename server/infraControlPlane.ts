@@ -80,6 +80,12 @@ import {
   setReverseEngineeringPause,
 } from './infra/reverseEngineeringEngine.ts';
 import {
+  analyzeSceneForSmartLens,
+  getLearnedLensProfiles,
+  recordLensLearningFeedback,
+  resetLearnedLensProfile,
+} from './infra/lensIntelligence.ts';
+import {
   AuthPrincipal,
   hashPassword,
   hasRoleAtLeast,
@@ -137,6 +143,10 @@ const API_CATALOG = [
   { method: 'POST', path: '/api/v1/reverse-engineering/jobs/:id/refine-mask', version: 'v1', minRole: 'public', summary: 'Manually adjust character bounding crop and segmentation mask' },
   { method: 'POST', path: '/api/v1/reverse-engineering/jobs/:id/reanimate', version: 'v1', minRole: 'public', summary: 'Generate new reference-based animation inheriting extracted motion patterns' },
   { method: 'DELETE', path: '/api/v1/reverse-engineering/jobs/:id', version: 'v1', minRole: 'public', summary: 'Purge temporary video and frame artifacts cleanly' },
+  { method: 'POST', path: '/api/v1/lens/analyze', version: 'v1', minRole: 'public', summary: 'Context-aware AI scene understanding and adaptive lens recommendations' },
+  { method: 'POST', path: '/api/v1/lens/feedback', version: 'v1', minRole: 'public', summary: 'Record user optical choices and update continuous learning profile' },
+  { method: 'GET', path: '/api/v1/lens/profile', version: 'v1', minRole: 'public', summary: 'Fetch learned Smart Lens user preference profile and recent interactions' },
+  { method: 'DELETE', path: '/api/v1/lens/profile', version: 'v1', minRole: 'public', summary: 'Reset Smart Lens learned preference profile' },
 ];
 
 // Per-route simple rate limiter
@@ -804,6 +814,68 @@ export function mountInfraControlPlane(app: Express) {
     const out = purgeReverseEngineeringJob(req.params.id, getReSession(req));
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error });
     return res.json({ success: true });
+  });
+
+  // ---- AI Smart Lens Context-Aware Scene Intelligence & Learning Routes ----
+  const getLensSession = (req: Request) =>
+    String(req.headers['x-studio-session'] || req.query?.session || req.body?.sessionId || 'studio-default');
+
+  v1.get('/lens/profile', (req: Request, res: Response) => {
+    const data = getLearnedLensProfiles(getLensSession(req));
+    return res.json({ success: true, ...data });
+  });
+
+  v1.delete('/lens/profile', (req: Request, res: Response) => {
+    resetLearnedLensProfile(getLensSession(req));
+    return res.json({ success: true });
+  });
+
+  v1.post('/lens/analyze', async (req: Request, res: Response) => {
+    const language = req.body?.language === 'fa' ? 'fa' : 'en';
+    const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : undefined;
+    if (imageBase64 && imageBase64.length > 8_000_000) {
+      return res.status(400).json({ success: false, error: 'Reference image exceeds 6MB limit.', code: 'validation_error' });
+    }
+    const out = await analyzeSceneForSmartLens({
+      sessionId: getLensSession(req),
+      language,
+      userGoalHint: typeof req.body?.userGoalHint === 'string' ? req.body.userGoalHint.slice(0, 400) : undefined,
+      sceneContext: req.body?.sceneContext || {},
+      imageBase64,
+      imageMimeType: typeof req.body?.imageMimeType === 'string' ? req.body.imageMimeType : undefined,
+    });
+    if (!out.ok) {
+      return res.status(out.status || 500).json({
+        success: false,
+        error: out.error,
+        code: (out as any).code || 'lens_analyze_error',
+      });
+    }
+    return res.json({ success: true, ...out });
+  });
+
+  v1.post('/lens/feedback', async (req: Request, res: Response) => {
+    const out = await recordLensLearningFeedback({
+      sessionId: getLensSession(req),
+      sceneType: String(req.body?.sceneType || 'General Scene'),
+      lightingCondition: typeof req.body?.lightingCondition === 'string' ? req.body.lightingCondition : undefined,
+      recommendedMode: String(req.body?.recommendedMode || 'portrait'),
+      chosenMode: String(req.body?.chosenMode || 'portrait'),
+      focalLength: Number(req.body?.focalLength) || 35,
+      aperture: Number(req.body?.aperture) || 2.8,
+      depthOfField: req.body?.depthOfField !== false,
+      framingRule: String(req.body?.framingRule || 'rule-of-thirds'),
+      accepted: req.body?.accepted !== false,
+      feedbackNote: typeof req.body?.feedbackNote === 'string' ? req.body.feedbackNote : undefined,
+    });
+    if (!out.ok) {
+      return res.status(out.status || 500).json({
+        success: false,
+        error: out.error,
+        code: (out as any).code || 'lens_feedback_error',
+      });
+    }
+    return res.json({ success: true, ...out });
   });
 
   // Ensure unexpected errors are scrubbed cleanly

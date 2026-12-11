@@ -13,6 +13,7 @@ import {
   Settings,
   Server,
   ScanSearch,
+  Aperture,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -78,6 +79,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
         { id: 'animation', label: t('wsAnimation'), icon: Layers, meta: activeScene.layers.length },
         { id: 'character', label: t('wsCharacter'), icon: GitBranch },
         { id: 'motion', label: t('wsMotion'), icon: Activity },
+        { id: 'lens', label: t('wsLens'), icon: Aperture },
       ],
     },
     {
@@ -126,7 +128,8 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 item.id === 'ai-studio' ||
                 item.id === 'reverse-engineering' ||
                 item.id === 'character' ||
-                item.id === 'motion';
+                item.id === 'motion' ||
+                item.id === 'lens';
               return (
                 <button
                   key={item.id}

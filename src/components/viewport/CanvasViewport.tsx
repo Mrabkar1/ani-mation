@@ -347,10 +347,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       </div>
 
       {/* Main Transformable Canvas Container (achromatic neutral stage for true-color artwork accuracy) */}
+      {(() => {
+        const focalScale = viewMode === 'camera' && lens
+          ? Number(Math.max(0.86, Math.min(1.24, 1 + ((lens.focalLength - 35) / 100) * 0.24)).toFixed(3))
+          : 1;
+        const perspDeg = viewMode === 'camera' && lens?.perspectiveCorrection ? lens.perspectiveCorrection * 0.25 : 0;
+        return (
       <div
         dir="ltr"
         style={{
-          transform: `translate(${pan.x + (camera?.panX || 0)}px, ${pan.y + (camera?.panY || 0)}px) rotate(${camera?.roll || 0}deg) scale(${zoom * (camera?.zoom || 1)})`,
+          transform: `translate(${pan.x + (camera?.panX || 0)}px, ${pan.y + (camera?.panY || 0)}px) rotate(${(camera?.roll || 0) + perspDeg}deg) scale(${zoom * (camera?.zoom || 1) * focalScale})`,
           transformOrigin: 'center center',
           width: canvasWidth,
           height: canvasHeight,
@@ -420,6 +426,45 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               <div className="w-full h-px bg-white"></div>
               <div className="h-full w-px bg-white absolute"></div>
             </div>
+          </div>
+        )}
+
+        {/* Active Smart Lens Composition Overlay when Camera view or Guides active */}
+        {showGuides && lens?.framingRule && (
+          <div className="absolute inset-0 pointer-events-none z-20 opacity-25">
+            {lens.framingRule === 'rule-of-thirds' && (
+              <div className="w-full h-full grid grid-cols-3 grid-rows-3">
+                <div className="border-r border-b border-[#89A2CE]/60" />
+                <div className="border-r border-b border-[#89A2CE]/60" />
+                <div className="border-b border-[#89A2CE]/60" />
+                <div className="border-r border-b border-[#89A2CE]/60" />
+                <div className="border-r border-b border-[#89A2CE]/60" />
+                <div className="border-b border-[#89A2CE]/60" />
+                <div className="border-r border-[#89A2CE]/60" />
+                <div className="border-r border-[#89A2CE]/60" />
+                <div />
+              </div>
+            )}
+            {lens.framingRule === 'golden-ratio' && (
+              <>
+                <div className="absolute inset-y-0 left-[38.2%] w-px bg-[#C9AD7D]" />
+                <div className="absolute inset-y-0 left-[61.8%] w-px bg-[#C9AD7D]" />
+                <div className="absolute inset-x-0 top-[38.2%] h-px bg-[#C9AD7D]" />
+                <div className="absolute inset-x-0 top-[61.8%] h-px bg-[#C9AD7D]" />
+              </>
+            )}
+            {lens.framingRule === 'center' && (
+              <>
+                <div className="absolute inset-y-0 left-1/2 w-px bg-[#89A2CE]/70" />
+                <div className="absolute inset-x-0 top-1/2 h-px bg-[#89A2CE]/70" />
+              </>
+            )}
+            {lens.framingRule === 'lead-room' && (
+              <>
+                <div className="absolute inset-y-0 left-[33%] w-px bg-[#85AFA1]" />
+                <div className="absolute inset-y-0 left-[74%] w-px border-l border-dashed border-[#85AFA1]" />
+              </>
+            )}
           </div>
         )}
 
@@ -542,6 +587,24 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             effectFilters.push(`blur(${motionBlurPx}px)`);
           }
 
+          // Optical Depth of Field (DOF): keep focusTargetLayerId (or character layers) sharp, gently defocus background planes
+          if (lens?.depthOfField && lens.aperture < 5.6) {
+            const isFocusLayer = lens.focusTargetLayerId
+              ? layer.id === lens.focusTargetLayerId
+              : layer.type === 'character';
+            if (!isFocusLayer) {
+              const isDistant =
+                layer.type === 'vector' ||
+                layer.id.includes('bg') ||
+                layer.id.includes('grid');
+              const blurFactor = isDistant ? 1 : 0.45;
+              const dofBlur = Number(
+                Math.min(7, Math.max(0.4, (5.6 - lens.aperture) * 1.15 * blurFactor)).toFixed(2)
+              );
+              effectFilters.push(`blur(${dofBlur}px)`);
+            }
+          }
+
           return (
             <div
               key={layer.id}
@@ -582,6 +645,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           />
         )}
       </div>
+        );
+      })()}
 
       {/* Viewport Footer Status: Frame info, resolution, True-Color guarantee */}
       <div className="absolute bottom-2 start-3 flex items-center gap-3 text-[11px] text-[#9DA5B4] font-mono select-none bg-[#292E36]/90 px-2.5 py-1 rounded border border-[#353C46]">

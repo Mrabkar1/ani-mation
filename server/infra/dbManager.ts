@@ -285,6 +285,41 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
         CREATE INDEX IF NOT EXISTS idx_re_jobs_session ON reverse_eng_jobs(session_id, created_at DESC);
       `,
     },
+    {
+      version: '0006_smart_lens_learning',
+      description: 'Create Smart Lens interaction history and continuous learned preference profile tables',
+      sql: `
+        CREATE TABLE IF NOT EXISTS lens_interactions (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL,
+          scene_type TEXT NOT NULL,
+          lighting_condition TEXT NOT NULL,
+          recommended_mode TEXT NOT NULL,
+          chosen_mode TEXT NOT NULL,
+          focal_length INTEGER NOT NULL,
+          aperture REAL NOT NULL,
+          depth_of_field INTEGER NOT NULL DEFAULT 1,
+          framing_rule TEXT NOT NULL,
+          accepted INTEGER NOT NULL DEFAULT 1,
+          feedback_note TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_lens_inter_session ON lens_interactions(session_id, created_at DESC);
+        CREATE TABLE IF NOT EXISTS lens_learned_profiles (
+          session_id TEXT NOT NULL,
+          scene_type TEXT NOT NULL,
+          preferred_mode TEXT NOT NULL,
+          preferred_focal_length INTEGER NOT NULL,
+          preferred_aperture REAL NOT NULL,
+          preferred_framing_rule TEXT NOT NULL,
+          dof_preferred INTEGER NOT NULL DEFAULT 1,
+          interaction_count INTEGER NOT NULL DEFAULT 0,
+          acceptance_count INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (session_id, scene_type)
+        );
+      `,
+    },
   ],
   audit_security: [
     {

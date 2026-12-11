@@ -17,6 +17,8 @@ import {
   Asset,
   Shot,
   Scene,
+  SceneLens,
+  SmartLensAnalysisResult,
   ResolutionPresetId,
   FrameRatePreset,
 } from './types/animation';
@@ -47,6 +49,7 @@ import { StoryboardWorkspace } from './components/storyboard/StoryboardWorkspace
 import { AiAssistantPanel } from './components/ai/AiAssistantPanel';
 import { SceneDirectorConsole } from './components/director/SceneDirectorConsole';
 import { AiDecoupageDirectorWorkspace } from './components/director/AiDecoupageDirectorWorkspace';
+import { SmartLensWorkspace } from './components/lens/SmartLensWorkspace';
 
 // Dedicated Multi-Page Views
 import { StudioOverviewPage } from './components/pages/StudioOverviewPage';
@@ -1080,6 +1083,73 @@ export default function App() {
     }));
   };
 
+  const handleUpdateSceneLens = (nextLens: SceneLens, summary = 'Update Smart Lens') => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      summary,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) =>
+            s.id === prev.activeSceneId ? { ...s, lens: nextLens } : s
+          ),
+        }));
+      },
+      () => {
+        setProject(beforeSnapshot);
+      }
+    );
+  };
+
+  const handleApplyPredictiveLensPatch = (
+    patch: NonNullable<SmartLensAnalysisResult['predictiveSuggestions'][number]['actionPatch']>,
+    summary: string
+  ) => {
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Smart Lens: ${summary}`,
+      () => {
+        setProject((prev) => {
+          const nextCamera = {
+            ...prev.camera,
+            ...(typeof patch.cameraPanX === 'number' ? { panX: prev.camera.panX + patch.cameraPanX } : {}),
+            ...(typeof patch.cameraPanY === 'number' ? { panY: prev.camera.panY + patch.cameraPanY } : {}),
+            ...(typeof patch.cameraZoom === 'number' ? { zoom: prev.camera.zoom * patch.cameraZoom } : {}),
+            ...(typeof patch.cameraRoll === 'number' ? { roll: prev.camera.roll + patch.cameraRoll } : {}),
+          };
+          return {
+            ...prev,
+            camera: nextCamera,
+            scenes: prev.scenes.map((s) => {
+              if (s.id !== prev.activeSceneId) return s;
+              const curLens: SceneLens = s.lens || {
+                focalLength: 35,
+                aperture: 2.8,
+                depthOfField: true,
+              };
+              const nextLens: SceneLens = {
+                ...curLens,
+                ...(patch.focalLength ? { focalLength: patch.focalLength } : {}),
+                ...(typeof patch.aperture === 'number' ? { aperture: patch.aperture } : {}),
+                ...(typeof patch.depthOfField === 'boolean' ? { depthOfField: patch.depthOfField } : {}),
+                ...(patch.mode ? { mode: patch.mode } : {}),
+                ...(patch.framingRule ? { framingRule: patch.framingRule } : {}),
+                ...(typeof patch.exposureBias === 'number' ? { exposureBias: patch.exposureBias } : {}),
+                ...(typeof patch.perspectiveCorrection === 'number'
+                  ? { perspectiveCorrection: patch.perspectiveCorrection }
+                  : {}),
+              };
+              return { ...s, lens: nextLens };
+            }),
+          };
+        });
+      },
+      () => {
+        setProject(beforeSnapshot);
+      }
+    );
+  };
+
   const handleUpdateOutputProfile = (
     resolution: ResolutionPresetId,
     fps: FrameRatePreset
@@ -1489,7 +1559,24 @@ export default function App() {
               onSyncTimelineToShots={syncTimelineToShots}
               onBakeShotCameraMove={bakeShotCameraMove}
               onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
+              onOpenSmartLens={() => setActiveWorkspace('lens')}
               onApplyDecoupageToScene={handleApplyDecoupageToScene}
+            />
+          )}
+
+          {activeWorkspace === 'lens' && (
+            <SmartLensWorkspace
+              sessionId={reSessionId}
+              activeScene={activeScene}
+              camera={project.camera}
+              currentFrame={project.currentFrame}
+              totalFrames={project.totalFrames}
+              canvasWidth={project.width}
+              canvasHeight={project.height}
+              isPlaying={project.isPlaying}
+              onTogglePlay={() => setProject((p) => ({ ...p, isPlaying: !p.isPlaying }))}
+              onUpdateSceneLens={handleUpdateSceneLens}
+              onApplyPredictivePatch={handleApplyPredictiveLensPatch}
             />
           )}
 

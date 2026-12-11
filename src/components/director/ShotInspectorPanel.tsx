@@ -16,6 +16,7 @@ import {
   Volume2,
   Sliders,
   Wand2,
+  Aperture,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
 
@@ -28,6 +29,7 @@ interface ShotInspectorPanelProps {
   onUpdateScene: (sceneId: string, updates: Partial<Scene>) => void;
   onBakeCameraMove: (shot: Shot, startFrame: number) => void;
   onOpenDirectorConsole: () => void;
+  onOpenSmartLens?: () => void;
 }
 
 const FOCAL_LENGTHS = [18, 24, 35, 50, 85, 135] as const;
@@ -42,6 +44,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
   onUpdateScene,
   onBakeCameraMove,
   onOpenDirectorConsole,
+  onOpenSmartLens,
 }) => {
   const { t } = useI18n();
   const [tab, setTab] = useState<'camera' | 'notes' | 'scene'>('camera');
@@ -569,25 +572,42 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
             <div className="pt-2 border-t border-[#1e2130] flex flex-col gap-2">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-medium text-zinc-400">{t('masterLensTitle')}</span>
-                <span className="font-mono tabular-nums text-blue-300">{lens.focalLength}mm</span>
+                <span className="font-mono tabular-nums text-[#89A2CE]" dir="ltr">
+                  {lens.focalLength}mm · f/{lens.aperture.toFixed(1)}
+                </span>
               </div>
-              <div className="grid grid-cols-4 gap-1.5" dir="ltr">
-                {([24, 35, 50, 85] as const).map((fl) => (
+              <div className="grid grid-cols-6 gap-1" dir="ltr">
+                {FOCAL_LENGTHS.map((fl) => (
                   <button
                     key={fl}
                     onClick={() =>
                       onUpdateScene(activeScene.id, { lens: { ...lens, focalLength: fl } })
                     }
-                    className={`py-1.5 rounded text-[11px] font-mono tabular-nums border transition-colors ${
+                    className={`py-1.5 rounded text-[10px] font-mono tabular-nums border transition-colors ${
                       lens.focalLength === fl
-                        ? 'bg-blue-600/35 border-blue-500 text-white font-semibold'
+                        ? 'bg-[#4B6B9B] border-[#89A2CE] text-white font-semibold'
                         : 'bg-[#151722] border-[#252839] text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    {fl}mm
+                    {fl}
                   </button>
                 ))}
               </div>
+
+              <input
+                type="range"
+                min={1.2}
+                max={16}
+                step={0.2}
+                value={lens.aperture}
+                onChange={(e) =>
+                  onUpdateScene(activeScene.id, {
+                    lens: { ...lens, aperture: parseFloat(e.target.value) },
+                  })
+                }
+                className="w-full accent-[#4B6B9B] cursor-pointer"
+                dir="ltr"
+              />
 
               <button
                 onClick={() =>
@@ -597,7 +617,7 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                 }
                 className={`py-1.5 px-2.5 rounded-md border text-[11px] flex items-center justify-between transition-colors ${
                   lens.depthOfField
-                    ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200'
+                    ? 'bg-[#4B6B9B]/20 border-[#89A2CE]/55 text-[#D5DAE2]'
                     : 'bg-[#151722] border-[#252839] text-zinc-400'
                 }`}
               >
@@ -609,6 +629,16 @@ export const ShotInspectorPanel: React.FC<ShotInspectorPanelProps> = ({
                   {lens.depthOfField ? 'ON' : 'OFF'}
                 </span>
               </button>
+
+              {onOpenSmartLens && (
+                <button
+                  onClick={onOpenSmartLens}
+                  className="py-1.5 px-2.5 rounded-md bg-[#4B6B9B]/18 hover:bg-[#4B6B9B]/32 border border-[#89A2CE]/45 text-[#E4E8EE] text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Aperture className="w-3.5 h-3.5 text-[#89A2CE]" />
+                  <span>{t('openSmartLensBtn')}</span>
+                </button>
+              )}
             </div>
 
             {/* Director Notes */}

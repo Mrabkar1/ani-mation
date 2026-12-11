@@ -47,7 +47,9 @@ export async function apiRequest<T = any>(method: string, url: string, body?: un
   return data as T;
 }
 
+export const getJson = <T = any>(url: string, signal?: AbortSignal) => apiRequest<T>('GET', url, undefined, signal);
 export const postJson = <T = any>(url: string, body: unknown, signal?: AbortSignal) => apiRequest<T>('POST', url, body, signal);
+export const deleteJson = <T = any>(url: string, signal?: AbortSignal) => apiRequest<T>('DELETE', url, undefined, signal);
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;

@@ -9,6 +9,8 @@ import {
   Languages,
   ChevronRight,
   ChevronLeft,
+  Menu,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { WorkspacePreset } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -28,6 +30,10 @@ interface TopNavigationProps {
   onToggleAiPanel: () => void;
   isAiPanelOpen: boolean;
   activeSceneName: string;
+  onToggleMobileMenu?: () => void;
+  showInspectorToggle?: boolean;
+  isInspectorOpen?: boolean;
+  onToggleInspector?: () => void;
 }
 
 export const TopNavigation: React.FC<TopNavigationProps> = ({
@@ -45,6 +51,10 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onToggleAiPanel,
   isAiPanelOpen,
   activeSceneName,
+  onToggleMobileMenu,
+  showInspectorToggle = false,
+  isInspectorOpen = false,
+  onToggleInspector,
 }) => {
   const { lang, dir, setLang, t } = useI18n();
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -78,12 +88,24 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   const Sep = dir === 'rtl' ? ChevronLeft : ChevronRight;
 
   return (
-    <header className="h-12 bg-[#292E36] border-b border-[#353C46] px-4 flex items-center justify-between gap-6 z-30 select-none text-xs shrink-0">
-      {/* Zone 1: Brand Wordmark + Project & Page Breadcrumb */}
-      <div className="flex items-center gap-2.5 min-w-0">
+    <header className="h-12 bg-[#292E36] border-b border-[#353C46] px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 z-30 select-none text-xs shrink-0">
+      {/* Zone 1: Mobile Menu Trigger + Brand Wordmark + Project & Page Breadcrumb */}
+      <div className="flex items-center gap-2 min-w-0">
+        {onToggleMobileMenu && (
+          <button
+            type="button"
+            onClick={onToggleMobileMenu}
+            title={t('mobileMenuToggle')}
+            aria-label={t('mobileMenuToggle')}
+            className="md:hidden p-1.5 rounded-md bg-[#23272F] border border-[#353C46] text-[#D5DAE2] hover:bg-[#303640] transition-colors shrink-0"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+        )}
+
         <button
           onClick={() => onSelectWorkspace('overview')}
-          className="flex items-center gap-2 pe-3 border-e border-[#353C46] shrink-0 whitespace-nowrap hover:opacity-90 transition-opacity"
+          className="flex items-center gap-2 pe-2 sm:pe-3 border-e border-[#353C46] shrink-0 whitespace-nowrap hover:opacity-90 transition-opacity"
         >
           <span className="w-6 h-6 rounded-md bg-[#4B6B9B] border border-[#89A2CE]/40 flex items-center justify-center font-black text-[#F1F5FA] text-xs shadow-sm">
             K
@@ -106,7 +128,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 if (e.key === 'Escape') setIsEditingTitle(false);
               }}
               autoFocus
-              className="bg-[#23272F] text-[#D5DAE2] px-2 py-1 rounded-md border border-[#89A2CE] outline-none text-xs font-medium w-44"
+              className="bg-[#23272F] text-[#D5DAE2] px-2 py-1 rounded-md border border-[#89A2CE] outline-none text-xs font-medium w-32 sm:w-44"
             />
           ) : (
             <button
@@ -115,7 +137,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 setIsEditingTitle(true);
               }}
               title={t('clickToRename')}
-              className="font-semibold text-[#D5DAE2] hover:text-[#E4E8EE] px-1.5 py-1 rounded-md hover:bg-[#303640] transition-colors truncate max-w-[170px] whitespace-nowrap"
+              className="font-semibold text-[#D5DAE2] hover:text-[#E4E8EE] px-1.5 py-1 rounded-md hover:bg-[#303640] transition-colors truncate max-w-[110px] sm:max-w-[170px] whitespace-nowrap"
             >
               {projectName}
             </button>
@@ -167,8 +189,24 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
         </div>
       </div>
 
-      {/* Zone 3: Language Switcher + Quick Tools + Export CTA */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Zone 3: Language Switcher + Quick Tools + Inspector Toggle + Export CTA */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {showInspectorToggle && onToggleInspector && (
+          <button
+            type="button"
+            onClick={onToggleInspector}
+            title={t('toggleInspector')}
+            className={`lg:hidden flex items-center gap-1 px-2 py-1 rounded-md border transition-colors whitespace-nowrap ${
+              isInspectorOpen
+                ? 'bg-[#4B6B9B]/25 border-[#89A2CE]/50 text-[#E4E8EE]'
+                : 'bg-[#23272F] border-[#353C46] text-[#9DA5B4] hover:text-[#E4E8EE]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline text-[11px] font-medium">{t('toggleInspector')}</span>
+          </button>
+        )}
+
         <div
           className="flex items-center bg-[#23272F] p-0.5 rounded-md border border-[#353C46] shrink-0"
           title={t('switchLangTitle')}
@@ -176,7 +214,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           <Languages className="w-3.5 h-3.5 text-[#8E97A6] mx-1 hidden xl:block" />
           <button
             onClick={() => setLang('fa')}
-            className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+            className={`px-1.5 sm:px-2 py-0.5 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
               lang === 'fa' ? 'bg-[#4B6B9B] text-[#F1F5FA]' : 'text-[#9DA5B4] hover:text-[#E4E8EE]'
             }`}
           >
@@ -184,7 +222,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           </button>
           <button
             onClick={() => setLang('en')}
-            className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
+            className={`px-1.5 sm:px-2 py-0.5 rounded text-[11px] font-semibold transition-colors whitespace-nowrap ${
               lang === 'en' ? 'bg-[#4B6B9B] text-[#F1F5FA]' : 'text-[#9DA5B4] hover:text-[#E4E8EE]'
             }`}
           >
@@ -195,7 +233,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
         <div className="flex items-center bg-[#23272F] p-0.5 rounded-md border border-[#353C46] shrink-0">
           <button
             onClick={onOpenCommandPalette}
-            className="flex items-center gap-1.5 px-2 py-1 rounded text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640] transition-colors whitespace-nowrap"
+            className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640] transition-colors whitespace-nowrap"
             title={t('commandPaletteTitle')}
           >
             <Search className="w-3.5 h-3.5" />
@@ -225,10 +263,10 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
         <button
           onClick={() => onSelectWorkspace('render')}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-[#4B6B9B] hover:bg-[#5A7CAD] text-[#F1F5FA] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-[#4B6B9B] hover:bg-[#5A7CAD] text-[#F1F5FA] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>{t('render')}</span>
+          <span className="hidden sm:inline">{t('render')}</span>
         </button>
       </div>
     </header>

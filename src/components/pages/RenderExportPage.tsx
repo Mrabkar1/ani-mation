@@ -179,8 +179,8 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
   const activeDims = RESOLUTION_DIMS_MAP[resolution] || [1920, 1080];
 
   return (
-    <div className="flex-1 bg-[#202329] overflow-y-auto text-[#D5DAE2] select-none">
-      <div className="max-w-6xl mx-auto px-6 py-7 flex flex-col gap-6">
+    <div className="flex-1 bg-[#202329] overflow-y-auto overflow-x-hidden text-[#D5DAE2] select-none">
+      <div className="max-w-7xl mx-auto px-4 py-5 sm:px-6 sm:py-6 flex flex-col gap-6">
         {/* Page Header + Segmented View Switcher */}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#353C46] pb-5">
           <div>
@@ -293,7 +293,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
                   <label className="text-xs font-semibold text-[#D5DAE2] block mb-2">
                     {t('outputFormat')}
                   </label>
-                  <div className="grid grid-cols-5 gap-1.5 bg-[#23272F] p-1 rounded-lg border border-[#353C46]" dir="ltr">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 bg-[#23272F] p-1 rounded-lg border border-[#353C46]" dir="ltr">
                     {(['mp4', 'webm', 'gif', 'png-seq', 'json'] as const).map((fmt) => (
                       <button
                         key={fmt}

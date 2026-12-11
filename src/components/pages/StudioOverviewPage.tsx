@@ -59,8 +59,8 @@ export const StudioOverviewPage: React.FC<StudioOverviewPageProps> = ({
   const durationSecs = (project.totalFrames / Math.max(1, project.fps)).toFixed(1);
 
   return (
-    <div className="flex-1 bg-[#202329] overflow-y-auto text-[#D5DAE2] select-none">
-      <div className="max-w-6xl mx-auto px-6 py-7 flex flex-col gap-6">
+    <div className="flex-1 bg-[#202329] overflow-y-auto overflow-x-hidden text-[#D5DAE2] select-none">
+      <div className="max-w-7xl mx-auto px-4 py-5 sm:px-6 sm:py-6 flex flex-col gap-6">
         {/* Page Header */}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#353C46] pb-5">
           <div>
@@ -140,7 +140,7 @@ export const StudioOverviewPage: React.FC<StudioOverviewPageProps> = ({
                   <div
                     key={scene.id}
                     onClick={() => onSelectScene(scene.id)}
-                    className={`px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                    className={`px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 cursor-pointer transition-colors ${
                       isActive ? 'bg-[#4B6B9B]/18' : 'hover:bg-[#303640]'
                     }`}
                   >

@@ -130,6 +130,8 @@ export default function App() {
   const [isAiPanelOpen, setIsAiPanelOpen] = useState<boolean>(false);
   const [isDirectorConsoleOpen, setIsDirectorConsoleOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isMobileInspectorOpen, setIsMobileInspectorOpen] = useState<boolean>(false);
   const [reSessionId] = useState<string>(() => {
     try {
       const existing = window.sessionStorage.getItem('kinetix_re_session');
@@ -2005,6 +2007,10 @@ export default function App() {
         onToggleAiPanel={() => setIsAiPanelOpen((prev) => !prev)}
         isAiPanelOpen={isAiPanelOpen}
         activeSceneName={activeScene.name}
+        onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+        showInspectorToggle={isProductionStagePage}
+        isInspectorOpen={isMobileInspectorOpen}
+        onToggleInspector={() => setIsMobileInspectorOpen((prev) => !prev)}
       />
 
       {/* Main Multi-Page Shell: Categorized Sidebar + Active Page Viewport */}
@@ -2013,6 +2019,7 @@ export default function App() {
           activePage={activeWorkspace}
           onSelectPage={(page) => {
             setActiveWorkspace(page);
+            setIsMobileInspectorOpen(false);
             if (page === 'motion' || page === 'graph') {
               setIsGraphEditorOpen(true);
             } else if (page === 'animation' || page === 'character') {
@@ -2025,6 +2032,8 @@ export default function App() {
           activeScene={activeScene}
           onSelectScene={selectScene}
           totalAssets={project.assets.length}
+          mobileOpen={isMobileMenuOpen}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
         {/* Active Dedicated Page */}
@@ -2338,92 +2347,117 @@ export default function App() {
                     )}
                   </div>
 
-                  {activeWorkspace === 'character' && (
-                    <CharacterRigPanel
-                      layer={activeLayer}
-                      onUpdateRig={updateRig}
-                      onUpdateBoneAngle={updateBoneAngle}
+                  {/* Responsive Right Inspector (Docked on lg+, slide-over drawer on mobile/tablet) */}
+                  {isMobileInspectorOpen && (
+                    <div
+                      className="fixed inset-0 top-12 z-30 bg-black/55 lg:hidden"
+                      onClick={() => setIsMobileInspectorOpen(false)}
+                      aria-hidden="true"
                     />
                   )}
+                  <div
+                    className={`${
+                      isMobileInspectorOpen
+                        ? 'fixed inset-y-0 top-12 end-0 z-40 flex shadow-2xl'
+                        : 'hidden lg:flex'
+                    } lg:static lg:z-auto lg:shadow-none h-full shrink-0`}
+                  >
+                    {activeWorkspace === 'character' && (
+                      <CharacterRigPanel
+                        layer={activeLayer}
+                        onUpdateRig={updateRig}
+                        onUpdateBoneAngle={updateBoneAngle}
+                      />
+                    )}
 
-                  {(activeWorkspace === 'motion' || activeWorkspace === 'graph') && (
-                    <MotionPresetsPanel
-                      selectedLayer={activeLayer}
-                      currentFrame={project.currentFrame}
-                      onApplyPreset={applyPreset}
-                      onEmitParticles={emitParticleBurst}
-                    />
-                  )}
+                    {(activeWorkspace === 'motion' || activeWorkspace === 'graph') && (
+                      <MotionPresetsPanel
+                        selectedLayer={activeLayer}
+                        currentFrame={project.currentFrame}
+                        onApplyPreset={applyPreset}
+                        onEmitParticles={emitParticleBurst}
+                      />
+                    )}
 
-                  {activeWorkspace === 'animation' && (
-                    <LayersPanel
-                      layers={activeScene.layers}
-                      selectedLayerId={selectedLayerId}
-                      onSelectLayer={setSelectedLayerId}
-                      onToggleVisibility={toggleLayerVisibility}
-                      onToggleLock={toggleLayerLock}
-                      onToggleSolo={toggleLayerSolo}
-                      onUpdateLayer={updateLayer}
-                      onDeleteLayer={deleteLayer}
-                      onDuplicateLayer={duplicateLayer}
-                      onReorderLayer={reorderLayer}
-                      onAddLayer={addLayer}
-                    />
-                  )}
+                    {activeWorkspace === 'animation' && (
+                      <LayersPanel
+                        layers={activeScene.layers}
+                        selectedLayerId={selectedLayerId}
+                        onSelectLayer={setSelectedLayerId}
+                        onToggleVisibility={toggleLayerVisibility}
+                        onToggleLock={toggleLayerLock}
+                        onToggleSolo={toggleLayerSolo}
+                        onUpdateLayer={updateLayer}
+                        onDeleteLayer={deleteLayer}
+                        onDuplicateLayer={duplicateLayer}
+                        onReorderLayer={reorderLayer}
+                        onAddLayer={addLayer}
+                      />
+                    )}
+                  </div>
                 </div>
               )}
             </PageStageTransition>
           </Suspense>
         </main>
 
-        {/* AI Animation Editing Co-Pilot Drawer */}
+        {/* AI Animation Editing Co-Pilot Drawer (Docked on xl+, overlay on smaller screens) */}
         {isAiPanelOpen && (
-          <Suspense fallback={null}>
-            <AiAssistantPanel
-              activeLayer={activeLayer}
-              currentFrame={project.currentFrame}
-              totalFrames={project.totalFrames}
-              activeTool={activeTool}
-              activeWorkspace={activeWorkspace}
-              canUndo={commandManager.canUndo()}
-              canRedo={commandManager.canRedo()}
-              undoHistory={commandManager.getUndoHistory()}
-              redoHistory={commandManager.getRedoHistory()}
-              onUndo={() => commandManager.undo()}
-              onRedo={() => commandManager.redo()}
-              onExecuteCommands={executeAiCommands}
-              projectContext={buildAiContext(project, activeScene, {
-                activeLayerId: selectedLayerId,
-                activeTool,
-                activeWorkspace,
-                recentCommands: commandManager.getUndoHistory().map((h) => h.name),
-                reverseEngineering: activeReJob
-                  ? {
-                      jobId: activeReJob.id,
-                      fileName: activeReJob.fileName,
-                      status: activeReJob.status,
-                      overallConfidence: activeReJob.result?.overview?.overallConfidence,
-                      characters: (activeReJob.result?.characters || []).map((c: any) => ({
-                        id: c.id,
-                        name: c.name,
-                        role: c.role,
-                        confidence: c.confidence,
-                        primaryAction: c.motionPattern?.primaryAction || '',
-                        cycleType: c.motionPattern?.cycleType || 'custom',
-                      })),
-                      layers: (activeReJob.result?.layers || []).map((l: any) => ({
-                        id: l.id,
-                        name: l.name,
-                        category: l.category,
-                        depthPlane: l.depthPlane,
-                        confidence: l.confidence,
-                      })),
-                    }
-                  : null,
-              })}
-              onClose={() => setIsAiPanelOpen(false)}
+          <>
+            <div
+              className="fixed inset-0 top-12 z-30 bg-black/55 xl:hidden"
+              onClick={() => setIsAiPanelOpen(false)}
+              aria-hidden="true"
             />
-          </Suspense>
+            <div className="fixed inset-y-0 top-12 end-0 z-40 xl:static xl:z-auto flex h-full shrink-0 shadow-2xl xl:shadow-none max-w-[92vw]">
+              <Suspense fallback={null}>
+                <AiAssistantPanel
+                  activeLayer={activeLayer}
+                  currentFrame={project.currentFrame}
+                  totalFrames={project.totalFrames}
+                  activeTool={activeTool}
+                  activeWorkspace={activeWorkspace}
+                  canUndo={commandManager.canUndo()}
+                  canRedo={commandManager.canRedo()}
+                  undoHistory={commandManager.getUndoHistory()}
+                  redoHistory={commandManager.getRedoHistory()}
+                  onUndo={() => commandManager.undo()}
+                  onRedo={() => commandManager.redo()}
+                  onExecuteCommands={executeAiCommands}
+                  projectContext={buildAiContext(project, activeScene, {
+                    activeLayerId: selectedLayerId,
+                    activeTool,
+                    activeWorkspace,
+                    recentCommands: commandManager.getUndoHistory().map((h) => h.name),
+                    reverseEngineering: activeReJob
+                      ? {
+                          jobId: activeReJob.id,
+                          fileName: activeReJob.fileName,
+                          status: activeReJob.status,
+                          overallConfidence: activeReJob.result?.overview?.overallConfidence,
+                          characters: (activeReJob.result?.characters || []).map((c: any) => ({
+                            id: c.id,
+                            name: c.name,
+                            role: c.role,
+                            confidence: c.confidence,
+                            primaryAction: c.motionPattern?.primaryAction || '',
+                            cycleType: c.motionPattern?.cycleType || 'custom',
+                          })),
+                          layers: (activeReJob.result?.layers || []).map((l: any) => ({
+                            id: l.id,
+                            name: l.name,
+                            category: l.category,
+                            depthPlane: l.depthPlane,
+                            confidence: l.confidence,
+                          })),
+                        }
+                      : null,
+                  })}
+                  onClose={() => setIsAiPanelOpen(false)}
+                />
+              </Suspense>
+            </div>
+          </>
         )}
       </div>
 

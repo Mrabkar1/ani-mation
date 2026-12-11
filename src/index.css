@@ -95,6 +95,15 @@
   }
 }
 
+/* Hide scrollbars cleanly for horizontal segmented tab bars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Neutral achromatic stage grids for accurate color preview */
 .studio-grid-bg {
   background-size: 24px 24px;

@@ -1062,6 +1062,13 @@ export const TRANSLATIONS = {
     nudgeAudioRightTitle: 'Shift audio +12 frames',
     deleteAudioTitle: 'Remove audio track',
     dropzoneMediaHint: 'Supports MP4, WebM, PNG, SVG, MP3, WAV, or Project JSON',
+    mobileMenuToggle: 'Toggle navigation menu',
+    closeMenu: 'Close navigation',
+    toggleInspector: 'Inspector',
+    navGroupWorkspace: 'Studio',
+    navGroupPreProdAi: 'Pre-Production & AI',
+    navGroupProduction: 'Production',
+    navGroupDeliveryAdmin: 'Delivery & System',
   },
   fa: {
     // Top Navigation & Status
@@ -2124,6 +2131,13 @@ export const TRANSLATIONS = {
     nudgeAudioRightTitle: 'جابه‌جایی صدا ۱۲ فریم به جلو',
     deleteAudioTitle: 'حذف ترک صدا',
     dropzoneMediaHint: 'پشتیبانی از MP4، WebM، PNG، SVG، MP3، WAV و فایل پروژه JSON',
+    mobileMenuToggle: 'باز/بسته کردن منوی ناوبری',
+    closeMenu: 'بستن منو',
+    toggleInspector: 'پنل بازرس',
+    navGroupWorkspace: 'استودیو',
+    navGroupPreProdAi: 'پیش‌تولید و هوش مصنوعی',
+    navGroupProduction: 'تولید و انیمیشن',
+    navGroupDeliveryAdmin: 'خروجی و مدیریت سیستم',
   },
 } as const;
 

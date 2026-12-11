@@ -98,8 +98,8 @@ export const StudioSettingsPage: React.FC<StudioSettingsPageProps> = ({
   ];
 
   return (
-    <div className="flex-1 bg-[#202329] overflow-y-auto text-[#D5DAE2] select-none">
-      <div className="max-w-5xl mx-auto px-6 py-7 flex flex-col gap-6">
+    <div className="flex-1 bg-[#202329] overflow-y-auto overflow-x-hidden text-[#D5DAE2] select-none">
+      <div className="max-w-6xl mx-auto px-4 py-5 sm:px-6 sm:py-6 flex flex-col gap-6">
         {/* Header + Segmented Tabs */}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#353C46] pb-5">
           <div>
@@ -110,11 +110,11 @@ export const StudioSettingsPage: React.FC<StudioSettingsPageProps> = ({
             <p className="text-xs text-[#9DA5B4] mt-1">{t('pageSettingsDesc')}</p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-w-full">
             {savedToast && (
-              <span className="text-xs text-[#85AFA1] font-medium">{t('applySettingsFeedback')}</span>
+              <span className="text-xs text-[#85AFA1] font-medium whitespace-nowrap">{t('applySettingsFeedback')}</span>
             )}
-            <div className="flex items-center bg-[#23272F] p-1 rounded-lg border border-[#353C46]">
+            <div className="flex items-center bg-[#23272F] p-1 rounded-lg border border-[#353C46] overflow-x-auto no-scrollbar max-w-full">
               <button
                 onClick={() => setActiveTab('general')}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${

@@ -11,16 +11,24 @@ from typing import Any
 from .security import redact_sensitive_text
 
 
+import re
+
+_LOG_CTRL_RE = re.compile(r"[\r\n\t\x00-\x1f\x7f]+|\x1b\[[0-9;]*[a-zA-Z]")
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
+        clean_msg = _LOG_CTRL_RE.sub(" ", record.getMessage()).strip()
         payload = {
             "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
             "level": record.levelname,
             "logger": record.name,
-            "message": redact_sensitive_text(record.getMessage()),
+            "message": redact_sensitive_text(clean_msg),
         }
         if hasattr(record, "request_id"):
             payload["request_id"] = getattr(record, "request_id")
+        if hasattr(record, "correlation_id"):
+            payload["correlation_id"] = getattr(record, "correlation_id")
         if hasattr(record, "trace_id"):
             payload["trace_id"] = getattr(record, "trace_id")
         return json.dumps(payload)

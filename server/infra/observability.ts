@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { redactSensitiveText, validateExternalUrl } from './security.ts';
+import { captureSystemError, redactSensitiveData, sanitizeLogText } from './errorAlertEngine.ts';
+import { validateExternalUrl } from './security.ts';
 
 export interface RouteMetricEntry {
   route: string;
@@ -143,16 +144,140 @@ export function recordRouteMetric(method: string, pathStr: string, status: numbe
   }
 }
 
+let lastResourceCheckAt = 0;
+const LATENCY_IGNORE_PATHS = ['/api/v1/events/stream', '/api/export/transcode', '/api/v1/reverse-engineering/upload'];
+
+function inferModuleFromPath(fullPath: string): string {
+  if (fullPath.includes('/databases') || fullPath.includes('/db-intel')) return 'database';
+  if (fullPath.includes('/mcp')) return 'mcp';
+  if (fullPath.includes('/ai/') || fullPath.includes('/copilot') || fullPath.includes('/models') || fullPath.includes('/agents') || fullPath.includes('/lens')) return 'ai';
+  if (fullPath.includes('/workflows')) return 'workflows';
+  if (fullPath.includes('/reverse-engineering') || fullPath.includes('/export')) return 'jobs';
+  if (fullPath.includes('/security')) return 'auth';
+  if (fullPath.includes('/projects')) return 'projects';
+  if (fullPath.includes('/alerts')) return 'alerts';
+  return 'api';
+}
+
 export function apiTelemetryMiddleware(req: Request, res: Response, next: NextFunction) {
-  const reqId = String(req.headers['x-request-id'] || crypto.randomUUID()).slice(0, 64);
+  const rawReqId = String(req.headers['x-request-id'] || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const rawCorrId = String(req.headers['x-correlation-id'] || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  const reqId = (rawReqId || rawCorrId || crypto.randomUUID()).slice(0, 64);
+  const correlationId = (rawCorrId || reqId).slice(0, 64);
   res.setHeader('X-Request-ID', reqId);
+  res.setHeader('X-Correlation-ID', correlationId);
   (req as any).requestId = reqId;
+  (req as any).correlationId = correlationId;
 
   const startNs = process.hrtime.bigint();
   res.on('finish', () => {
     const elapsedMs = Number(process.hrtime.bigint() - startNs) / 1_000_000;
     const fullPath = `${req.baseUrl || ''}${req.path || ''}` || req.originalUrl || '/';
     recordRouteMetric(req.method, fullPath, res.statusCode, elapsedMs);
+
+    if (res.locals?.errorCaptured) return;
+
+    const moduleName = inferModuleFromPath(fullPath);
+    const actor = String((req as any).infraPrincipal?.sub || 'anonymous');
+
+    if (res.statusCode >= 500) {
+      captureSystemError({
+        conditionType: 'api.server_error',
+        severity: 'high',
+        module: moduleName,
+        endpoint: fullPath,
+        method: req.method,
+        httpStatus: res.statusCode,
+        correlationId,
+        requestId: reqId,
+        userActor: actor,
+        messageEn: `Server returned HTTP ${res.statusCode} on ${req.method} ${fullPath}`,
+      });
+    } else if (res.statusCode === 401 || res.statusCode === 403) {
+      captureSystemError({
+        conditionType: 'auth.suspicious_activity',
+        severity: 'warning',
+        module: 'auth',
+        endpoint: fullPath,
+        method: req.method,
+        httpStatus: res.statusCode,
+        correlationId,
+        requestId: reqId,
+        userActor: actor,
+        messageEn: `Access denied (HTTP ${res.statusCode}) on ${req.method} ${fullPath}`,
+      });
+    } else if (res.statusCode === 429) {
+      captureSystemError({
+        conditionType: 'api.rate_limited',
+        severity: 'warning',
+        module: moduleName,
+        endpoint: fullPath,
+        method: req.method,
+        httpStatus: 429,
+        correlationId,
+        requestId: reqId,
+        userActor: actor,
+        messageEn: `Rate limit exceeded on ${req.method} ${fullPath}`,
+      });
+    } else if (res.statusCode === 400 || res.statusCode === 422) {
+      captureSystemError({
+        conditionType: 'api.validation_error',
+        severity: 'low',
+        module: moduleName,
+        endpoint: fullPath,
+        method: req.method,
+        httpStatus: res.statusCode,
+        correlationId,
+        requestId: reqId,
+        userActor: actor,
+        messageEn: `Client validation error (HTTP ${res.statusCode}) on ${req.method} ${fullPath}`,
+      });
+    } else if (res.statusCode === 404 && !fullPath.includes('favicon')) {
+      captureSystemError({
+        conditionType: 'api.not_found',
+        severity: 'low',
+        module: moduleName,
+        endpoint: fullPath,
+        method: req.method,
+        httpStatus: 404,
+        correlationId,
+        requestId: reqId,
+        userActor: actor,
+        messageEn: `Route or resource not found (HTTP 404) on ${req.method} ${fullPath}`,
+      });
+    }
+
+    if (elapsedMs > 1500 && !LATENCY_IGNORE_PATHS.some((p) => fullPath.startsWith(p))) {
+      captureSystemError({
+        conditionType: 'api.high_latency',
+        severity: elapsedMs > 4000 ? 'medium' : 'warning',
+        module: moduleName,
+        endpoint: fullPath,
+        method: req.method,
+        httpStatus: res.statusCode,
+        correlationId,
+        requestId: reqId,
+        userActor: actor,
+        messageEn: `Abnormal response latency (${Math.round(elapsedMs)}ms) on ${req.method} ${fullPath}`,
+        metadata: { latencyMs: Math.round(elapsedMs) },
+      });
+    }
+
+    const nowMs = Date.now();
+    if (nowMs - lastResourceCheckAt > 30_000) {
+      lastResourceCheckAt = nowMs;
+      const rssMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+      if (rssMb > 1400) {
+        captureSystemError({
+          conditionType: 'system.high_resource',
+          severity: rssMb > 2048 ? 'high' : 'warning',
+          module: 'system',
+          endpoint: '/runtime/memory',
+          messageEn: `High backend memory footprint detected (${rssMb} MB RSS).`,
+          metadata: { rssMb },
+        });
+      }
+    }
   });
   next();
 }
@@ -233,20 +358,46 @@ export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, lab
   }
 }
 
-export function sanitizeInternalError(err: unknown, requestId?: string): {
+export function sanitizeInternalError(
+  err: unknown,
+  requestId?: string,
+  context?: { module?: string; endpoint?: string; method?: string; correlationId?: string; userActor?: string }
+): {
   success: false;
   error: string;
   code: string;
   request_id: string;
+  error_id?: string;
 } {
   const rid = requestId || crypto.randomUUID();
-  const raw = err instanceof Error ? err.message : String(err || 'Unexpected error');
-  console.error(`[Kinetix] [${rid}] Internal error:`, redactSensitiveText(raw));
+  const corrId = context?.correlationId || rid;
+  const rawMessage = err instanceof Error ? err.message : String(err || 'Unexpected error');
+  const rawStack = err instanceof Error ? err.stack || '' : '';
+  const safeMsg = sanitizeLogText(rawMessage, 280);
+  console.error(`[Kinetix] [${rid}] [${corrId}] Internal error:`, safeMsg);
+
+  const captured = captureSystemError({
+    conditionType: rawMessage.toLowerCase().includes('sqlite') || rawMessage.toLowerCase().includes('database')
+      ? 'db.connection_failed'
+      : 'api.server_error',
+    severity: rawMessage.toLowerCase().includes('sqlite') || rawMessage.toLowerCase().includes('database') ? 'critical' : 'high',
+    module: context?.module || 'core',
+    endpoint: context?.endpoint || '',
+    method: context?.method || '',
+    httpStatus: 500,
+    correlationId: corrId,
+    requestId: rid,
+    userActor: context?.userActor || 'anonymous',
+    messageEn: safeMsg || 'Unhandled internal server exception',
+    stackTrace: redactSensitiveData(rawStack || rawMessage),
+  });
+
   return {
     success: false,
     error: 'Internal server error. Please try again or inspect server logs with request_id.',
     code: 'internal_error',
     request_id: rid,
+    ...(captured ? { error_id: captured.errorCode } : {}),
   };
 }
 

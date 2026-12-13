@@ -34,8 +34,13 @@ import {
   Copy,
   Terminal,
   MessageSquare,
+  ShieldAlert,
+  HeartPulse,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { useSystemStatus } from '../../context/SystemStatusContext';
+import { AlertsControlPanel } from '../infra/AlertsControlPanel';
+import { SystemHealthPanel } from '../infra/SystemHealthPanel';
 import { buildCssKeyframeCss, sampleSpringTrajectory } from '../../motion/advancedEngine';
 
 type ControlModuleId =
@@ -50,6 +55,8 @@ type ControlModuleId =
   | 'platform'
   | 'quality'
   | 'security-audit'
+  | 'alerts'
+  | 'health'
   | 'performance';
 
 interface SecurityStatus {
@@ -228,6 +235,7 @@ interface OverviewPayload {
 
 export const InfrastructureControlPage: React.FC = () => {
   const { t, dir, lang } = useI18n();
+  const { requestedInfraModule, setRequestedInfraModule } = useSystemStatus();
   const [activeModule, setActiveModule] = useState<ControlModuleId>('ai-control');
 
   // Strict in-memory operator bearer token only
@@ -414,6 +422,13 @@ export const InfrastructureControlPage: React.FC = () => {
   }, [activeModule, memorySessionId, loadMemoryTurns]);
 
   useEffect(() => {
+    if (requestedInfraModule) {
+      setActiveModule(requestedInfraModule);
+      setRequestedInfraModule(null);
+    }
+  }, [requestedInfraModule, setRequestedInfraModule]);
+
+  useEffect(() => {
     const es = new EventSource('/api/v1/events/stream');
     es.addEventListener('connected', () => setSseConnected(true));
     es.addEventListener('heartbeat', () => setSseConnected(true));
@@ -428,6 +443,9 @@ export const InfrastructureControlPage: React.FC = () => {
     es.addEventListener('copilot_stage', onInfraEvent);
     es.addEventListener('platform.feature_flag_updated', onInfraEvent);
     es.addEventListener('platform.webhook_tested', onInfraEvent);
+    es.addEventListener('alert.created', onInfraEvent);
+    es.addEventListener('alert.updated', onInfraEvent);
+    es.addEventListener('health.changed', onInfraEvent);
     es.onerror = () => setSseConnected(false);
     return () => {
       es.close();
@@ -496,6 +514,8 @@ export const InfrastructureControlPage: React.FC = () => {
       { id: 'platform', label: t('infraTabPlatform'), icon: Boxes, count: overview?.featureFlags?.length },
       { id: 'quality', label: t('infraTabQuality'), icon: Award, count: overview?.qualityEvaluations.length },
       { id: 'security-audit', label: t('infraTabSecurityAudit'), icon: ShieldCheck, count: overview?.auditLogs.length },
+      { id: 'alerts', label: t('infraTabAlerts'), icon: ShieldAlert },
+      { id: 'health', label: t('infraTabHealth'), icon: HeartPulse },
       { id: 'performance', label: t('infraTabPerformance'), icon: Gauge },
     ],
     [overview, t]
@@ -2306,6 +2326,18 @@ export const InfrastructureControlPage: React.FC = () => {
               )}
             </div>
           )}
+
+          {/* MODULE: ALERTS & ERRORS (RBAC PROTECTED) */}
+          {activeModule === 'alerts' && (
+            <AlertsControlPanel
+              authToken={authToken}
+              authPrincipal={authPrincipal}
+              refreshSignal={sseEventsCount}
+            />
+          )}
+
+          {/* MODULE: 11-COMPONENT SYSTEM HEALTH */}
+          {activeModule === 'health' && <SystemHealthPanel refreshSignal={sseEventsCount} />}
 
           {/* MODULE 10: PERFORMANCE, PROMETHEUS METRICS & SERVICE TOPOLOGY */}
           {activeModule === 'performance' && (

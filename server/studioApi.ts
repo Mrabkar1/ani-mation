@@ -7,8 +7,15 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { GoogleGenAI, Type } from '@google/genai';
 import { createStudioProject, getStudioProject, updateStudioProject } from './infra/dbManager.ts';
 import {
+  captureSystemError,
+  redactSensitiveData,
+  sanitizeLogText,
+  touchFrontendHeartbeat,
+} from './infra/errorAlertEngine.ts';
+import {
   apiTelemetryMiddleware,
   asyncHandler,
+  BoundedRateLimiter,
   getTelemetrySummary,
   probeUpstreamService,
   sanitizeInternalError,
@@ -55,12 +62,13 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function errorBody(message: string, code: string, details?: unknown) {
+function errorBody(message: string, code: string, details?: unknown, req?: Request) {
+  const rid = ((req as any)?.requestId as string) || crypto.randomUUID();
   const body: Record<string, unknown> = {
     success: false,
     error: message,
     code,
-    request_id: crypto.randomUUID(),
+    request_id: rid,
   };
   if (details !== undefined) body.details = details;
   return body;
@@ -357,7 +365,16 @@ async function runStructuredGemini(systemInstruction: string, payload: unknown, 
     const parsed = JSON.parse(text);
     return { ok: true as const, data: parsed };
   } catch (err: any) {
-    console.error('[Kinetix] Gemini API error:', err?.message || err);
+    const safeMsg = sanitizeLogText(err?.message || err, 260);
+    console.error('[Kinetix] Gemini API error:', safeMsg);
+    captureSystemError({
+      conditionType: 'ai.provider_error',
+      severity: 'high',
+      module: 'ai',
+      endpoint: '/api/ai/*',
+      messageEn: `Gemini structured generation failed: ${safeMsg}`,
+      stackTrace: redactSensitiveData(err?.stack || safeMsg),
+    });
     return { ok: false as const, status: 502, code: 'ai_error', error: AI_FAILED_MSG };
   }
 }
@@ -378,10 +395,15 @@ export function mountStudioApi(app: Express) {
     return next(err);
   });
 
+  const uiErrorReportLimiter = new BoundedRateLimiter(60_000, 1000);
+
   // ---- Health & AI Status ----
   router.get(
     '/health',
-    asyncHandler(async (_req: Request, res: Response) => {
+    asyncHandler(async (req: Request, res: Response) => {
+      if (req.query?.source === 'ui' || req.headers['x-studio-client']) {
+        touchFrontendHeartbeat();
+      }
       const configured = Boolean((process.env.GEMINI_API_KEY || '').trim());
       const [fastapiProbe, djangoProbe] = await Promise.all([
         probeUpstreamService(process.env.FASTAPI_URL, '/api/v1/health', 1200),
@@ -1041,9 +1063,23 @@ export function mountStudioApi(app: Express) {
         res.setHeader('Content-Length', String(outBuf.length));
         return res.send(outBuf);
       } catch (err: any) {
-        console.error('[Kinetix] FFmpeg transcode failed:', err?.message || err);
+        const safeMsg = sanitizeLogText(err?.message || err, 260);
+        console.error('[Kinetix] FFmpeg transcode failed:', safeMsg);
+        captureSystemError({
+          conditionType: 'job.failed',
+          severity: 'high',
+          module: 'jobs',
+          endpoint: '/api/export/transcode',
+          method: 'POST',
+          httpStatus: 500,
+          correlationId: (req as any).correlationId,
+          requestId: (req as any).requestId,
+          messageEn: `FFmpeg export transcode failed: ${safeMsg}`,
+          stackTrace: redactSensitiveData(err?.stack || safeMsg),
+        });
+        res.locals.errorCaptured = true;
         return res.status(500).json(
-          errorBody('FFmpeg transcoding failed. Check rendered input or codec support.', 'transcode_error')
+          errorBody('FFmpeg transcoding failed. Check rendered input or codec support.', 'transcode_error', undefined, req)
         );
       } finally {
         await Promise.allSettled([
@@ -1054,17 +1090,57 @@ export function mountStudioApi(app: Express) {
     })
   );
 
+  // ---- Frontend Error & Crash Telemetry Receiver ----
+  router.post('/errors/report', (req: Request, res: Response) => {
+    const ip = req.ip || 'local';
+    if (!uiErrorReportLimiter.check(`fe:${ip}`, 30).allowed) {
+      return res.status(429).json(errorBody('Too many error reports.', 'rate_limited', undefined, req));
+    }
+    const rawMsg = sanitizeLogText(req.body?.message || 'Frontend runtime error', 280);
+    const rawComponent = sanitizeLogText(req.body?.module || req.body?.component || 'frontend', 64);
+    const sev = ['critical', 'high', 'medium', 'low', 'warning', 'info'].includes(req.body?.severity)
+      ? req.body.severity
+      : 'medium';
+    const captured = captureSystemError({
+      conditionType: sanitizeLogText(req.body?.conditionType || 'frontend.runtime_error', 64),
+      severity: sev,
+      module: rawComponent || 'frontend',
+      endpoint: sanitizeLogText(req.body?.route || req.body?.endpoint || '/ui', 160),
+      method: 'CLIENT',
+      correlationId: (req as any).correlationId,
+      requestId: (req as any).requestId,
+      messageEn: rawMsg,
+      messageFa: 'خطای رابط کاربری در سمت کاربر ثبت و به تیم فنی گزارش شد.',
+      stackTrace: redactSensitiveData(String(req.body?.stack || '')).slice(0, 2000),
+      metadata: { source: 'frontend' },
+    });
+    return res.status(201).json({
+      success: true,
+      errorId: captured?.errorCode || null,
+      requestId: (req as any).requestId,
+    });
+  });
+
   // Mount Infrastructure Control Plane (/api/v1/*) before /api 404 catch-all
   mountInfraControlPlane(app);
 
   // Fallback 404 for unknown /api routes
-  router.use((_req: Request, res: Response) => {
-    res.status(404).json(errorBody('API route not found.', 'not_found'));
+  router.use((req: Request, res: Response) => {
+    res.status(404).json(errorBody('API route not found.', 'not_found', undefined, req));
   });
 
   // Final sanitized error handler for /api routes
   router.use((err: any, req: Request, res: Response, _next: NextFunction) => {
-    return res.status(500).json(sanitizeInternalError(err, (req as any).requestId));
+    res.locals.errorCaptured = true;
+    return res.status(500).json(
+      sanitizeInternalError(err, (req as any).requestId, {
+        module: 'studio_api',
+        endpoint: `${req.baseUrl || ''}${req.path || ''}`,
+        method: req.method,
+        correlationId: (req as any).correlationId,
+        userActor: String((req as any).infraPrincipal?.sub || 'anonymous'),
+      })
+    );
   });
 
   app.use('/api', router);

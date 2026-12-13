@@ -11,9 +11,11 @@ import {
   ChevronLeft,
   Menu,
   SlidersHorizontal,
+  Bell,
 } from 'lucide-react';
 import { WorkspacePreset } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
+import { useSystemStatus } from '../../context/SystemStatusContext';
 
 interface TopNavigationProps {
   projectName: string;
@@ -57,6 +59,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onToggleInspector,
 }) => {
   const { lang, dir, setLang, t } = useI18n();
+  const { unreadCount, isNotificationOpen, setIsNotificationOpen, overallHealth } = useSystemStatus();
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState(projectName);
 
@@ -258,6 +261,29 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
             title={t('saveProjectTitle')}
           >
             <Save className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsNotificationOpen(!isNotificationOpen)}
+            title={t('notifBellTitle')}
+            aria-label={t('notifBellTitle')}
+            className={`relative p-1 rounded transition-colors flex items-center gap-1 ${
+              isNotificationOpen
+                ? 'bg-[#4B6B9B]/30 text-[#E4E8EE]'
+                : overallHealth === 'unavailable'
+                ? 'text-[#CF7A83] hover:bg-[#303640]'
+                : overallHealth === 'degraded'
+                ? 'text-[#C9AD7D] hover:bg-[#303640]'
+                : 'text-[#9DA5B4] hover:text-[#D5DAE2] hover:bg-[#303640]'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            {unreadCount > 0 && (
+              <span className="px-1 rounded bg-[#CF7A83] text-white text-[10px] font-mono tabular-nums leading-tight">
+                {unreadCount}
+              </span>
+            )}
           </button>
         </div>
 

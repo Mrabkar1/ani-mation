@@ -12,7 +12,7 @@ from rest_framework import exceptions, status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
-from .middleware import current_request_id
+from .middleware import current_correlation_id, current_request_id, sanitize_log_text
 
 logger = logging.getLogger("kinetix.errors")
 
@@ -58,7 +58,13 @@ def _first_message(detail):
 
 
 def error_body(message: str, code: str, details=None) -> dict:
-    body = {"success": False, "error": str(message), "code": code, "request_id": current_request_id()}
+    body = {
+        "success": False,
+        "error": sanitize_log_text(str(message), 320),
+        "code": code,
+        "request_id": current_request_id(),
+        "correlation_id": current_correlation_id(),
+    }
     if details:
         body["details"] = details
     return body

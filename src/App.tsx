@@ -41,6 +41,8 @@ import { buildAiContext } from './lib/aiContext';
 import { forgetSavedRef, loadSavedProject, saveProject } from './lib/projectStore';
 import { audioEngine } from './engine/audioEngine';
 import { useI18n } from './i18n/LanguageContext';
+import { useSystemStatus } from './context/SystemStatusContext';
+import { GlobalFeedbackOverlay } from './components/common/GlobalFeedbackOverlay';
 
 // Core Stage Components (immediately interactive on editor view)
 import { TopNavigation } from './components/layout/TopNavigation';
@@ -145,6 +147,7 @@ export default function App() {
   });
   const [activeReJob, setActiveReJob] = useState<any | null>(null);
   const { t } = useI18n();
+  const { pushToast, setRequestedInfraModule } = useSystemStatus();
   // Persistence (/api/projects): status shown in the top bar
   const [saveStatus, setSaveStatus] = useState<
     { state: 'idle' | 'loading' | 'saving' | 'saved' | 'error'; text?: string; at?: string }
@@ -195,12 +198,21 @@ export default function App() {
         }
         setSaveStatus({ state: 'error', text: t('newerCopyExists') });
       } else {
-        setSaveStatus({ state: 'error', text: t('saveFailed', { msg: errorMessage(err) }) });
+        const msg = t('saveFailed', { msg: errorMessage(err) });
+        setSaveStatus({ state: 'error', text: msg });
+        pushToast({
+          level: 'error',
+          message: msg,
+          errorId: err instanceof ApiError ? err.errorId : undefined,
+          onRetry: () => {
+            void saveRef.current();
+          },
+        });
       }
     } finally {
       saveInFlightRef.current = false;
     }
-  }, [t]);
+  }, [pushToast, t]);
   const saveRef = useRef(handleSave);
   saveRef.current = handleSave;
 
@@ -222,12 +234,23 @@ export default function App() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setSaveStatus({ state: 'error', text: t('couldNotLoad', { msg: errorMessage(err) }) });
+        if (!cancelled) {
+          const msg = t('couldNotLoad', { msg: errorMessage(err) });
+          setSaveStatus({ state: 'error', text: msg });
+          pushToast({
+            level: 'warning',
+            message: msg,
+            errorId: err instanceof ApiError ? err.errorId : undefined,
+            onRetry: () => {
+              window.location.reload();
+            },
+          });
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [pushToast, t]);
 
   // Undo/Redo stack counter to force re-render on changes
   const [, setCommandCounter] = useState(0);
@@ -2579,6 +2602,13 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      <GlobalFeedbackOverlay
+        onOpenAlertsCenter={() => {
+          setRequestedInfraModule('alerts');
+          setActiveWorkspace('infra');
+        }}
+      />
     </div>
   );
 }

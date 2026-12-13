@@ -514,6 +514,76 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
         );
       `,
     },
+    {
+      version: '0004_error_alert_management',
+      description: 'Create persistent enterprise error events, alert rules, notification channels, and delivery logs',
+      sql: `
+        CREATE TABLE IF NOT EXISTS error_events (
+          id TEXT PRIMARY KEY,
+          error_code TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          severity TEXT NOT NULL,
+          module TEXT NOT NULL,
+          endpoint TEXT NOT NULL DEFAULT '',
+          method TEXT NOT NULL DEFAULT '',
+          http_status INTEGER,
+          correlation_id TEXT NOT NULL DEFAULT '',
+          request_id TEXT NOT NULL DEFAULT '',
+          user_actor TEXT NOT NULL DEFAULT 'anonymous',
+          message_fa TEXT NOT NULL,
+          message_en TEXT NOT NULL,
+          probable_cause TEXT NOT NULL,
+          recommended_action TEXT NOT NULL,
+          stack_trace_masked TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'open',
+          assignee TEXT NOT NULL DEFAULT '',
+          admin_notes TEXT NOT NULL DEFAULT '',
+          status_history_json TEXT NOT NULL DEFAULT '[]',
+          occurrence_count INTEGER NOT NULL DEFAULT 1,
+          first_seen_at TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          resolved_at TEXT,
+          resolved_by TEXT,
+          metadata_json TEXT NOT NULL DEFAULT '{}'
+        );
+        CREATE INDEX IF NOT EXISTS idx_err_fingerprint ON error_events(fingerprint, status, last_seen_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_err_severity_time ON error_events(severity, last_seen_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_err_status_time ON error_events(status, last_seen_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_err_code ON error_events(error_code);
+
+        CREATE TABLE IF NOT EXISTS alert_rules (
+          key TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          condition_type TEXT NOT NULL,
+          severity TEXT NOT NULL,
+          threshold_value REAL NOT NULL DEFAULT 1,
+          cooldown_sec INTEGER NOT NULL DEFAULT 120,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          triggered_count INTEGER NOT NULL DEFAULT 0,
+          last_triggered_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS notification_channels (
+          severity TEXT PRIMARY KEY,
+          in_app INTEGER NOT NULL DEFAULT 1,
+          sse INTEGER NOT NULL DEFAULT 1,
+          email INTEGER NOT NULL DEFAULT 0,
+          telegram INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS notification_deliveries (
+          id TEXT PRIMARY KEY,
+          error_id TEXT NOT NULL,
+          error_code TEXT NOT NULL,
+          channel TEXT NOT NULL,
+          status TEXT NOT NULL,
+          detail TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_notif_deliv_time ON notification_deliveries(created_at DESC);
+      `,
+    },
   ],
 };
 
@@ -1128,3 +1198,54 @@ export function updateStudioProject(
     throw err;
   }
 }
+
+export function checkAllServiceDatabasesHealth(): {
+  overallStatus: 'healthy' | 'degraded' | 'unavailable';
+  databases: Array<{
+    key: ServiceDbKey;
+    status: 'healthy' | 'unavailable';
+    latencyMs: number;
+    error: string | null;
+  }>;
+} {
+  const keys: ServiceDbKey[] = ['studio_core', 'ai_workflows', 'audit_security'];
+  const databases: Array<{
+    key: ServiceDbKey;
+    status: 'healthy' | 'unavailable';
+    latencyMs: number;
+    error: string | null;
+  }> = [];
+  let unavailableCount = 0;
+
+  for (const key of keys) {
+    const started = Date.now();
+    try {
+      const db = getServiceDb(key);
+      db.prepare('SELECT 1 AS ok').get();
+      databases.push({
+        key,
+        status: 'healthy',
+        latencyMs: Date.now() - started,
+        error: null,
+      });
+    } catch (err: any) {
+      unavailableCount += 1;
+      databases.push({
+        key,
+        status: 'unavailable',
+        latencyMs: Date.now() - started,
+        error: String(err?.message || 'Database probe failed').slice(0, 200),
+      });
+    }
+  }
+
+  const overallStatus =
+    unavailableCount === 0
+      ? 'healthy'
+      : unavailableCount >= keys.length
+      ? 'unavailable'
+      : 'degraded';
+
+  return { overallStatus, databases };
+}
+

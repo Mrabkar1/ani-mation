@@ -48,32 +48,87 @@ def create_app(container: PlatformContainer | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def request_tracing_middleware(request: Request, call_next):
-        req_id = (request.headers.get("X-Request-ID") or str(uuid.uuid4()))[:64]
+        req_id = (request.headers.get("X-Request-ID") or request.headers.get("X-Correlation-ID") or str(uuid.uuid4()))[:64]
+        corr_id = (request.headers.get("X-Correlation-ID") or req_id)[:64]
         request.state.request_id = req_id
+        request.state.correlation_id = corr_id
         start = time.perf_counter()
         try:
             response = await call_next(request)
-        except Exception:
-            c.metrics.record_http(request.method, request.url.path, 500, (time.perf_counter() - start) * 1000)
+        except Exception as exc:
+            elapsed_ms = (time.perf_counter() - start) * 1000
+            c.metrics.record_http(request.method, request.url.path, 500, elapsed_ms)
+            rec = c.alerts.capture(
+                condition_type="api.server_error",
+                severity="high",
+                module="fastapi",
+                endpoint=request.url.path,
+                method=request.method,
+                http_status=500,
+                correlation_id=corr_id,
+                message_en=f"Unhandled exception on {request.method} {request.url.path}",
+                stack_trace=str(exc),
+            )
             return JSONResponse(
                 status_code=500,
-                content={"success": False, "error": "Internal service error.", "code": "internal_error", "request_id": req_id},
-                headers={"X-Request-ID": req_id},
+                content={
+                    "success": False,
+                    "error": "Internal service error.",
+                    "code": "internal_error",
+                    "request_id": req_id,
+                    "error_id": rec.error_code,
+                },
+                headers={"X-Request-ID": req_id, "X-Correlation-ID": corr_id},
             )
         elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
         c.metrics.record_http(request.method, request.url.path, response.status_code, elapsed_ms)
+        if response.status_code >= 500:
+            c.alerts.capture(
+                condition_type="api.server_error",
+                severity="high",
+                module="fastapi",
+                endpoint=request.url.path,
+                method=request.method,
+                http_status=response.status_code,
+                correlation_id=corr_id,
+                message_en=f"HTTP {response.status_code} on {request.method} {request.url.path}",
+            )
+        elif elapsed_ms > 1500:
+            c.alerts.capture(
+                condition_type="api.high_latency",
+                severity="warning",
+                module="fastapi",
+                endpoint=request.url.path,
+                method=request.method,
+                http_status=response.status_code,
+                correlation_id=corr_id,
+                message_en=f"Slow FastAPI response ({elapsed_ms}ms) on {request.method} {request.url.path}",
+            )
         response.headers["X-Request-ID"] = req_id
+        response.headers["X-Correlation-ID"] = corr_id
         response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
         return response
 
     @app.exception_handler(HTTPException)
     async def http_exception_envelope(request: Request, exc: HTTPException):
         req_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+        corr_id = getattr(request.state, "correlation_id", req_id)
         code = "rate_limited" if exc.status_code == 429 else ("unauthorized" if exc.status_code in (401, 403) else "http_error")
+        if exc.status_code in (401, 403):
+            c.alerts.capture(
+                condition_type="auth.suspicious_activity",
+                severity="warning",
+                module="auth",
+                endpoint=request.url.path,
+                method=request.method,
+                http_status=exc.status_code,
+                correlation_id=corr_id,
+                message_en=f"Auth failure ({exc.status_code}) on {request.url.path}",
+            )
         return JSONResponse(
             status_code=exc.status_code,
             content={"success": False, "error": str(exc.detail), "code": code, "request_id": req_id},
-            headers={"X-Request-ID": req_id},
+            headers={"X-Request-ID": req_id, "X-Correlation-ID": corr_id},
         )
 
     def _verify_service_token(token: str) -> bool:
@@ -130,6 +185,38 @@ def create_app(container: PlatformContainer | None = None) -> FastAPI:
     @router.get("/metrics", tags=["observability"])
     async def prometheus_metrics():
         return PlainTextResponse(c.metrics.render_prometheus(), media_type="text/plain; version=0.0.4")
+
+    @router.get("/health/system", tags=["health"])
+    async def system_health():
+        snap = c.metrics.snapshot()
+        return {
+            "success": True,
+            "health": {
+                "overallStatus": "healthy",
+                "checkedAt": time.time(),
+                "metrics": snap,
+            },
+        }
+
+    @router.get("/alerts/overview", tags=["alerts"])
+    async def alerts_overview(_auth: str = Depends(require_operator)):
+        return {"success": True, **c.alerts.overview(include_sensitive=True)}
+
+    @router.post("/alerts/{alert_id}/status", tags=["alerts"])
+    async def update_alert(alert_id: str, body: dict[str, Any], auth: str = Depends(require_operator)):
+        next_status = body.get("status")
+        if next_status not in ("open", "acknowledged", "assigned", "resolved", "closed"):
+            raise HTTPException(status_code=400, detail="Invalid resolution status")
+        updated = c.alerts.update_status(
+            alert_id,
+            status=next_status,
+            actor=auth,
+            assignee=body.get("assignee"),
+            admin_notes=body.get("adminNotes"),
+        )
+        if not updated:
+            raise HTTPException(status_code=404, detail="Alert not found")
+        return {"success": True, "alert": updated.to_dict(include_sensitive=True)}
 
     @router.post("/workflows/run", tags=["langgraph"])
     async def run_workflow(req: WorkflowRunRequest, _auth: str = Depends(require_operator)):

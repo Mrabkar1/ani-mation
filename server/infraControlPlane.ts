@@ -59,6 +59,7 @@ import {
   listAiModels,
   listWorkflowDefinitions,
   listWorkflowRuns,
+  emitInfraEvent,
   resolveWorkflowApproval,
   seedAiModelsAgentsAndWorkflows,
   startWorkflowRun,
@@ -67,6 +68,19 @@ import {
   upsertAiAgent,
   upsertAiModel,
 } from './infra/aiOrchestrator.ts';
+import {
+  captureSystemError,
+  evaluateSystemHealthSnapshot,
+  getAlertDetail,
+  getAlertsOverview,
+  purgeExpiredErrorEvents,
+  registerErrorEngineHooks,
+  seedErrorAlertDefaults,
+  touchFrontendHeartbeat,
+  updateAlertRule,
+  updateAlertStatus,
+  updateNotificationChannels,
+} from './infra/errorAlertEngine.ts';
 import { runTechnicalAcceptanceSuite } from './infra/acceptanceSuite.ts';
 import {
   IMMUTABLE_GATEWAY_RULES,
@@ -206,6 +220,14 @@ const API_CATALOG = [
   { method: 'POST', path: '/api/v1/platform/webhooks/:id/test', version: 'v1', minRole: 'operator', summary: 'Dispatch signed test ping to webhook subscription' },
   { method: 'DELETE', path: '/api/v1/platform/webhooks/:id', version: 'v1', minRole: 'operator', summary: 'Delete webhook subscription' },
   { method: 'GET', path: '/api/v1/metrics', version: 'v1', minRole: 'public', summary: 'Prometheus / OpenMetrics text exposition endpoint' },
+  { method: 'GET', path: '/api/v1/health/system', version: 'v1', minRole: 'public', summary: 'Comprehensive 11-module system health & auto-recovery snapshot' },
+  { method: 'GET', path: '/api/v1/alerts/overview', version: 'v1', minRole: 'operator', summary: 'RBAC-protected error events, alert trends, rules & channel config' },
+  { method: 'GET', path: '/api/v1/alerts/:id', version: 'v1', minRole: 'operator', summary: 'Inspect error details, status history & masked stack trace' },
+  { method: 'POST', path: '/api/v1/alerts/:id/status', version: 'v1', minRole: 'operator', summary: 'Update alert resolution status, assignee & admin notes' },
+  { method: 'POST', path: '/api/v1/alerts/channels', version: 'v1', minRole: 'admin', summary: 'Update notification routing policy matrix by severity' },
+  { method: 'POST', path: '/api/v1/alerts/rules', version: 'v1', minRole: 'admin', summary: 'Update alert rule thresholds, cooldown & enabled state' },
+  { method: 'POST', path: '/api/v1/alerts/test-notify', version: 'v1', minRole: 'operator', summary: 'Trigger controlled alert notification test' },
+  { method: 'POST', path: '/api/v1/alerts/purge', version: 'v1', minRole: 'admin', summary: 'Purge resolved/expired alerts per retention policy' },
 ];
 
 // Bounded per-IP rate limiter for API v1
@@ -262,6 +284,11 @@ function requireRole(minRole: InfraRole) {
 
 export function bootstrapInfraStorage() {
   initializeDatabases();
+  registerErrorEngineHooks({
+    broadcaster: emitInfraEvent,
+    telemetry: getTelemetrySummary,
+  });
+  seedErrorAlertDefaults();
   seedInternalMcpServer();
   seedAiModelsAgentsAndWorkflows();
   seedGatewayPolicies();
@@ -516,6 +543,19 @@ export function mountInfraControlPlane(app: Express) {
   v1.post('/databases/:id/test', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await testDbConnection(req.params.id);
     if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
+    if (out.record.lastStatus === 'unreachable' || out.record.lastStatus === 'auth_failed') {
+      captureSystemError({
+        conditionType: 'db.connection_failed',
+        severity: 'critical',
+        module: 'database',
+        endpoint: `/api/v1/databases/${req.params.id}/test`,
+        method: 'POST',
+        correlationId: (req as any).correlationId,
+        requestId: (req as any).requestId,
+        userActor: req.infraPrincipal!.sub,
+        messageEn: `Database "${out.record.name}" check failed: ${out.record.lastError || out.record.lastStatus}`,
+      });
+    }
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'database.test', req.params.id, 'success', out.record.lastStatus);
     return res.json({ success: true, database: out.record });
   }));
@@ -563,6 +603,19 @@ export function mountInfraControlPlane(app: Express) {
   v1.post('/mcp/servers/:id/probe', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await probeAndSyncMcpServer(req.params.id);
     if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
+    if (out.record.lastStatus === 'unreachable' || out.record.lastStatus === 'error') {
+      captureSystemError({
+        conditionType: 'mcp.disconnected',
+        severity: 'high',
+        module: 'mcp',
+        endpoint: `/api/v1/mcp/servers/${req.params.id}/probe`,
+        method: 'POST',
+        correlationId: (req as any).correlationId,
+        requestId: (req as any).requestId,
+        userActor: req.infraPrincipal!.sub,
+        messageEn: `MCP server "${out.record.name}" unreachable: ${out.record.lastError || out.record.lastStatus}`,
+      });
+    }
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'mcp.probe', req.params.id, 'success', out.record.lastStatus);
     return res.json({ success: true, server: out.record });
   }));
@@ -576,6 +629,17 @@ export function mountInfraControlPlane(app: Express) {
       requestedBy: req.infraPrincipal!.sub,
     });
     if (!out.ok) {
+      captureSystemError({
+        conditionType: 'mcp.disconnected',
+        severity: out.code === 'forbidden' ? 'warning' : 'high',
+        module: 'mcp',
+        endpoint: '/api/v1/mcp/invoke',
+        method: 'POST',
+        correlationId: (req as any).correlationId,
+        requestId: (req as any).requestId,
+        userActor: req.infraPrincipal!.sub,
+        messageEn: `MCP tool invoke failed (${req.body?.toolName || 'unknown'}): ${out.error}`,
+      });
       const codeStatus = out.code === 'forbidden' ? 403 : out.code === 'rate_limited' ? 429 : 400;
       return res.status(codeStatus).json({ success: false, error: out.error, code: out.code });
     }
@@ -595,6 +659,19 @@ export function mountInfraControlPlane(app: Express) {
   v1.post('/models/:id/test', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await testAiModelConnection(req.params.id);
     if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
+    if (out.record.lastStatus === 'error' || out.record.lastStatus === 'unreachable') {
+      captureSystemError({
+        conditionType: 'ai.provider_error',
+        severity: 'high',
+        module: 'ai',
+        endpoint: `/api/v1/models/${req.params.id}/test`,
+        method: 'POST',
+        correlationId: (req as any).correlationId,
+        requestId: (req as any).requestId,
+        userActor: req.infraPrincipal!.sub,
+        messageEn: `AI Model "${out.record.name}" test failed: ${out.record.lastError || out.record.lastStatus}`,
+      });
+    }
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'ai_model.test', req.params.id, 'success', out.record.lastStatus);
     return res.json({ success: true, model: out.record });
   }));
@@ -1144,9 +1221,119 @@ export function mountInfraControlPlane(app: Express) {
     return res.send(renderPrometheusMetrics());
   });
 
+  // ---- System Health Monitoring (Public Sanitized Summary) ----
+  v1.get('/health/system', asyncHandler(async (req: Request, res: Response) => {
+    if (req.query?.source === 'ui' || req.headers['x-studio-client']) {
+      touchFrontendHeartbeat();
+    }
+    const [fastapiProbe, djangoProbe] = await Promise.all([
+      probeUpstreamService(process.env.FASTAPI_URL, '/api/v1/health', 900),
+      probeUpstreamService(process.env.DJANGO_URL, '/api/health', 900),
+    ]);
+    const health = evaluateSystemHealthSnapshot({
+      upstreamProbes: { fastapi: fastapiProbe, django: djangoProbe },
+    });
+    return res.json({ success: true, health });
+  }));
+
+  // ---- RBAC-Protected Error & Alert Management Panel ----
+  v1.get('/alerts/overview', requireRole('operator'), (req: Request, res: Response) => {
+    const overviewData = getAlertsOverview(
+      {
+        severity: typeof req.query?.severity === 'string' ? req.query.severity : 'all',
+        status: typeof req.query?.status === 'string' ? req.query.status : 'all',
+        module: typeof req.query?.module === 'string' ? req.query.module : 'all',
+        window: typeof req.query?.window === 'string' ? req.query.window : 'all',
+        search: typeof req.query?.search === 'string' ? req.query.search : '',
+        limit: Number(req.query?.limit || 80),
+      },
+      true
+    );
+    return res.json({ success: true, ...overviewData });
+  });
+
+  v1.post('/alerts/channels', requireRole('admin'), (req: Request, res: Response) => {
+    const channels = Array.isArray(req.body?.channels) ? req.body.channels : [];
+    const updated = updateNotificationChannels(channels, req.infraPrincipal!.sub, req.infraPrincipal!.role);
+    return res.json({ success: true, channels: updated });
+  });
+
+  v1.post('/alerts/rules', requireRole('admin'), (req: Request, res: Response) => {
+    const key = String(req.body?.key || '').trim();
+    if (!key) {
+      return res.status(400).json({ success: false, error: 'Rule key is required.', code: 'validation_error' });
+    }
+    const ok = updateAlertRule({
+      key,
+      enabled: req.body?.enabled !== false,
+      thresholdValue: typeof req.body?.thresholdValue === 'number' ? req.body.thresholdValue : undefined,
+      cooldownSec: typeof req.body?.cooldownSec === 'number' ? req.body.cooldownSec : undefined,
+      actor: req.infraPrincipal!.sub,
+      role: req.infraPrincipal!.role,
+    });
+    if (!ok) return res.status(404).json({ success: false, error: 'Alert rule not found.', code: 'not_found' });
+    return res.json({ success: true });
+  });
+
+  v1.post('/alerts/test-notify', requireRole('operator'), (req: Request, res: Response) => {
+    const sev = ['critical', 'high', 'medium', 'low', 'warning', 'info'].includes(req.body?.severity)
+      ? req.body.severity
+      : 'warning';
+    const record = captureSystemError({
+      conditionType: 'alerts.manual_test',
+      severity: sev,
+      module: 'alerts',
+      endpoint: '/api/v1/alerts/test-notify',
+      method: 'POST',
+      correlationId: (req as any).correlationId,
+      requestId: (req as any).requestId,
+      userActor: req.infraPrincipal!.sub,
+      messageEn: `Operator ${req.infraPrincipal!.sub} triggered a controlled ${sev} alert notification test.`,
+      messageFa: `هشدار آزمایشی با سطح ${sev} توسط اپراتور ارسال شد.`,
+      probableCause: 'Manual alert pipeline verification triggered from Infrastructure Control Center.',
+      recommendedAction: 'Mark Acknowledged or Resolved after verifying notification delivery.',
+    });
+    writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'alerts.test_notify', record?.errorCode || 'test', 'success');
+    return res.status(201).json({ success: true, alert: record });
+  });
+
+  v1.post('/alerts/purge', requireRole('admin'), (req: Request, res: Response) => {
+    const days = typeof req.body?.retentionDays === 'number' ? req.body.retentionDays : undefined;
+    const result = purgeExpiredErrorEvents(days, req.infraPrincipal!.sub, req.infraPrincipal!.role);
+    return res.json({ success: true, ...result });
+  });
+
+  v1.get('/alerts/:id', requireRole('operator'), (req: Request, res: Response) => {
+    const record = getAlertDetail(req.params.id, true);
+    if (!record) return res.status(404).json({ success: false, error: 'Alert record not found.', code: 'not_found' });
+    return res.json({ success: true, alert: record });
+  });
+
+  v1.post('/alerts/:id/status', requireRole('operator'), (req: Request, res: Response) => {
+    const out = updateAlertStatus({
+      id: req.params.id,
+      status: req.body?.status,
+      assignee: typeof req.body?.assignee === 'string' ? req.body.assignee : undefined,
+      adminNotes: typeof req.body?.adminNotes === 'string' ? req.body.adminNotes : undefined,
+      actor: req.infraPrincipal!.sub,
+      role: req.infraPrincipal!.role,
+    });
+    if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: 'alert_update_error' });
+    return res.json({ success: true, alert: out.alert });
+  });
+
   // Ensure unexpected errors are scrubbed cleanly without leaking stack or internal paths
   v1.use((err: any, req: Request, res: Response, _next: NextFunction) => {
-    return res.status(500).json(sanitizeInternalError(err, (req as any).requestId));
+    res.locals.errorCaptured = true;
+    return res.status(500).json(
+      sanitizeInternalError(err, (req as any).requestId, {
+        module: 'infra_v1',
+        endpoint: `${req.baseUrl || ''}${req.path || ''}`,
+        method: req.method,
+        correlationId: (req as any).correlationId,
+        userActor: String(req.infraPrincipal?.sub || 'anonymous'),
+      })
+    );
   });
 
   app.use('/api/v1', v1);

@@ -157,6 +157,59 @@ class EnterprisePythonPlatformTests(unittest.TestCase):
         prom = self.container.metrics.render_prometheus()
         self.assertIn("kinetix_workflow_runs_total", prom)
 
+    def test_central_error_alert_service_dedup_redaction_and_rbac(self) -> None:
+        # 1. Capture with secret and CRLF injection attempt
+        rec = self.container.alerts.capture(
+            condition_type="api.server_error",
+            severity="medium",
+            module="backend",
+            endpoint="/api/v1/workflows/run",
+            method="POST",
+            http_status=500,
+            correlation_id="corr-py-001",
+            user_actor="op-tester",
+            message_en="Crash\r\n[FORGED_LOG] Bearer topsecret_token_99999 AIzaSySecretKey1234567890123456",
+            message_fa="خطای داخلی سرور رخ داد.",
+            stack_trace="Traceback: token=kx_live_abcd1234567890whsec_test99999999",
+        )
+        self.assertTrue(rec.error_code.startswith("ERR-"))
+        self.assertNotIn("\n", rec.message_en)
+        self.assertNotIn("topsecret_token", rec.message_en)
+        self.assertNotIn("AIzaSy", rec.message_en)
+        self.assertNotIn("kx_live_", rec.stack_trace)
+
+        # 2. Deduplication + spike escalation after 5 hits
+        for _ in range(4):
+            rec = self.container.alerts.capture(
+                condition_type="api.server_error",
+                severity="medium",
+                module="backend",
+                endpoint="/api/v1/workflows/run",
+                method="POST",
+                http_status=500,
+                message_en="Repeated crash",
+            )
+        self.assertEqual(rec.occurrence_count, 5)
+        self.assertEqual(rec.severity, "high")
+
+        # 3. RBAC field gating
+        public_view = self.container.alerts.get_overview(include_sensitive=False)
+        self.assertEqual(len(public_view["alerts"]), 1)
+        self.assertNotIn("stackTrace", public_view["alerts"][0])
+        self.assertNotIn("userActor", public_view["alerts"][0])
+
+        admin_view = self.container.alerts.get_overview(include_sensitive=True)
+        self.assertIn("stackTrace", admin_view["alerts"][0])
+        self.assertEqual(admin_view["alerts"][0]["userActor"], "op-tester")
+
+        # 4. Lifecycle transitions
+        updated = self.container.alerts.update_status(
+            rec.id, status="resolved", assignee="sre-lead", notes="Patched worker", actor="admin"
+        )
+        self.assertIsNotNone(updated)
+        self.assertEqual(updated.status, "resolved")  # type: ignore[union-attr]
+        self.assertEqual(updated.assignee, "sre-lead")  # type: ignore[union-attr]
+
 
 if __name__ == "__main__":
     unittest.main()

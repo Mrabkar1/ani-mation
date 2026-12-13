@@ -9,6 +9,7 @@ from ..ai.langgraph.engine import StatefulGraphEngine
 from ..ai.memory.store import ConversationMemoryService
 from ..ai.rag.pipeline import RagService
 from ..config.settings import Settings, get_settings
+from ..core.alerts import CentralErrorAlertService
 from ..core.observability import BoundedRateLimiter, MetricsRegistry
 from ..events.bus import AsyncEventBus
 from ..integrations.mcp.client import ExternalMcpRegistry
@@ -37,12 +38,14 @@ class PlatformContainer:
     graph_engine: StatefulGraphEngine
     mcp_server: NativeMcpServer
     external_mcp: ExternalMcpRegistry
+    alerts: CentralErrorAlertService
 
 
 def build_container(db_path: str | None = None, reload_settings: bool = False) -> PlatformContainer:
     settings = get_settings(reload=reload_settings)
     repo = SqlitePlatformRepository(db_path or settings.sqlite_fallback_path)
     metrics = MetricsRegistry()
+    alerts = CentralErrorAlertService()
     rate_limiter = BoundedRateLimiter(window_seconds=60.0, max_keys=5000)
     event_bus = AsyncEventBus()
     workers = BackgroundTaskRunner()
@@ -72,4 +75,5 @@ def build_container(db_path: str | None = None, reload_settings: bool = False) -
         graph_engine=graph_engine,
         mcp_server=mcp_server,
         external_mcp=external_mcp,
+        alerts=alerts,
     )

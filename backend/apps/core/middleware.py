@@ -1,10 +1,13 @@
 """Request context: request id, timing and access logging (basic monitoring)."""
 import contextvars
 import logging
+import re
 import time
 import uuid
 
 _request_id = contextvars.ContextVar("request_id", default="-")
+_correlation_id = contextvars.ContextVar("correlation_id", default="-")
+_LOG_CTRL_RE = re.compile(r"[\r\n\t\x00-\x1f\x7f]+")
 logger = logging.getLogger("kinetix.access")
 
 
@@ -12,9 +15,18 @@ def current_request_id() -> str:
     return _request_id.get()
 
 
+def current_correlation_id() -> str:
+    return _correlation_id.get()
+
+
+def sanitize_log_text(raw: str, max_len: int = 240) -> str:
+    return _LOG_CTRL_RE.sub(" ", str(raw or "")).strip()[:max_len]
+
+
 class RequestIdLogFilter(logging.Filter):
     def filter(self, record):
         record.request_id = _request_id.get()
+        record.correlation_id = _correlation_id.get()
         return True
 
 
@@ -25,28 +37,33 @@ class RequestContextMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        incoming = request.headers.get("X-Request-ID", "")
-        rid = incoming[:64] if incoming and incoming.replace("-", "").isalnum() else uuid.uuid4().hex[:16]
-        token = _request_id.set(rid)
+        incoming_req = request.headers.get("X-Request-ID", "")
+        incoming_corr = request.headers.get("X-Correlation-ID", "")
+        rid = incoming_req[:64] if incoming_req and incoming_req.replace("-", "").replace("_", "").isalnum() else uuid.uuid4().hex[:16]
+        cid = incoming_corr[:64] if incoming_corr and incoming_corr.replace("-", "").replace("_", "").isalnum() else rid
+        t_req = _request_id.set(rid)
+        t_corr = _correlation_id.set(cid)
         start = time.perf_counter()
         try:
             response = self.get_response(request)
         finally:
             elapsed = (time.perf_counter() - start) * 1000
-            _request_id.reset(token)
+            _request_id.reset(t_req)
+            _correlation_id.reset(t_corr)
         response["X-Request-ID"] = rid
+        response["X-Correlation-ID"] = cid
         response["X-Response-Time-ms"] = f"{elapsed:.1f}"
         if request.path.startswith("/api/"):
             level = logging.WARNING if elapsed > self.SLOW_MS or response.status_code >= 500 else logging.INFO
             logger.log(
                 level,
                 "%s %s -> %s %.1fms user=%s",
-                request.method,
-                request.get_full_path()[:200],
+                sanitize_log_text(request.method, 16),
+                sanitize_log_text(request.get_full_path(), 200),
                 response.status_code,
                 elapsed,
-                getattr(getattr(request, "user", None), "username", None) or "-",
-                extra={"request_id": rid},
+                sanitize_log_text(getattr(getattr(request, "user", None), "username", None) or "-", 64),
+                extra={"request_id": rid, "correlation_id": cid},
             )
         return response
 

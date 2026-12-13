@@ -23,14 +23,15 @@ services:
       db: {condition: service_healthy}
       redis: {condition: service_started}
   fastapi:
-    image: python:3.11-slim
-    working_dir: /app/fastapi_service
-    volumes:
-      - ./fastapi_service:/app/fastapi_service
-    command: sh -c "pip install --no-cache-dir -r requirements.txt && uvicorn main:app --host 0.0.0.0 --port 8001"
+    build: ./fastapi_service
     env_file: .env
+    environment:
+      DATABASE_URL: postgres://kinetix:${POSTGRES_PASSWORD}@db:5432/kinetix
+      REDIS_URL: redis://redis:6379/0
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
     ports: ["127.0.0.1:8001:8001"]
     depends_on:
+      db: {condition: service_healthy}
       redis: {condition: service_started}
 volumes:
   pgdata:

@@ -24,6 +24,16 @@ import {
   FileJson,
   Activity,
   Sparkles,
+  BookOpen,
+  Boxes,
+  Key,
+  Webhook,
+  Flag,
+  Search,
+  Send,
+  Copy,
+  Terminal,
+  MessageSquare,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
 import { buildCssKeyframeCss, sampleSpringTrajectory } from '../../motion/advancedEngine';
@@ -35,7 +45,9 @@ type ControlModuleId =
   | 'db-intel'
   | 'agents-workflows'
   | 'mcp'
+  | 'rag-memory'
   | 'models'
+  | 'platform'
   | 'quality'
   | 'security-audit'
   | 'performance';
@@ -96,6 +108,8 @@ interface McpServerItem {
   isInternal: boolean;
   tools?: { name: string; description: string }[];
   discoveredTools?: { name: string; description: string }[];
+  resources?: { uri: string; name: string; mimeType: string }[];
+  prompts?: { name: string; description: string }[];
   lastStatus: string;
   lastLatencyMs: number | null;
   lastError: string | null;
@@ -193,6 +207,13 @@ interface OverviewPayload {
   multimodalPlugins: { id: string; name: string; modalities: string[]; description: string }[];
   multimodalHistory: { id: string; pluginId: string; confidence: number; summary: string; createdAt: string }[];
   qualityEvaluations: { id: string; domain: string; score: number; passed: boolean; summary: string; createdAt: string }[];
+  ragDocuments?: { docId: string; title: string; source: string; chunkCount: number; createdAt: string; preview: string }[];
+  memorySessions?: { sessionId: string; turnsCount: number; lastActivity: string }[];
+  organizations?: { id: string; slug: string; name: string; planTier: string; maxAgents: number; maxMonthlyTokens: number; createdAt: string }[];
+  featureFlags?: { key: string; name: string; description: string; enabled: boolean; rolloutPercent: number; updatedAt: string }[];
+  apiKeys?: { id: string; orgId: string; name: string; keyPrefix: string; role: string; scopes: string[]; revoked: boolean; lastUsedAt: string | null; createdAt: string }[];
+  webhooks?: { id: string; orgId: string; url: string; events: string[]; enabled: boolean; lastStatus: string; deliveriesCount: number; lastDeliveredAt: string | null; createdAt: string }[];
+  platformPlugins?: { id: string; name: string; category: string; version: string; enabled: boolean; capabilities: string[] }[];
   apiCatalog: { method: string; path: string; version: string; minRole: string; summary: string }[];
   servicesTopology: { id: string; name: string; protocol: string; status: string; role: string }[];
   performance: {
@@ -311,11 +332,61 @@ export const InfrastructureControlPage: React.FC = () => {
   const [qaReport, setQaReport] = useState<QaReport | null>(null);
   const [openApiPreview, setOpenApiPreview] = useState<string | null>(null);
 
+  // MCP Resources/Prompts/RPC & Prometheus Metrics State
+  const [mcpRpcForm, setMcpRpcForm] = useState({ method: 'initialize', paramsJson: '{}' });
+  const [mcpRpcOutput, setMcpRpcOutput] = useState<string | null>(null);
+  const [prometheusText, setPrometheusText] = useState<string | null>(null);
+
+  // RAG & Conversation Memory State
+  const [ragDocForm, setRagDocForm] = useState({ title: '', source: 'studio-docs', content: '' });
+  const [ragQuery, setRagQuery] = useState('LangGraph HITL MCP bounce elastic');
+  const [ragHits, setRagHits] = useState<
+    { chunkId: string; docId: string; title: string; source: string; score: number; content: string }[]
+  >([]);
+  const [memorySessionId, setMemorySessionId] = useState('studio-default');
+  const [memoryTurns, setMemoryTurns] = useState<
+    { id: string; sessionId: string; role: string; message: string; intent: string | null; createdAt: string }[]
+  >([]);
+  const [memoryRole, setMemoryRole] = useState<'user' | 'assistant' | 'system'>('user');
+  const [memoryMessage, setMemoryMessage] = useState('');
+
+  // Product Platform State (Feature Flags, Scoped API Keys, Webhooks)
+  const [flagForm, setFlagForm] = useState({
+    key: '',
+    name: '',
+    description: '',
+    rolloutPercent: 100,
+    enabled: true,
+  });
+  const [apiKeyForm, setApiKeyForm] = useState<{ name: string; role: 'viewer' | 'operator' | 'admin' }>({
+    name: '',
+    role: 'operator',
+  });
+  const [newIssuedSecret, setNewIssuedSecret] = useState<string | null>(null);
+  const [webhookForm, setWebhookForm] = useState({
+    url: 'https://hooks.example.com/kinetix',
+    eventsCsv: 'workflow.completed, mcp.tool_called',
+  });
+  const [webhookSigningSecret, setWebhookSigningSecret] = useState<string | null>(null);
+  const [webhookPingResult, setWebhookPingResult] = useState<any>(null);
+
   const authHeaders = useCallback((): Record<string, string> => {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
     return headers;
   }, [authToken]);
+
+  const loadMemoryTurns = useCallback(async (sessionId: string) => {
+    try {
+      const res = await fetch(`/api/v1/memory/sessions?sessionId=${encodeURIComponent(sessionId)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setMemoryTurns(Array.isArray(data.turns) ? data.turns : []);
+      }
+    } catch {
+      /* ignore network hiccup */
+    }
+  }, []);
 
   const refreshData = useCallback(async () => {
     try {
@@ -337,6 +408,12 @@ export const InfrastructureControlPage: React.FC = () => {
   }, [refreshData]);
 
   useEffect(() => {
+    if (activeModule === 'rag-memory') {
+      loadMemoryTurns(memorySessionId);
+    }
+  }, [activeModule, memorySessionId, loadMemoryTurns]);
+
+  useEffect(() => {
     const es = new EventSource('/api/v1/events/stream');
     es.addEventListener('connected', () => setSseConnected(true));
     es.addEventListener('heartbeat', () => setSseConnected(true));
@@ -349,6 +426,8 @@ export const InfrastructureControlPage: React.FC = () => {
     es.addEventListener('workflow.resolved', onInfraEvent);
     es.addEventListener('gateway.decision', onInfraEvent);
     es.addEventListener('copilot_stage', onInfraEvent);
+    es.addEventListener('platform.feature_flag_updated', onInfraEvent);
+    es.addEventListener('platform.webhook_tested', onInfraEvent);
     es.onerror = () => setSseConnected(false);
     return () => {
       es.close();
@@ -412,7 +491,9 @@ export const InfrastructureControlPage: React.FC = () => {
       { id: 'db-intel', label: t('infraTabDbIntel'), icon: Database, count: overview?.databases.length },
       { id: 'agents-workflows', label: t('infraTabAgentsWorkflows'), icon: Bot, count: overview?.agents.length },
       { id: 'mcp', label: t('infraTabMcp'), icon: Plug, count: overview?.mcpServers.length },
+      { id: 'rag-memory', label: t('infraTabRagMemory'), icon: BookOpen, count: overview?.ragDocuments?.length },
       { id: 'models', label: t('infraTabModels'), icon: Cpu, count: overview?.models.length },
+      { id: 'platform', label: t('infraTabPlatform'), icon: Boxes, count: overview?.featureFlags?.length },
       { id: 'quality', label: t('infraTabQuality'), icon: Award, count: overview?.qualityEvaluations.length },
       { id: 'security-audit', label: t('infraTabSecurityAudit'), icon: ShieldCheck, count: overview?.auditLogs.length },
       { id: 'performance', label: t('infraTabPerformance'), icon: Gauge },
@@ -1198,13 +1279,15 @@ export const InfrastructureControlPage: React.FC = () => {
               <div>
                 <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabMcp')}</h2>
                 <p className="text-xs text-[#9099A6]">
-                  MCP JSON-RPC 2.0 server hub with tool discovery, agent ACLs, and live tool testing.
+                  MCP JSON-RPC 2.0 server hub with tool discovery, MCP Resources & Prompts, agent ACLs, and live execution.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {(overview?.mcpServers || []).map((srv) => {
                   const toolsList = srv.tools || srv.discoveredTools || [];
+                  const resourcesList = srv.resources || [];
+                  const promptsList = srv.prompts || [];
                   const endpointLabel = srv.endpointUrl || srv.endpoint || '';
                   return (
                   <div key={srv.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
@@ -1218,6 +1301,9 @@ export const InfrastructureControlPage: React.FC = () => {
                       </span>
                     </div>
                     <div className="bg-[#202329] border border-[#353C46] rounded p-2.5 space-y-1">
+                      <div className="text-[10px] uppercase tracking-wider text-[#9099A6] mb-1">
+                        Tools ({toolsList.length})
+                      </div>
                       {toolsList.length === 0 ? (
                         <div className="text-[11px] text-[#9099A6]">No tools discovered yet. Run Probe Handshake.</div>
                       ) : (
@@ -1229,6 +1315,55 @@ export const InfrastructureControlPage: React.FC = () => {
                         ))
                       )}
                     </div>
+                    {(resourcesList.length > 0 || promptsList.length > 0) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div className="bg-[#202329] border border-[#353C46] rounded p-2.5 space-y-1.5">
+                          <div className="text-[10px] uppercase tracking-wider text-[#9099A6]">
+                            Resources ({resourcesList.length})
+                          </div>
+                          {resourcesList.map((res) => (
+                            <div key={res.uri} className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] text-[#85AFA1] truncate">{res.uri}</span>
+                              <button
+                                onClick={async () => {
+                                  const r = await callMutation(`mcp-res-${res.uri}`, '/api/v1/mcp/resources/read', 'POST', {
+                                    serverId: srv.id,
+                                    uri: res.uri,
+                                  });
+                                  if (r?.resource) setMcpResult(JSON.stringify(r.resource, null, 2));
+                                }}
+                                className="px-2 py-0.5 rounded border border-[#353C46] bg-[#292E36] hover:bg-[#323842] text-[10px] text-[#D5DAE2] shrink-0"
+                              >
+                                {t('infraMcpReadBtn')}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="bg-[#202329] border border-[#353C46] rounded p-2.5 space-y-1.5">
+                          <div className="text-[10px] uppercase tracking-wider text-[#9099A6]">
+                            Prompts ({promptsList.length})
+                          </div>
+                          {promptsList.map((pr) => (
+                            <div key={pr.name} className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] text-[#C9AD7D] truncate">{pr.name}</span>
+                              <button
+                                onClick={async () => {
+                                  const r = await callMutation(`mcp-pr-${pr.name}`, '/api/v1/mcp/prompts/get', 'POST', {
+                                    serverId: srv.id,
+                                    name: pr.name,
+                                    arguments: { sceneName: 'Active Studio Scene', layerId: 'hero-rig' },
+                                  });
+                                  if (r?.prompt) setMcpResult(JSON.stringify(r.prompt, null, 2));
+                                }}
+                                className="px-2 py-0.5 rounded border border-[#353C46] bg-[#292E36] hover:bg-[#323842] text-[10px] text-[#D5DAE2] shrink-0"
+                              >
+                                {t('infraMcpPromptBtn')}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => callMutation(`probe-${srv.id}`, `/api/v1/mcp/servers/${encodeURIComponent(srv.id)}/probe`, 'POST')}
@@ -1328,10 +1463,288 @@ export const InfrastructureControlPage: React.FC = () => {
                   </button>
                 </div>
                 {mcpResult && (
-                  <pre className="bg-[#202329] border border-[#353C46] rounded p-3 text-[11px] font-mono text-[#85AFA1] overflow-x-auto">
+                  <pre className="bg-[#202329] border border-[#353C46] rounded p-3 text-[11px] font-mono text-[#85AFA1] overflow-x-auto max-h-64">
                     {mcpResult}
                   </pre>
                 )}
+              </div>
+
+              {/* Native JSON-RPC 2.0 Inspector */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
+                <div className="font-semibold text-[#D5DAE2] flex items-center gap-2">
+                  <Terminal className="w-4 h-4 text-[#89A2CE]" />
+                  <span>Native MCP JSON-RPC 2.0 Console (/api/v1/mcp/rpc)</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <select
+                    value={mcpRpcForm.method}
+                    onChange={(e) => {
+                      const m = e.target.value;
+                      const preset =
+                        m === 'resources/read'
+                          ? '{"uri":"kinetix://motion/interpolations"}'
+                          : m === 'prompts/get'
+                          ? '{"name":"motion_easing_refactor","arguments":{"layerId":"hero-rig"}}'
+                          : m === 'tools/call'
+                          ? '{"name":"studio.rag_search","arguments":{"query":"LangGraph HITL"}}'
+                          : '{}';
+                      setMcpRpcForm({ method: m, paramsJson: preset });
+                    }}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
+                  >
+                    <option value="initialize">initialize</option>
+                    <option value="tools/list">tools/list</option>
+                    <option value="tools/call">tools/call</option>
+                    <option value="resources/list">resources/list</option>
+                    <option value="resources/read">resources/read</option>
+                    <option value="prompts/list">prompts/list</option>
+                    <option value="prompts/get">prompts/get</option>
+                  </select>
+                  <input
+                    value={mcpRpcForm.paramsJson}
+                    onChange={(e) => setMcpRpcForm((p) => ({ ...p, paramsJson: e.target.value }))}
+                    className="md:col-span-2 bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
+                  />
+                  <button
+                    onClick={async () => {
+                      let paramsObj = {};
+                      try {
+                        paramsObj = JSON.parse(mcpRpcForm.paramsJson || '{}');
+                      } catch {
+                        setFeedback({ kind: 'err', text: 'Invalid JSON-RPC params' });
+                        return;
+                      }
+                      const r = await callMutation('mcp-rpc', '/api/v1/mcp/rpc', 'POST', {
+                        jsonrpc: '2.0',
+                        id: Date.now(),
+                        method: mcpRpcForm.method,
+                        params: paramsObj,
+                      });
+                      if (r) setMcpRpcOutput(JSON.stringify(r, null, 2));
+                    }}
+                    className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold"
+                  >
+                    {t('infraMcpRpcRunBtn')}
+                  </button>
+                </div>
+                {mcpRpcOutput && (
+                  <pre className="bg-[#202329] border border-[#353C46] rounded p-3 text-[11px] font-mono text-[#89A2CE] overflow-x-auto max-h-64">
+                    {mcpRpcOutput}
+                  </pre>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* MODULE 6B: RAG VECTOR KNOWLEDGE & CONVERSATION MEMORY */}
+          {activeModule === 'rag-memory' && (
+            <div className="space-y-6 max-w-6xl">
+              <div>
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabRagMemory')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Document chunking, TF-IDF cosine vector retrieval, and persistent multi-turn conversation context.
+                </p>
+              </div>
+
+              {/* Semantic Search */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
+                <div className="font-semibold text-[#D5DAE2] flex items-center gap-2">
+                  <Search className="w-4 h-4 text-[#89A2CE]" />
+                  <span>{t('infraRagSearchBtn')}</span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={ragQuery}
+                    onChange={(e) => setRagQuery(e.target.value)}
+                    placeholder="Query vector index (e.g. LangGraph checkpoints, bounce curve, RBAC)..."
+                    className="flex-1 bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                  />
+                  <button
+                    onClick={async () => {
+                      const r = await callMutation('rag-search', '/api/v1/rag/search', 'POST', {
+                        query: ragQuery,
+                        topK: 5,
+                      });
+                      if (r?.hits) setRagHits(r.hits);
+                    }}
+                    className="px-4 py-2 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold whitespace-nowrap"
+                  >
+                    {t('infraRagSearchBtn')}
+                  </button>
+                </div>
+                {ragHits.length > 0 && (
+                  <div className="divide-y divide-[#353C46] bg-[#202329] border border-[#353C46] rounded">
+                    {ragHits.map((hit) => (
+                      <div key={hit.chunkId} className="p-3 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#89A2CE]">{hit.title}</span>
+                          <span className="font-mono tabular-nums text-[11px] text-[#85AFA1]">
+                            score {hit.score.toFixed(4)} · {hit.source}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#D5DAE2] leading-relaxed">{hit.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Ingest Document + Indexed List */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const r = await callMutation('rag-ingest', '/api/v1/rag/documents', 'POST', ragDocForm);
+                    if (r?.docId) {
+                      setFeedback({ kind: 'ok', text: `Indexed "${ragDocForm.title}" (${r.chunksIndexed} chunks).` });
+                      setRagDocForm({ title: '', source: 'studio-docs', content: '' });
+                    }
+                  }}
+                  className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs"
+                >
+                  <div className="font-semibold text-[#D5DAE2]">{t('infraRagIngestBtn')}</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      required
+                      placeholder="Document Title"
+                      value={ragDocForm.title}
+                      onChange={(e) => setRagDocForm((p) => ({ ...p, title: e.target.value }))}
+                      className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                    />
+                    <input
+                      placeholder="Source Tag"
+                      value={ragDocForm.source}
+                      onChange={(e) => setRagDocForm((p) => ({ ...p, source: e.target.value }))}
+                      className="bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2] font-mono"
+                    />
+                  </div>
+                  <textarea
+                    required
+                    rows={4}
+                    placeholder="Knowledge text to chunk & vectorize..."
+                    value={ragDocForm.content}
+                    onChange={(e) => setRagDocForm((p) => ({ ...p, content: e.target.value }))}
+                    className="w-full bg-[#202329] border border-[#353C46] rounded px-3 py-2 text-[#D5DAE2]"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded bg-[#3B6D5F] hover:bg-[#3B6D5F]/85 text-white font-semibold"
+                  >
+                    {t('infraRagIngestBtn')}
+                  </button>
+                </form>
+
+                <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden text-xs">
+                  <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] font-semibold text-[#D5DAE2]">
+                    Indexed Knowledge Documents ({overview?.ragDocuments?.length ?? 0})
+                  </div>
+                  <div className="divide-y divide-[#353C46] max-h-72 overflow-y-auto">
+                    {(overview?.ragDocuments || []).map((doc) => (
+                      <div key={doc.docId} className="p-3 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#D5DAE2] truncate">{doc.title}</div>
+                          <div className="text-[11px] font-mono text-[#9099A6] tabular-nums">
+                            {doc.source} · {doc.chunkCount} chunks
+                          </div>
+                          <p className="text-[11px] text-[#9099A6] truncate mt-0.5">{doc.preview}</p>
+                        </div>
+                        <button
+                          onClick={() =>
+                            callMutation(`del-doc-${doc.docId}`, `/api/v1/rag/documents/${encodeURIComponent(doc.docId)}`, 'DELETE')
+                          }
+                          className="p-1.5 rounded border border-red-400/35 text-red-300 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Persistent Conversation Memory */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-[#D5DAE2] flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-[#85AFA1]" />
+                    <span>Conversation Memory Session</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={memorySessionId}
+                      onChange={(e) => setMemorySessionId(e.target.value)}
+                      className="w-44 bg-[#202329] border border-[#353C46] rounded px-2.5 py-1 font-mono text-[#D5DAE2]"
+                    />
+                    <button
+                      onClick={async () => {
+                        const r = await callMutation(
+                          `clr-mem-${memorySessionId}`,
+                          `/api/v1/memory/sessions/${encodeURIComponent(memorySessionId)}`,
+                          'DELETE'
+                        );
+                        if (r) {
+                          setMemoryTurns([]);
+                          setFeedback({ kind: 'ok', text: `Cleared memory session "${memorySessionId}".` });
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded border border-red-400/35 text-red-300 hover:bg-red-500/10"
+                    >
+                      {t('infraMemoryClearBtn')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={memoryRole}
+                    onChange={(e) => setMemoryRole(e.target.value as any)}
+                    className="bg-[#202329] border border-[#353C46] rounded px-2.5 py-1.5 text-[#D5DAE2]"
+                  >
+                    <option value="user">user</option>
+                    <option value="assistant">assistant</option>
+                    <option value="system">system</option>
+                  </select>
+                  <input
+                    value={memoryMessage}
+                    onChange={(e) => setMemoryMessage(e.target.value)}
+                    placeholder="Store persistent memory turn..."
+                    className="flex-1 min-w-48 bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2]"
+                  />
+                  <button
+                    onClick={async () => {
+                      const r = await callMutation('mem-append', '/api/v1/memory/turns', 'POST', {
+                        sessionId: memorySessionId,
+                        role: memoryRole,
+                        message: memoryMessage,
+                      });
+                      if (r?.turn) {
+                        setMemoryMessage('');
+                        await loadMemoryTurns(memorySessionId);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold"
+                  >
+                    {t('infraMemoryAppendBtn')}
+                  </button>
+                </div>
+
+                <div className="bg-[#202329] border border-[#353C46] rounded divide-y divide-[#353C46] max-h-56 overflow-y-auto">
+                  {memoryTurns.length === 0 ? (
+                    <div className="p-3 text-[#9099A6]">No turns stored in session "{memorySessionId}".</div>
+                  ) : (
+                    memoryTurns.map((turn) => (
+                      <div key={turn.id} className="px-3 py-2 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-[#89A2CE] uppercase me-2">{turn.role}</span>
+                          <span className="text-[#D5DAE2]">{turn.message}</span>
+                        </div>
+                        <span className="font-mono text-[10px] text-[#9099A6] shrink-0">
+                          {turn.createdAt.slice(11, 19)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1429,6 +1842,310 @@ export const InfrastructureControlPage: React.FC = () => {
                   {t('infraSaveBtn')}
                 </button>
               </form>
+            </div>
+          )}
+
+          {/* MODULE 7B: PRODUCT PLATFORM (ORGS, FEATURE FLAGS, SCOPED API KEYS, WEBHOOKS, PLUGINS) */}
+          {activeModule === 'platform' && (
+            <div className="space-y-6 max-w-6xl">
+              <div>
+                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabPlatform')}</h2>
+                <p className="text-xs text-[#9099A6]">
+                  Multi-tenant workspaces, runtime feature flags, SHA-256 scoped API keys, HMAC-SHA256 SSRF-guarded webhooks, and plugin registry.
+                </p>
+              </div>
+
+              {/* Organizations & Plan Quotas */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(overview?.organizations || []).map((org) => (
+                  <div key={org.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-semibold text-[#D5DAE2]">{org.name}</div>
+                        <div className="font-mono text-[11px] text-[#9099A6]">{org.slug}</div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded border border-[#89A2CE]/40 bg-[#4B6B9B]/20 text-[#89A2CE] font-mono uppercase text-[10px]">
+                        {org.planTier}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-[#9099A6] tabular-nums">
+                      Max Agents: {org.maxAgents} · Monthly Token Quota: {org.maxMonthlyTokens.toLocaleString()}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Feature Flags */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden text-xs">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] font-semibold text-[#D5DAE2] flex items-center gap-2">
+                  <Flag className="w-4 h-4 text-[#C9AD7D]" />
+                  <span>Runtime Feature Flags ({overview?.featureFlags?.length ?? 0})</span>
+                </div>
+                <div className="divide-y divide-[#353C46]">
+                  {(overview?.featureFlags || []).map((fl) => (
+                    <div key={fl.key} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-[#89A2CE]">{fl.key}</span>
+                          <span className="text-[#D5DAE2]">{fl.name}</span>
+                        </div>
+                        <div className="text-[11px] text-[#9099A6] mt-0.5">{fl.description}</div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-mono tabular-nums text-[11px] text-[#9099A6]">{fl.rolloutPercent}%</span>
+                        <button
+                          onClick={() =>
+                            callMutation(`flag-${fl.key}`, '/api/v1/platform/feature-flags', 'POST', {
+                              key: fl.key,
+                              enabled: !fl.enabled,
+                              rolloutPercent: fl.rolloutPercent,
+                            })
+                          }
+                          className={`px-3 py-1 rounded border font-mono text-[11px] ${
+                            fl.enabled
+                              ? 'border-[#85AFA1]/40 bg-[#3B6D5F]/25 text-[#85AFA1]'
+                              : 'border-[#353C46] bg-[#202329] text-[#9099A6]'
+                          }`}
+                        >
+                          {fl.enabled ? 'ENABLED' : 'DISABLED'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const r = await callMutation('flag-create', '/api/v1/platform/feature-flags', 'POST', flagForm);
+                    if (r?.flag) {
+                      setFeedback({ kind: 'ok', text: `Saved feature flag: ${r.flag.key}` });
+                      setFlagForm({ key: '', name: '', description: '', rolloutPercent: 100, enabled: true });
+                    }
+                  }}
+                  className="p-4 bg-[#23272F] border-t border-[#353C46] grid grid-cols-1 md:grid-cols-4 gap-2"
+                >
+                  <input
+                    required
+                    placeholder="flag.key_name"
+                    value={flagForm.key}
+                    onChange={(e) => setFlagForm((p) => ({ ...p, key: e.target.value }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2] font-mono"
+                  />
+                  <input
+                    placeholder="Label"
+                    value={flagForm.name}
+                    onChange={(e) => setFlagForm((p) => ({ ...p, name: e.target.value }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2]"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={flagForm.rolloutPercent}
+                    onChange={(e) => setFlagForm((p) => ({ ...p, rolloutPercent: Number(e.target.value) }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2] font-mono"
+                  />
+                  <button type="submit" className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold">
+                    {t('infraFlagCreateBtn')}
+                  </button>
+                </form>
+              </div>
+
+              {/* Scoped API Keys */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden text-xs">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] font-semibold text-[#D5DAE2] flex items-center gap-2">
+                  <Key className="w-4 h-4 text-[#89A2CE]" />
+                  <span>Scoped API Keys (SHA-256 At Rest)</span>
+                </div>
+                {newIssuedSecret && (
+                  <div className="p-3 bg-[#3B6D5F]/20 border-b border-[#85AFA1]/35 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[#85AFA1] font-semibold me-2">One-time Secret:</span>
+                      <code className="font-mono text-[#D5DAE2] break-all">{newIssuedSecret}</code>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => navigator.clipboard?.writeText(newIssuedSecret)}
+                        className="px-2 py-1 rounded border border-[#85AFA1]/40 text-[#85AFA1] flex items-center gap-1"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Copy</span>
+                      </button>
+                      <button onClick={() => setNewIssuedSecret(null)} className="text-[#9099A6] hover:text-[#D5DAE2]">
+                        {t('done')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="divide-y divide-[#353C46]">
+                  {(overview?.apiKeys || []).length === 0 ? (
+                    <div className="p-4 text-[#9099A6]">No scoped API keys generated yet.</div>
+                  ) : (
+                    overview?.apiKeys?.map((k) => (
+                      <div key={k.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-[#D5DAE2]">{k.name}</span>
+                          <span className="ms-2 font-mono text-[#89A2CE]">{k.keyPrefix}…</span>
+                          <span className="ms-2 font-mono text-[11px] text-[#9099A6]">{k.role}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded border text-[10px] font-mono ${statusTone(k.revoked ? 'denied' : 'ok')}`}>
+                            {k.revoked ? 'revoked' : 'active'}
+                          </span>
+                          {!k.revoked && (
+                            <button
+                              onClick={() =>
+                                callMutation(`rev-key-${k.id}`, `/api/v1/platform/api-keys/${encodeURIComponent(k.id)}`, 'DELETE')
+                              }
+                              className="px-2 py-0.5 rounded border border-red-400/35 text-red-300 text-[11px]"
+                            >
+                              {t('infraKeyRevokeBtn')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const r = await callMutation('key-create', '/api/v1/platform/api-keys', 'POST', apiKeyForm);
+                    if (r?.secret) {
+                      setNewIssuedSecret(r.secret);
+                      setApiKeyForm((p) => ({ ...p, name: '' }));
+                    }
+                  }}
+                  className="p-4 bg-[#23272F] border-t border-[#353C46] grid grid-cols-1 md:grid-cols-3 gap-2"
+                >
+                  <input
+                    required
+                    placeholder="Key Label (e.g. CI Runner)"
+                    value={apiKeyForm.name}
+                    onChange={(e) => setApiKeyForm((p) => ({ ...p, name: e.target.value }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2]"
+                  />
+                  <select
+                    value={apiKeyForm.role}
+                    onChange={(e) => setApiKeyForm((p) => ({ ...p, role: e.target.value as any }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2]"
+                  >
+                    <option value="viewer">viewer</option>
+                    <option value="operator">operator</option>
+                    <option value="admin">admin</option>
+                  </select>
+                  <button type="submit" className="px-3 py-1.5 rounded bg-[#3B6D5F] hover:bg-[#3B6D5F]/85 text-white font-semibold">
+                    {t('infraKeyGenerateBtn')}
+                  </button>
+                </form>
+              </div>
+
+              {/* HMAC Webhooks */}
+              <div className="bg-[#292E36] border border-[#353C46] rounded-lg overflow-hidden text-xs">
+                <div className="px-4 py-2.5 bg-[#23272F] border-b border-[#353C46] font-semibold text-[#D5DAE2] flex items-center gap-2">
+                  <Webhook className="w-4 h-4 text-[#85AFA1]" />
+                  <span>SSRF-Guarded Event Webhooks (HMAC-SHA256)</span>
+                </div>
+                {webhookSigningSecret && (
+                  <div className="p-3 bg-[#4B6B9B]/15 border-b border-[#4B6B9B]/40 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[#D5DAE2] break-all">Signing Secret: {webhookSigningSecret}</span>
+                    <button onClick={() => setWebhookSigningSecret(null)} className="text-[#9099A6] hover:text-[#D5DAE2]">
+                      {t('done')}
+                    </button>
+                  </div>
+                )}
+                <div className="divide-y divide-[#353C46]">
+                  {(overview?.webhooks || []).length === 0 ? (
+                    <div className="p-4 text-[#9099A6]">No webhooks registered yet.</div>
+                  ) : (
+                    overview?.webhooks?.map((wh) => (
+                      <div key={wh.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono text-[#D5DAE2] truncate">{wh.url}</div>
+                          <div className="text-[11px] font-mono text-[#9099A6] tabular-nums">
+                            {wh.events.join(', ')} · deliveries:{wh.deliveriesCount} · {wh.lastStatus}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={async () => {
+                              const r = await callMutation(
+                                `ping-${wh.id}`,
+                                `/api/v1/platform/webhooks/${encodeURIComponent(wh.id)}/test`,
+                                'POST',
+                                {}
+                              );
+                              if (r?.delivery) setWebhookPingResult(r.delivery);
+                            }}
+                            className="px-2.5 py-1 rounded border border-[#353C46] bg-[#23272F] hover:bg-[#323842] text-[#89A2CE] flex items-center gap-1"
+                          >
+                            <Send className="w-3 h-3" />
+                            <span>{t('infraWebhookPingBtn')}</span>
+                          </button>
+                          <button
+                            onClick={() =>
+                              callMutation(`del-wh-${wh.id}`, `/api/v1/platform/webhooks/${encodeURIComponent(wh.id)}`, 'DELETE')
+                            }
+                            className="p-1.5 rounded border border-red-400/35 text-red-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const r = await callMutation('wh-add', '/api/v1/platform/webhooks', 'POST', {
+                      url: webhookForm.url,
+                      events: webhookForm.eventsCsv.split(',').map((s) => s.trim()).filter(Boolean),
+                    });
+                    if (r?.webhook) {
+                      setWebhookSigningSecret(r.signingSecret);
+                      setFeedback({ kind: 'ok', text: `Registered webhook ${r.webhook.url}` });
+                    }
+                  }}
+                  className="p-4 bg-[#23272F] border-t border-[#353C46] grid grid-cols-1 md:grid-cols-3 gap-2"
+                >
+                  <input
+                    required
+                    placeholder="https://hooks.example.com/events"
+                    value={webhookForm.url}
+                    onChange={(e) => setWebhookForm((p) => ({ ...p, url: e.target.value }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2] font-mono"
+                  />
+                  <input
+                    placeholder="workflow.completed, mcp.tool_called"
+                    value={webhookForm.eventsCsv}
+                    onChange={(e) => setWebhookForm((p) => ({ ...p, eventsCsv: e.target.value }))}
+                    className="bg-[#202329] border border-[#353C46] rounded px-3 py-1.5 text-[#D5DAE2] font-mono"
+                  />
+                  <button type="submit" className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-white font-semibold">
+                    {t('infraWebhookAddBtn')}
+                  </button>
+                </form>
+                {webhookPingResult && (
+                  <pre className="p-3 bg-[#202329] border-t border-[#353C46] text-[11px] font-mono text-[#85AFA1] overflow-x-auto">
+                    {JSON.stringify(webhookPingResult, null, 2)}
+                  </pre>
+                )}
+              </div>
+
+              {/* Platform Plugins */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                {(overview?.platformPlugins || []).map((pl) => (
+                  <div key={pl.id} className="bg-[#292E36] border border-[#353C46] rounded-lg p-4 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[#D5DAE2]">{pl.name}</span>
+                      <span className="font-mono text-[11px] text-[#85AFA1]">v{pl.version}</span>
+                    </div>
+                    <div className="font-mono text-[11px] text-[#89A2CE]">{pl.category}</div>
+                    <div className="font-mono text-[11px] text-[#9099A6]">{pl.capabilities.join(' · ')}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -1590,14 +2307,26 @@ export const InfrastructureControlPage: React.FC = () => {
             </div>
           )}
 
-          {/* MODULE 10: PERFORMANCE & SERVICE TOPOLOGY */}
+          {/* MODULE 10: PERFORMANCE, PROMETHEUS METRICS & SERVICE TOPOLOGY */}
           {activeModule === 'performance' && (
             <div className="space-y-6 max-w-6xl">
-              <div>
-                <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabPerformance')}</h2>
-                <p className="text-xs text-[#9099A6]">
-                  Live runtime footprint, service architecture boundaries, and throughput telemetry.
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-[#D5DAE2]">{t('infraTabPerformance')}</h2>
+                  <p className="text-xs text-[#9099A6]">
+                    Live runtime footprint, service architecture boundaries, and Prometheus OpenMetrics telemetry.
+                  </p>
+                </div>
+                <button
+                  onClick={async () => {
+                    const res = await fetch('/api/v1/metrics');
+                    if (res.ok) setPrometheusText(await res.text());
+                  }}
+                  className="px-3 py-1.5 rounded bg-[#4B6B9B] hover:bg-[#4B6B9B]/85 text-xs font-semibold text-white flex items-center gap-1.5"
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>{t('infraMetricsBtn')}</span>
+                </button>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                 <div className="bg-[#292E36] border border-[#353C46] rounded-lg p-4">
@@ -1625,6 +2354,12 @@ export const InfrastructureControlPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {prometheusText && (
+                <pre className="bg-[#23272F] border border-[#353C46] rounded-lg p-4 text-[11px] font-mono text-[#85AFA1] max-h-64 overflow-auto">
+                  {prometheusText}
+                </pre>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {(overview?.servicesTopology || []).map((svc) => (

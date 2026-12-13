@@ -17,13 +17,43 @@ import {
 } from './infra/dbManager.ts';
 import {
   deleteMcpServer,
+  getMcpPrompt,
+  handleNativeMcpJsonRpc,
   invokeMcpTool,
   listMcpLogs,
   listMcpServers,
   probeAndSyncMcpServer,
+  readMcpResource,
   seedInternalMcpServer,
   upsertMcpServer,
 } from './infra/mcpHub.ts';
+import {
+  appendConversationMemory,
+  clearMemorySession,
+  deleteRagDocument,
+  ingestRagDocument,
+  listMemorySessions,
+  listMemoryTurns,
+  listRagDocuments,
+  searchRagIndex,
+  seedRagKnowledgeBase,
+} from './infra/ragMemoryEngine.ts';
+import {
+  createScopedApiKey,
+  deleteWebhookSubscription,
+  dispatchTestWebhook,
+  listFeatureFlags,
+  listOrganizations,
+  listPlatformPlugins,
+  listScopedApiKeys,
+  listWebhookSubscriptions,
+  registerWebhookSubscription,
+  renderPrometheusMetrics,
+  revokeScopedApiKey,
+  seedProductPlatformDefaults,
+  upsertFeatureFlag,
+  verifyScopedApiKey,
+} from './infra/productPlatform.ts';
 import {
   listAiAgents,
   listAiModels,
@@ -158,6 +188,24 @@ const API_CATALOG = [
   { method: 'POST', path: '/api/v1/lens/feedback', version: 'v1', minRole: 'public', summary: 'Record user optical choices and update continuous learning profile' },
   { method: 'GET', path: '/api/v1/lens/profile', version: 'v1', minRole: 'public', summary: 'Fetch learned Smart Lens user preference profile and recent interactions' },
   { method: 'DELETE', path: '/api/v1/lens/profile', version: 'v1', minRole: 'public', summary: 'Reset Smart Lens learned preference profile' },
+  { method: 'POST', path: '/api/v1/mcp/rpc', version: 'v1', minRole: 'operator', summary: 'Native MCP JSON-RPC 2.0 server endpoint (Tools, Resources, Prompts)' },
+  { method: 'POST', path: '/api/v1/mcp/resources/read', version: 'v1', minRole: 'public', summary: 'Read MCP resource payload by URI' },
+  { method: 'POST', path: '/api/v1/mcp/prompts/get', version: 'v1', minRole: 'public', summary: 'Render MCP server prompt template' },
+  { method: 'GET', path: '/api/v1/rag/documents', version: 'v1', minRole: 'public', summary: 'List indexed RAG knowledge documents & chunk counts' },
+  { method: 'POST', path: '/api/v1/rag/documents', version: 'v1', minRole: 'operator', summary: 'Chunk, vectorize & index knowledge document for RAG' },
+  { method: 'POST', path: '/api/v1/rag/search', version: 'v1', minRole: 'public', summary: 'Semantic cosine vector search across RAG index' },
+  { method: 'DELETE', path: '/api/v1/rag/documents/:docId', version: 'v1', minRole: 'operator', summary: 'Remove document chunks from RAG index' },
+  { method: 'GET', path: '/api/v1/memory/sessions', version: 'v1', minRole: 'public', summary: 'List conversation memory sessions and active turn history' },
+  { method: 'POST', path: '/api/v1/memory/turns', version: 'v1', minRole: 'public', summary: 'Append turn to session conversation memory' },
+  { method: 'DELETE', path: '/api/v1/memory/sessions/:sessionId', version: 'v1', minRole: 'operator', summary: 'Clear conversation memory for a session' },
+  { method: 'GET', path: '/api/v1/platform/overview', version: 'v1', minRole: 'public', summary: 'Organizations, Feature Flags, Scoped API Keys, Plugins & Webhooks' },
+  { method: 'POST', path: '/api/v1/platform/feature-flags', version: 'v1', minRole: 'operator', summary: 'Toggle runtime feature flags & rollout percentage' },
+  { method: 'POST', path: '/api/v1/platform/api-keys', version: 'v1', minRole: 'operator', summary: 'Generate SHA-256 hashed scoped API key' },
+  { method: 'DELETE', path: '/api/v1/platform/api-keys/:id', version: 'v1', minRole: 'operator', summary: 'Revoke scoped API key' },
+  { method: 'POST', path: '/api/v1/platform/webhooks', version: 'v1', minRole: 'operator', summary: 'Register SSRF-guarded HMAC-SHA256 webhook subscription' },
+  { method: 'POST', path: '/api/v1/platform/webhooks/:id/test', version: 'v1', minRole: 'operator', summary: 'Dispatch signed test ping to webhook subscription' },
+  { method: 'DELETE', path: '/api/v1/platform/webhooks/:id', version: 'v1', minRole: 'operator', summary: 'Delete webhook subscription' },
+  { method: 'GET', path: '/api/v1/metrics', version: 'v1', minRole: 'public', summary: 'Prometheus / OpenMetrics text exposition endpoint' },
 ];
 
 // Bounded per-IP rate limiter for API v1
@@ -171,9 +219,16 @@ const serverStartedAt = Date.now();
 let totalV1Requests = 0;
 
 function extractBearer(req: Request): AuthPrincipal | null {
+  const apiKeyHdr = String(req.headers['x-api-key'] || '').trim();
+  if (apiKeyHdr) {
+    const keyPrincipal = verifyScopedApiKey(apiKeyHdr);
+    if (keyPrincipal) return keyPrincipal;
+  }
   const hdr = req.headers.authorization || '';
   if (!hdr.startsWith('Bearer ')) return null;
-  return verifyInfraToken(hdr.slice(7).trim());
+  const tok = hdr.slice(7).trim();
+  if (tok.startsWith('kx_live_')) return verifyScopedApiKey(tok);
+  return verifyInfraToken(tok);
 }
 
 function getAdminAccountExists(): boolean {
@@ -210,6 +265,8 @@ export function bootstrapInfraStorage() {
   seedInternalMcpServer();
   seedAiModelsAgentsAndWorkflows();
   seedGatewayPolicies();
+  seedRagKnowledgeBase();
+  seedProductPlatformDefaults();
 }
 
 export function mountInfraControlPlane(app: Express) {
@@ -346,15 +403,23 @@ export function mountInfraControlPlane(app: Express) {
       multimodalPlugins: listMultimodalPlugins(),
       multimodalHistory: listMultimodalHistory(25),
       qualityEvaluations: listQualityEvaluations(25),
+      ragDocuments: listRagDocuments(),
+      memorySessions: listMemorySessions(),
+      organizations: listOrganizations(),
+      featureFlags: listFeatureFlags(),
+      apiKeys: listScopedApiKeys(),
+      webhooks: listWebhookSubscriptions(),
+      platformPlugins: listPlatformPlugins(),
       apiCatalog: API_CATALOG,
       servicesTopology: [
         { id: 'django', name: 'Django Core (Identity & Audit)', protocol: 'REST / Session', status: djangoProbe.configured ? djangoProbe.status : 'aligned', role: 'Users, RBAC, Admin, Audit' },
-        { id: 'fastapi', name: 'FastAPI AI Gateway', protocol: 'REST / SSE / WebSocket', status: fastapiProbe.configured ? fastapiProbe.status : 'embedded-control-plane', role: 'Pydantic, OpenAPI, AI APIs' },
+        { id: 'fastapi', name: 'FastAPI Modular Monolith', protocol: 'REST / SSE / WebSocket / Metrics', status: fastapiProbe.configured ? fastapiProbe.status : 'embedded-control-plane', role: 'Clean Modules, RAG, LangGraph, MCP' },
         { id: 'gateway', name: 'AI Execution Gateway', protocol: 'Tiered Governance + ACL', status: 'enforced', role: 'Central Agent/MCP/DB Guard' },
-        { id: 'databases', name: 'Separated SQLite Service DBs', protocol: 'SQLite WAL / TCP / TLS', status: 'connected', role: 'studio_core, ai_workflows, audit_security' },
+        { id: 'databases', name: 'Separated SQLite Service DBs', protocol: 'SQLite WAL / PostgreSQL Ready', status: 'connected', role: 'studio_core, ai_workflows, audit_security' },
         { id: 'langchain', name: 'LangChain Provider Factory', protocol: 'HTTPS / Local HTTP', status: 'ready', role: 'Gemini, OpenAI, Anthropic, Ollama' },
         { id: 'langgraph', name: 'LangGraph State & Checkpoint Engine', protocol: 'Async DAG + Checkpoints', status: 'ready', role: 'Multi-step, Parallel, HITL Gates' },
-        { id: 'mcp', name: 'MCP Server Hub', protocol: 'JSON-RPC 2.0', status: 'connected', role: 'Internal Studio MCP + External Tools' },
+        { id: 'mcp', name: 'Native MCP JSON-RPC 2.0 Server', protocol: 'JSON-RPC 2.0 / /api/v1/mcp/rpc', status: 'connected', role: 'Tools, Resources, Prompts & Agent ACLs' },
+        { id: 'rag', name: 'RAG Vector Index & Memory', protocol: 'TF-IDF Cosine + SQLite', status: 'ready', role: 'Document Chunking & Semantic Search' },
       ],
       performance: {
         uptimeSeconds: Math.round((Date.now() - serverStartedAt) / 1000),
@@ -926,6 +991,158 @@ export function mountInfraControlPlane(app: Express) {
     }
     return res.json({ success: true, ...out });
   }));
+
+  // ---- Native MCP JSON-RPC 2.0, Resources & Prompts ----
+  v1.post('/mcp/rpc', requireRole('operator'), (req: Request, res: Response) => {
+    const out = handleNativeMcpJsonRpc(req.body || {});
+    return res.json(out);
+  });
+
+  v1.post('/mcp/resources/read', asyncHandler(async (req: Request, res: Response) => {
+    const serverId = String(req.body?.serverId || 'mcp-kinetix-internal');
+    const uri = String(req.body?.uri || '');
+    const out = await readMcpResource(serverId, uri);
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'mcp_resource_error' });
+    return res.json({ success: true, resource: out.data });
+  }));
+
+  v1.post('/mcp/prompts/get', asyncHandler(async (req: Request, res: Response) => {
+    const serverId = String(req.body?.serverId || 'mcp-kinetix-internal');
+    const name = String(req.body?.name || '');
+    const out = await getMcpPrompt(serverId, name, req.body?.arguments || {});
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'mcp_prompt_error' });
+    return res.json({ success: true, prompt: out.data });
+  }));
+
+  // ---- RAG Knowledge Base, Semantic Search & Conversation Memory ----
+  v1.get('/rag/documents', (_req: Request, res: Response) => {
+    return res.json({ success: true, documents: listRagDocuments() });
+  });
+
+  v1.post('/rag/documents', requireRole('operator'), (req: Request, res: Response) => {
+    const out = ingestRagDocument({
+      title: String(req.body?.title || ''),
+      content: String(req.body?.content || ''),
+      source: typeof req.body?.source === 'string' ? req.body.source : 'studio-docs',
+    });
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
+    writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'rag.ingest', out.docId, 'success', `chunks=${out.chunksIndexed}`);
+    return res.status(201).json({ success: true, ...out });
+  });
+
+  v1.post('/rag/search', (req: Request, res: Response) => {
+    const query = String(req.body?.query || '').trim();
+    if (!query) return res.status(400).json({ success: false, error: 'query is required', code: 'validation_error' });
+    const hits = searchRagIndex(query, Number(req.body?.topK || 5));
+    return res.json({ success: true, query, hits });
+  });
+
+  v1.delete('/rag/documents/:docId', requireRole('operator'), (req: Request, res: Response) => {
+    const ok = deleteRagDocument(req.params.docId);
+    if (!ok) return res.status(404).json({ success: false, error: 'Document not found', code: 'not_found' });
+    writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'rag.delete', req.params.docId, 'success');
+    return res.json({ success: true });
+  });
+
+  v1.get('/memory/sessions', (req: Request, res: Response) => {
+    const sessionId = String(req.query?.sessionId || 'studio-default');
+    return res.json({
+      success: true,
+      sessions: listMemorySessions(),
+      turns: listMemoryTurns(sessionId, 40),
+    });
+  });
+
+  v1.post('/memory/turns', (req: Request, res: Response) => {
+    const message = String(req.body?.message || '').trim();
+    if (!message) return res.status(400).json({ success: false, error: 'message is required', code: 'validation_error' });
+    const role = ['user', 'assistant', 'system'].includes(req.body?.role) ? req.body.role : 'user';
+    const turn = appendConversationMemory({
+      sessionId: String(req.body?.sessionId || 'studio-default'),
+      role,
+      message,
+      intent: typeof req.body?.intent === 'string' ? req.body.intent : undefined,
+    });
+    return res.status(201).json({ success: true, turn });
+  });
+
+  v1.delete('/memory/sessions/:sessionId', requireRole('operator'), (req: Request, res: Response) => {
+    const deleted = clearMemorySession(req.params.sessionId);
+    writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'memory.clear', req.params.sessionId, 'success', `deleted=${deleted}`);
+    return res.json({ success: true, deleted });
+  });
+
+  // ---- Product-Level Platform (Orgs, Feature Flags, Scoped API Keys, Webhooks, Prometheus Metrics) ----
+  v1.get('/platform/overview', (_req: Request, res: Response) => {
+    return res.json({
+      success: true,
+      organizations: listOrganizations(),
+      featureFlags: listFeatureFlags(),
+      apiKeys: listScopedApiKeys(),
+      webhooks: listWebhookSubscriptions(),
+      plugins: listPlatformPlugins(),
+    });
+  });
+
+  v1.post('/platform/feature-flags', requireRole('operator'), (req: Request, res: Response) => {
+    const out = upsertFeatureFlag({
+      key: String(req.body?.key || ''),
+      enabled: Boolean(req.body?.enabled),
+      rolloutPercent: req.body?.rolloutPercent !== undefined ? Number(req.body.rolloutPercent) : undefined,
+      name: typeof req.body?.name === 'string' ? req.body.name : undefined,
+      description: typeof req.body?.description === 'string' ? req.body.description : undefined,
+      actor: req.infraPrincipal!.sub,
+      role: req.infraPrincipal!.role,
+    });
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
+    return res.json({ success: true, flag: out.flag });
+  });
+
+  v1.post('/platform/api-keys', requireRole('operator'), (req: Request, res: Response) => {
+    const out = createScopedApiKey({
+      name: String(req.body?.name || ''),
+      role: (req.body?.role as InfraRole) || 'operator',
+      orgId: typeof req.body?.orgId === 'string' ? req.body.orgId : 'org-default',
+      actor: req.infraPrincipal!.sub,
+      actorRole: req.infraPrincipal!.role,
+    });
+    if (!out.ok) return res.status(403).json({ success: false, error: out.error, code: 'forbidden' });
+    return res.status(201).json({ success: true, secret: out.secret, apiKey: out.record });
+  });
+
+  v1.delete('/platform/api-keys/:id', requireRole('operator'), (req: Request, res: Response) => {
+    const ok = revokeScopedApiKey(req.params.id, req.infraPrincipal!.sub, req.infraPrincipal!.role);
+    if (!ok) return res.status(404).json({ success: false, error: 'API key not found', code: 'not_found' });
+    return res.json({ success: true });
+  });
+
+  v1.post('/platform/webhooks', requireRole('operator'), (req: Request, res: Response) => {
+    const out = registerWebhookSubscription({
+      url: String(req.body?.url || ''),
+      events: Array.isArray(req.body?.events) ? req.body.events : ['workflow.completed', 'mcp.tool_called'],
+      actor: req.infraPrincipal!.sub,
+      actorRole: req.infraPrincipal!.role,
+    });
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
+    return res.status(201).json({ success: true, signingSecret: out.signingSecret, webhook: out.webhook });
+  });
+
+  v1.post('/platform/webhooks/:id/test', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
+    const result = await dispatchTestWebhook(req.params.id, req.infraPrincipal!.sub);
+    if (!result.ok) return res.status(400).json({ success: false, error: result.error, code: 'webhook_error' });
+    return res.json({ success: true, delivery: result });
+  }));
+
+  v1.delete('/platform/webhooks/:id', requireRole('operator'), (req: Request, res: Response) => {
+    const ok = deleteWebhookSubscription(req.params.id, req.infraPrincipal!.sub, req.infraPrincipal!.role);
+    if (!ok) return res.status(404).json({ success: false, error: 'Webhook not found', code: 'not_found' });
+    return res.json({ success: true });
+  });
+
+  v1.get('/metrics', (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    return res.send(renderPrometheusMetrics());
+  });
 
   // Ensure unexpected errors are scrubbed cleanly without leaking stack or internal paths
   v1.use((err: any, req: Request, res: Response, _next: NextFunction) => {

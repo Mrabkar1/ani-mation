@@ -331,6 +331,24 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
         );
       `,
     },
+    {
+      version: '0007_rag_and_memory',
+      description: 'Create RAG vector chunk store and platform agent memory table',
+      sql: `
+        CREATE TABLE IF NOT EXISTS rag_chunks (
+          id TEXT PRIMARY KEY,
+          doc_id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          source TEXT NOT NULL,
+          chunk_index INTEGER NOT NULL,
+          content TEXT NOT NULL,
+          terms_json TEXT NOT NULL,
+          norm REAL NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_rag_doc ON rag_chunks(doc_id, chunk_index);
+      `,
+    },
   ],
   audit_security: [
     {
@@ -447,6 +465,53 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
           created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_gw_ledger_created ON gateway_audit_ledger(created_at DESC);
+      `,
+    },
+    {
+      version: '0003_product_platform_infra',
+      description: 'Create organizations, feature flags, scoped API keys, and webhook subscriptions',
+      sql: `
+        CREATE TABLE IF NOT EXISTS platform_organizations (
+          id TEXT PRIMARY KEY,
+          slug TEXT UNIQUE NOT NULL,
+          name TEXT NOT NULL,
+          plan_tier TEXT NOT NULL DEFAULT 'enterprise',
+          max_agents INTEGER NOT NULL DEFAULT 25,
+          max_monthly_tokens INTEGER NOT NULL DEFAULT 2000000,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS platform_feature_flags (
+          key TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          enabled INTEGER NOT NULL DEFAULT 1,
+          rollout_percent INTEGER NOT NULL DEFAULT 100,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS platform_api_keys (
+          id TEXT PRIMARY KEY,
+          org_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          key_prefix TEXT NOT NULL,
+          key_hash TEXT UNIQUE NOT NULL,
+          role TEXT NOT NULL DEFAULT 'operator',
+          scopes_json TEXT NOT NULL DEFAULT '[]',
+          revoked INTEGER NOT NULL DEFAULT 0,
+          last_used_at TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS platform_webhooks (
+          id TEXT PRIMARY KEY,
+          org_id TEXT NOT NULL,
+          url TEXT NOT NULL,
+          events_json TEXT NOT NULL DEFAULT '["*"]',
+          secret_hash TEXT NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          last_status TEXT NOT NULL DEFAULT 'registered',
+          deliveries_count INTEGER NOT NULL DEFAULT 0,
+          last_delivered_at TEXT,
+          created_at TEXT NOT NULL
+        );
       `,
     },
   ],

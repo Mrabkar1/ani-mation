@@ -173,7 +173,7 @@ function isPrivateIpv4(ip: string): boolean {
 
 export function validateExternalUrl(
   rawUrl: string,
-  options: { allowInternalScheme?: boolean } = {}
+  options: { allowInternalScheme?: boolean; blockPrivateAlways?: boolean } = {}
 ): { ok: true; normalized: string; hostname: string } | { ok: false; error: string } {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return { ok: false, error: 'URL is required' };
@@ -207,7 +207,11 @@ export function validateExternalUrl(
   const isLocalHostName = host === 'localhost' || host === '::1' || host === '[::1]';
   const ipKind = net.isIP(host);
   const isPrivate =
-    isLocalHostName || (ipKind === 4 && isPrivateIpv4(host)) || (ipKind === 6 && host === '::1');
+    isLocalHostName || (ipKind === 4 && isPrivateIpv4(host)) || (ipKind === 6 && (host === '::1' || host.toLowerCase().startsWith('fc') || host.toLowerCase().startsWith('fd') || host.toLowerCase().startsWith('fe80')));
+
+  if (options.blockPrivateAlways && isPrivate && !explicitlyAllowed) {
+    return { ok: false, error: 'Private or loopback destinations are blocked by SSRF policy' };
+  }
 
   const allowLocalInDev =
     process.env.NODE_ENV !== 'production' || process.env.INFRA_ALLOW_LOCAL_PROBES === 'true';

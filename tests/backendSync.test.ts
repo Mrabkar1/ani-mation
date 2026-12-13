@@ -84,16 +84,20 @@ describe('Bounce & Elastic Interpolation & AI Command Sync', () => {
     const studioApi = fs.readFileSync(path.join(root, 'server', 'studioApi.ts'), 'utf8');
     const copilot = fs.readFileSync(path.join(root, 'server', 'infra', 'copilotOrchestrator.ts'), 'utf8');
     const schemasPy = fs.readFileSync(path.join(root, 'backend', 'apps', 'studio', 'schemas.py'), 'utf8');
-    const fastapiPy = fs.readFileSync(path.join(root, 'backend', 'fastapi_service', 'main.py'), 'utf8');
+    const fastapiAppPy = fs.readFileSync(path.join(root, 'backend', 'fastapi_service', 'app', 'main.py'), 'utf8');
+    const motionModulePy = fs.readFileSync(
+      path.join(root, 'backend', 'fastapi_service', 'app', 'modules', 'motion_module.py'),
+      'utf8'
+    );
     const providersPy = fs.readFileSync(path.join(root, 'backend', 'apps', 'studio', 'providers.py'), 'utf8');
 
-    for (const content of [studioApi, copilot, schemasPy, fastapiPy]) {
+    for (const content of [studioApi, copilot, schemasPy, motionModulePy]) {
       expect(content).toContain('bounce');
       expect(content).toContain('elastic');
     }
     expect(providersPy).toContain('gemini-4-hydrogen');
-    expect(fastapiPy).toContain('/api/v1/workflows/runs/{run_id}/resolve');
-    expect(fastapiPy).toContain('hmac.compare_digest');
+    expect(fastapiAppPy).toContain('/workflows/runs/{run_id}/resolve');
+    expect(fastapiAppPy).toContain('hmac.compare_digest');
   });
 });
 

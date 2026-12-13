@@ -1,0 +1,214 @@
+"""FastAPI API v1 Router & Application Factory integrating the modular DI container."""
+from __future__ import annotations
+
+import asyncio
+import hmac
+import json
+import os
+import time
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+
+from ...core.container import PlatformContainer, build_container
+from ...core.security import has_role_at_least
+from ...modules.motion_module import SUPPORTED_INTERPOLATIONS
+from ...schemas.contracts import (
+    ApiKeyCreateRequest,
+    FeatureFlagUpdateRequest,
+    HitlDecisionRequest,
+    RagIngestRequest,
+    RagSearchRequest,
+    WebhookRegisterRequest,
+    WorkflowRunRequest,
+)
+
+
+def create_app(container: PlatformContainer | None = None) -> FastAPI:
+    c = container or build_container()
+    app = FastAPI(
+        title=c.settings.app_name,
+        version=c.settings.app_version,
+        docs_url="/api/v1/docs",
+        openapi_url="/api/v1/openapi.json",
+    )
+    app.state.container = c
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(c.settings.cors_allowed_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Authorization", "X-API-Key", "Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID", "X-Process-Time-Ms"],
+    )
+
+    @app.middleware("http")
+    async def request_tracing_middleware(request: Request, call_next):
+        req_id = (request.headers.get("X-Request-ID") or str(uuid.uuid4()))[:64]
+        request.state.request_id = req_id
+        start = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            c.metrics.record_http(request.method, request.url.path, 500, (time.perf_counter() - start) * 1000)
+            return JSONResponse(
+                status_code=500,
+                content={"success": False, "error": "Internal service error.", "code": "internal_error", "request_id": req_id},
+                headers={"X-Request-ID": req_id},
+            )
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+        c.metrics.record_http(request.method, request.url.path, response.status_code, elapsed_ms)
+        response.headers["X-Request-ID"] = req_id
+        response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def http_exception_envelope(request: Request, exc: HTTPException):
+        req_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+        code = "rate_limited" if exc.status_code == 429 else ("unauthorized" if exc.status_code in (401, 403) else "http_error")
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"success": False, "error": str(exc.detail), "code": code, "request_id": req_id},
+            headers={"X-Request-ID": req_id},
+        )
+
+    def _verify_service_token(token: str) -> bool:
+        expected = os.getenv("FASTAPI_SERVICE_TOKEN", c.settings.service_token).strip()
+        if not expected:
+            return False
+        return bool(token) and hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
+
+    def require_operator(
+        authorization: str | None = Header(default=None),
+        x_api_key: str | None = Header(default=None),
+    ) -> str:
+        if x_api_key:
+            principal = c.platform.authenticate_api_key(x_api_key)
+            if principal and has_role_at_least(principal.role, "operator"):
+                return principal.subject
+            raise HTTPException(status_code=403, detail="Invalid or insufficient API key")
+
+        expected = os.getenv("FASTAPI_SERVICE_TOKEN", c.settings.service_token).strip()
+        if expected:
+            if not authorization or not authorization.startswith("Bearer "):
+                raise HTTPException(status_code=401, detail="Missing bearer token")
+            token = authorization.split(" ", 1)[1].strip()
+            if not _verify_service_token(token):
+                raise HTTPException(status_code=403, detail="Invalid service token")
+        return "authenticated"
+
+    router = APIRouter(prefix="/api/v1")
+
+    @router.get("/health", tags=["health"])
+    async def health():
+        llm_desc = c.llm_factory.resolve()
+        return {
+            "status": "ok",
+            "service": "kinetix-fastapi-ai",
+            "version": c.settings.app_version,
+            "langgraph_ready": True,
+            "ai_provider": llm_desc.provider,
+            "ai_configured": llm_desc.configured,
+            "interpolations": list(SUPPORTED_INTERPOLATIONS),
+            "timestamp": time.time(),
+        }
+
+    @router.get("/health/ready", tags=["health"])
+    async def readiness():
+        return {
+            "status": "ready",
+            "organizations": len(c.platform.list_organizations()),
+            "feature_flags": len(c.platform.list_feature_flags()),
+            "mcp_tools": len(c.mcp_server.list_tools()),
+            "rag_chunks": len(c.repo.list_rag_chunks()),
+        }
+
+    @router.get("/metrics", tags=["observability"])
+    async def prometheus_metrics():
+        return PlainTextResponse(c.metrics.render_prometheus(), media_type="text/plain; version=0.0.4")
+
+    @router.post("/workflows/run", tags=["langgraph"])
+    async def run_workflow(req: WorkflowRunRequest, _auth: str = Depends(require_operator)):
+        if not c.rate_limiter.allow("workflows:run", 60):
+            raise HTTPException(status_code=429, detail="Rate limit exceeded")
+        return await c.graph_engine.start(
+            workflow_id=req.workflow_id,
+            agent_id=req.agent_id,
+            input_payload=req.input_payload,
+            bypass_hitl=req.bypass_hitl,
+        )
+
+    @router.post("/workflows/runs/{run_id}/approve", tags=["langgraph"])
+    @router.post("/workflows/runs/{run_id}/resolve", tags=["langgraph"])
+    async def approve_workflow(run_id: str, body: HitlDecisionRequest, auth: str = Depends(require_operator)):
+        return await c.graph_engine.resolve_approval(run_id=run_id, approved=body.approved, actor=auth, note=body.note)
+
+    @router.post("/mcp/rpc", tags=["mcp"])
+    async def mcp_rpc(payload: dict[str, Any], _auth: str = Depends(require_operator)):
+        agent_id = payload.get("agent_id")
+        return c.mcp_server.handle_jsonrpc(payload, agent_id=str(agent_id) if agent_id else None)
+
+    @router.post("/rag/documents", tags=["rag"])
+    async def rag_ingest(req: RagIngestRequest, _auth: str = Depends(require_operator)):
+        return {"success": True, **c.rag.ingest(title=req.title, content=req.content, source=req.source)}
+
+    @router.post("/rag/search", tags=["rag"])
+    async def rag_search(req: RagSearchRequest):
+        return {"success": True, "hits": c.rag.search(req.query, top_k=req.top_k)}
+
+    @router.get("/platform/feature-flags", tags=["platform"])
+    async def get_feature_flags():
+        return {"success": True, "flags": [vars(f) for f in c.platform.list_feature_flags()]}
+
+    @router.post("/platform/feature-flags", tags=["platform"])
+    async def update_feature_flag(req: FeatureFlagUpdateRequest, auth: str = Depends(require_operator)):
+        flag = c.platform.set_feature_flag(req.key, req.enabled, rollout_percent=req.rollout_percent, actor=auth)
+        return {"success": True, "flag": vars(flag)}
+
+    @router.post("/platform/api-keys", tags=["platform"])
+    async def issue_api_key(req: ApiKeyCreateRequest, auth: str = Depends(require_operator)):
+        raw_secret, record = c.platform.create_api_key(name=req.name, role=req.role, org_id=req.org_id, actor=auth)
+        return {"success": True, "secret": raw_secret, "key": vars(record)}
+
+    @router.post("/webhooks", tags=["webhooks"])
+    async def register_webhook(req: WebhookRegisterRequest, auth: str = Depends(require_operator)):
+        ok, sub, raw_secret, err = c.webhooks.register(url=req.url, events=req.events, actor=auth)
+        if not ok or not sub:
+            raise HTTPException(status_code=400, detail=err or "Invalid webhook")
+        return {"success": True, "webhook": vars(sub), "signing_secret": raw_secret}
+
+    @router.get("/events/stream", tags=["realtime"])
+    async def sse_telemetry():
+        async def event_gen():
+            while True:
+                payload = {"ts": time.time(), "service": "fastapi", "metrics": c.metrics.snapshot()}
+                yield f"event: heartbeat\ndata: {json.dumps(payload)}\n\n"
+                await asyncio.sleep(5)
+
+        return StreamingResponse(event_gen(), media_type="text/event-stream")
+
+    app.include_router(router)
+
+    @app.websocket("/api/v1/ws/telemetry")
+    async def ws_telemetry(ws: WebSocket):
+        expected = os.getenv("FASTAPI_SERVICE_TOKEN", c.settings.service_token).strip()
+        if expected:
+            auth_header = ws.headers.get("authorization", "")
+            bearer = auth_header.split(" ", 1)[1].strip() if auth_header.startswith("Bearer ") else ""
+            query_token = (ws.query_params.get("token") or "").strip()
+            if not (_verify_service_token(bearer) or _verify_service_token(query_token)):
+                await ws.close(code=1008)
+                return
+        await ws.accept()
+        try:
+            while True:
+                await ws.send_json({"type": "telemetry", "ts": time.time(), "metrics": c.metrics.snapshot()})
+                await asyncio.sleep(3)
+        except WebSocketDisconnect:
+            pass
+
+    return app

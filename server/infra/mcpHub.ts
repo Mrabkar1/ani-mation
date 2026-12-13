@@ -14,6 +14,8 @@ import {
   redactSensitiveText,
   validateExternalUrl,
 } from './security.ts';
+import { searchRagIndex } from './ragMemoryEngine.ts';
+import { incrementMcpCallsMetric, listFeatureFlags, listPlatformPlugins } from './productPlatform.ts';
 
 export interface McpToolDef {
   name: string;
@@ -85,6 +87,20 @@ const INTERNAL_TOOLS: McpToolDef[] = [
       properties: {},
     },
   },
+  {
+    name: 'studio.rag_search',
+    description: 'Semantic search across indexed Kinetix architecture and motion documentation',
+    inputSchema: {
+      type: 'object',
+      properties: { query: { type: 'string' }, topK: { type: 'number' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'studio.get_platform_health',
+    description: 'Read active feature flags, plugins, and workspace architecture summary',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ];
 
 const INTERNAL_RESOURCES = [
@@ -98,12 +114,21 @@ const INTERNAL_RESOURCES = [
     name: 'Active RBAC & Vault Policy',
     mimeType: 'application/json',
   },
+  {
+    uri: 'kinetix://motion/interpolations',
+    name: 'Supported Keyframe Interpolation Curves',
+    mimeType: 'application/json',
+  },
 ];
 
 const INTERNAL_PROMPTS = [
   {
     name: 'director_scene_audit',
     description: 'Structured cinematic decoupage & motion smoothness check',
+  },
+  {
+    name: 'motion_easing_refactor',
+    description: 'Upgrade robotic linear keyframes to bounce, elastic, or cubic bezier timing',
   },
 ];
 
@@ -349,6 +374,21 @@ function executeInternalMcpRpc(method: string, params: any = {}): any {
               ssrfProtection: true,
               secretRedaction: true,
               parameterizedSql: true,
+              apiKeyAuth: 'sha256-scoped',
+            }),
+          },
+        ],
+      };
+    }
+    if (uri === 'kinetix://motion/interpolations') {
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: 'application/json',
+            text: JSON.stringify({
+              interpolations: ['linear', 'easeIn', 'easeOut', 'easeInOut', 'bounce', 'elastic', 'bezier', 'hold'],
+              fpsRange: [24, 120],
             }),
           },
         ],
@@ -356,9 +396,45 @@ function executeInternalMcpRpc(method: string, params: any = {}): any {
     }
     throw new Error(`Unknown internal resource URI: ${uri}`);
   }
+  if (method === 'prompts/get') {
+    const promptName = String(params?.name || '');
+    const args = params?.arguments || {};
+    if (promptName === 'director_scene_audit') {
+      const scene = String(args.sceneName || 'Active Scene');
+      return {
+        description: 'Structured cinematic decoupage & motion smoothness check',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: `Inspect scene "${scene}" for camera framing, pacing gaps, and keyframe smoothness across 24–120fps.`,
+            },
+          },
+        ],
+      };
+    }
+    if (promptName === 'motion_easing_refactor') {
+      const layer = String(args.layerId || 'active-layer');
+      return {
+        description: 'Upgrade robotic linear keyframes to bounce, elastic, or cubic bezier timing',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: `Analyze layer "${layer}" keyframes and replace abrupt linear jumps with easeOut, bounce, or elastic easing.`,
+            },
+          },
+        ],
+      };
+    }
+    throw new Error(`Unknown internal prompt: ${promptName}`);
+  }
   if (method === 'tools/call') {
     const toolName = String(params?.name || '');
     const args = params?.arguments || {};
+    incrementMcpCallsMetric();
     if (toolName === 'studio.list_projects') {
       return { content: [{ type: 'text', text: JSON.stringify(listStudioProjectsSummary()) }] };
     }
@@ -414,9 +490,75 @@ function executeInternalMcpRpc(method: string, params: any = {}): any {
         ],
       };
     }
+    if (toolName === 'studio.rag_search') {
+      const hits = searchRagIndex(String(args.query || ''), Number(args.topK || 4));
+      return { content: [{ type: 'text', text: JSON.stringify({ hits }) }] };
+    }
+    if (toolName === 'studio.get_platform_health') {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              featureFlags: listFeatureFlags().map((f) => ({ key: f.key, enabled: f.enabled, rolloutPercent: f.rolloutPercent })),
+              plugins: listPlatformPlugins().map((p) => p.id),
+            }),
+          },
+        ],
+      };
+    }
     throw new Error(`Unknown internal MCP tool: ${toolName}`);
   }
   throw new Error(`Unsupported MCP JSON-RPC method: ${method}`);
+}
+
+export async function readMcpResource(serverId: string, uri: string) {
+  const db = getServiceDb('ai_workflows');
+  const server = db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(serverId) as any;
+  if (!server) return { ok: false as const, error: 'MCP server not found' };
+  try {
+    const res =
+      server.transport === 'internal'
+        ? executeInternalMcpRpc('resources/read', { uri })
+        : await sendExternalJsonRpc(server, 'resources/read', { uri });
+    return { ok: true as const, data: res };
+  } catch (err: any) {
+    return { ok: false as const, error: err?.message || 'Failed to read MCP resource' };
+  }
+}
+
+export async function getMcpPrompt(serverId: string, name: string, args: Record<string, unknown> = {}) {
+  const db = getServiceDb('ai_workflows');
+  const server = db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(serverId) as any;
+  if (!server) return { ok: false as const, error: 'MCP server not found' };
+  try {
+    const res =
+      server.transport === 'internal'
+        ? executeInternalMcpRpc('prompts/get', { name, arguments: args })
+        : await sendExternalJsonRpc(server, 'prompts/get', { name, arguments: args });
+    return { ok: true as const, data: res };
+  } catch (err: any) {
+    return { ok: false as const, error: err?.message || 'Failed to get MCP prompt' };
+  }
+}
+
+export function handleNativeMcpJsonRpc(payload: {
+  id?: unknown;
+  method?: string;
+  params?: Record<string, unknown>;
+}) {
+  const reqId = payload?.id ?? null;
+  const method = String(payload?.method || '');
+  try {
+    const result = executeInternalMcpRpc(method, payload?.params || {});
+    return { jsonrpc: '2.0', id: reqId, result };
+  } catch (err: any) {
+    return {
+      jsonrpc: '2.0',
+      id: reqId,
+      error: { code: -32601, message: String(err?.message || 'MCP RPC error') },
+    };
+  }
 }
 
 async function sendExternalJsonRpc(

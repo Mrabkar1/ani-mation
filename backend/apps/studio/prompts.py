@@ -7,7 +7,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 AGENT = """You are the Kinetix animation studio assistant. Turn the user's request into studio commands.
 Canvas coordinates are pixels, origin top-left; the canvas size and fps are given in the context.
 Only use these command types (fill only the fields the type needs):
-- ADD_KEYFRAME: layerId, property (x|y|scaleX|scaleY|rotation|opacity), frame, value, interpolation
+- ADD_KEYFRAME: layerId, property (x|y|scaleX|scaleY|rotation|opacity), frame, value, interpolation (linear|easeIn|easeOut|easeInOut|bounce|elastic|bezier|hold)
 - MOVE_LAYER: layerId, deltaX, deltaY, startFrame, durationFrames, interpolation
 - SET_TRANSFORM: layerId, frame, any of x/y/rotation/scaleX/scaleY/opacity, interpolation
 - CREATE_LAYER: name, layerType (shape|text), shapeSubtype (rect|circle|polygon), x, y, width, height, fill (#rrggbb), text

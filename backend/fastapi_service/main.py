@@ -9,14 +9,16 @@ Responsibilities:
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import time
+import uuid
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .ai_engine.graph_runner import StudioWorkflowRunner
@@ -40,19 +42,78 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID", "X-Process-Time-Ms"],
 )
 
 runner = StudioWorkflowRunner()
 _rate_buckets: dict[str, list[float]] = {}
+_MAX_RATE_KEYS = 5000
+_rate_ops = 0
+
+
+@app.middleware("http")
+async def request_tracing_middleware(request: Request, call_next):
+    req_id = (request.headers.get("X-Request-ID") or str(uuid.uuid4()))[:64]
+    request.state.request_id = req_id
+    start = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": "Internal service error.",
+                "code": "internal_error",
+                "request_id": req_id,
+            },
+            headers={"X-Request-ID": req_id},
+        )
+    elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
+    response.headers["X-Request-ID"] = req_id
+    response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
+    return response
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_envelope(request: Request, exc: HTTPException):
+    req_id = getattr(request.state, "request_id", str(uuid.uuid4()))
+    code = "rate_limited" if exc.status_code == 429 else ("unauthorized" if exc.status_code in (401, 403) else "http_error")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "error": str(exc.detail),
+            "code": code,
+            "request_id": req_id,
+        },
+        headers={"X-Request-ID": req_id},
+    )
 
 
 def enforce_rate_limit(client_key: str, max_per_min: int = 120) -> None:
+    global _rate_ops
     now = time.monotonic()
+    _rate_ops += 1
+    if _rate_ops % 100 == 0 or len(_rate_buckets) > _MAX_RATE_KEYS:
+        stale = [k for k, ts_list in _rate_buckets.items() if not ts_list or now - ts_list[-1] >= 60.0]
+        for k in stale:
+            _rate_buckets.pop(k, None)
+        while len(_rate_buckets) > _MAX_RATE_KEYS:
+            _rate_buckets.pop(next(iter(_rate_buckets)), None)
+
     hits = [t for t in _rate_buckets.get(client_key, []) if now - t < 60.0]
     if len(hits) >= max_per_min:
         raise HTTPException(status_code=429, detail="Rate limit exceeded")
     hits.append(now)
     _rate_buckets[client_key] = hits
+
+
+def _verify_bearer_token(token: str) -> bool:
+    expected = os.getenv("FASTAPI_SERVICE_TOKEN", "").strip()
+    if not expected:
+        return True
+    return bool(token) and hmac.compare_digest(token.encode("utf-8"), expected.encode("utf-8"))
 
 
 def require_service_token(authorization: str | None = Header(default=None)) -> str:
@@ -61,7 +122,7 @@ def require_service_token(authorization: str | None = Header(default=None)) -> s
         if not authorization or not authorization.startswith("Bearer "):
             raise HTTPException(status_code=401, detail="Missing bearer token")
         token = authorization.split(" ", 1)[1].strip()
-        if token != expected:
+        if not _verify_bearer_token(token):
             raise HTTPException(status_code=403, detail="Invalid service token")
     return "authenticated"
 
@@ -84,6 +145,7 @@ async def health():
         "status": "ok",
         "service": "kinetix-fastapi-ai",
         "langgraph_ready": True,
+        "interpolations": ["linear", "easeIn", "easeOut", "easeInOut", "bounce", "elastic", "bezier", "hold"],
         "timestamp": time.time(),
     }
 
@@ -100,6 +162,7 @@ async def run_workflow(req: WorkflowRunRequest, _auth: str = Depends(require_ser
 
 
 @app.post("/api/v1/workflows/runs/{run_id}/approve", tags=["langgraph"])
+@app.post("/api/v1/workflows/runs/{run_id}/resolve", tags=["langgraph"])
 async def approve_workflow(run_id: str, body: HitlDecisionRequest, _auth: str = Depends(require_service_token)):
     return await runner.resume(run_id=run_id, approved=body.approved, note=body.note)
 
@@ -165,6 +228,14 @@ async def quality_evaluate_contract(req: QualityEvaluateRequest, _auth: str = De
 
 @app.websocket("/api/v1/ws/telemetry")
 async def ws_telemetry(ws: WebSocket):
+    expected = os.getenv("FASTAPI_SERVICE_TOKEN", "").strip()
+    if expected:
+        auth_header = ws.headers.get("authorization", "")
+        bearer = auth_header.split(" ", 1)[1].strip() if auth_header.startswith("Bearer ") else ""
+        query_token = (ws.query_params.get("token") or "").strip()
+        if not (_verify_bearer_token(bearer) or _verify_bearer_token(query_token)):
+            await ws.close(code=1008)
+            return
     await ws.accept()
     try:
         while True:

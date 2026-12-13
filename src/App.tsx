@@ -554,6 +554,91 @@ export default function App() {
     );
   };
 
+  const batchUpdateKeyframeInterpolation = (
+    items: { layerId: string; property: string; keyframeId: string }[],
+    interpolation: InterpolationType
+  ) => {
+    if (!items.length) return;
+    const byLayerProp = new Map<string, Set<string>>();
+    for (const item of items) {
+      const k = `${item.layerId}::${item.property}`;
+      const set = byLayerProp.get(k) || new Set<string>();
+      set.add(item.keyframeId);
+      byLayerProp.set(k, set);
+    }
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Batch Easing (${interpolation} · ${items.length} keyframes)`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return {
+              ...s,
+              layers: s.layers.map((l) => {
+                let touched = false;
+                const nextKeyframes = { ...l.keyframes };
+                for (const prop of Object.keys(nextKeyframes)) {
+                  const targetSet = byLayerProp.get(`${l.id}::${prop}`);
+                  if (!targetSet || targetSet.size === 0) continue;
+                  touched = true;
+                  nextKeyframes[prop] = (nextKeyframes[prop] || []).map((kf) =>
+                    targetSet.has(kf.id) ? { ...kf, interpolation } : kf
+                  );
+                }
+                return touched ? { ...l, keyframes: nextKeyframes } : l;
+              }),
+            };
+          }),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
+  const batchDeleteKeyframes = (
+    items: { layerId: string; property: string; keyframeId: string }[]
+  ) => {
+    if (!items.length) return;
+    const byLayerProp = new Map<string, Set<string>>();
+    for (const item of items) {
+      const k = `${item.layerId}::${item.property}`;
+      const set = byLayerProp.get(k) || new Set<string>();
+      set.add(item.keyframeId);
+      byLayerProp.set(k, set);
+    }
+    const beforeSnapshot = JSON.parse(JSON.stringify(projectRef.current)) as Project;
+    executeCommand(
+      `Delete ${items.length} Keyframe(s)`,
+      () => {
+        setProject((prev) => ({
+          ...prev,
+          scenes: prev.scenes.map((s) => {
+            if (s.id !== prev.activeSceneId) return s;
+            return {
+              ...s,
+              layers: s.layers.map((l) => {
+                let touched = false;
+                const nextKeyframes = { ...l.keyframes };
+                for (const prop of Object.keys(nextKeyframes)) {
+                  const targetSet = byLayerProp.get(`${l.id}::${prop}`);
+                  if (!targetSet || targetSet.size === 0) continue;
+                  touched = true;
+                  nextKeyframes[prop] = (nextKeyframes[prop] || []).filter(
+                    (kf) => !targetSet.has(kf.id)
+                  );
+                }
+                return touched ? { ...l, keyframes: nextKeyframes } : l;
+              }),
+            };
+          }),
+        }));
+      },
+      () => setProject(beforeSnapshot)
+    );
+  };
+
   const toggleLayerVisibility = (layerId: string) => {
     const target = activeScene.layers.find((l) => l.id === layerId);
     if (!target) return;
@@ -2338,6 +2423,8 @@ export default function App() {
                         onAddKeyframe={addKeyframe}
                         onDeleteKeyframe={deleteKeyframe}
                         onUpdateKeyframeInterpolation={updateKeyframeInterpolation}
+                        onBatchUpdateKeyframeInterpolation={batchUpdateKeyframeInterpolation}
+                        onBatchDeleteKeyframes={batchDeleteKeyframes}
                         onToggleLayerVisibility={toggleLayerVisibility}
                         onToggleLayerLock={toggleLayerLock}
                         onToggleLayerExpanded={toggleLayerExpanded}

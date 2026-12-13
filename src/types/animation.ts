@@ -54,6 +54,8 @@ export type InterpolationType =
   | 'easeIn'
   | 'easeOut'
   | 'easeInOut'
+  | 'bounce'
+  | 'elastic'
   | 'bezier'
   | 'hold';
 

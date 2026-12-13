@@ -29,7 +29,7 @@ export interface AiApplyResult {
 }
 
 const PROPS = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'] as const;
-const INTERPS: InterpolationType[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'bezier', 'hold'];
+const INTERPS: InterpolationType[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'bounce', 'elastic', 'bezier', 'hold'];
 const SHOT_TYPES: Shot['shotType'][] = ['Wide', 'Medium', 'Close-Up', 'Extreme Close-Up', 'Over-the-Shoulder', 'Crane'];
 const EFFECT_TYPES: LayerEffect['type'][] = ['blur', 'dropShadow', 'glow', 'glitch', 'colorAdjust'];
 const BLEND_MODES: BlendMode[] = ['normal', 'multiply', 'screen', 'overlay', 'add', 'soft-light'];

@@ -3,8 +3,10 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { getServiceDb, writeAuditLog } from './dbManager.ts';
 import { executeThroughGateway } from './aiGateway.ts';
 import { emitInfraEvent } from './aiOrchestrator.ts';
+import { withTimeout } from './observability.ts';
 
 const MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
+const AI_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS) || 35_000);
 const VALID_FOCALS = [18, 24, 35, 50, 85, 135] as const;
 const VALID_MODES = [
   'portrait',
@@ -303,10 +305,11 @@ STRICT REQUIREMENTS:
 8. For detectedSubjects, map layerId to the matching layer ID from liveSceneState.layers when applicable.`;
 
       try {
-        const res = await ai.models.generateContent({
-          model: MODEL,
-          contents: { parts },
-          config: {
+        const res = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL,
+            contents: { parts },
+            config: {
             systemInstruction,
             responseMimeType: 'application/json',
             responseSchema: {
@@ -479,7 +482,7 @@ STRICT REQUIREMENTS:
               ],
             },
           },
-        });
+        }), AI_TIMEOUT_MS, 'Smart Lens analysis');
 
         const parsed = JSON.parse((res.text ?? '{}').trim());
         const recModeId = VALID_MODES.includes(parsed.recommendedMode?.modeId)

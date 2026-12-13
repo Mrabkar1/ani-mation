@@ -26,6 +26,12 @@ import { downsampleWaveform } from '../../engine/timelineEditor';
 import { useI18n } from '../../i18n/LanguageContext';
 import { FRAME_RATE_OPTIONS } from '../../data/videoProfiles';
 
+interface KeyframeRef {
+  layerId: string;
+  prop: string;
+  kfId: string;
+}
+
 interface TimelinePanelProps {
   layers: Layer[];
   shots?: Shot[];
@@ -60,6 +66,13 @@ interface TimelinePanelProps {
     property: string,
     keyframeId: string,
     interpolation: InterpolationType
+  ) => void;
+  onBatchUpdateKeyframeInterpolation?: (
+    items: { layerId: string; property: string; keyframeId: string }[],
+    interpolation: InterpolationType
+  ) => void;
+  onBatchDeleteKeyframes?: (
+    items: { layerId: string; property: string; keyframeId: string }[]
   ) => void;
   onToggleLayerVisibility: (layerId: string) => void;
   onToggleLayerLock: (layerId: string) => void;
@@ -98,6 +111,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onAddKeyframe,
   onDeleteKeyframe,
   onUpdateKeyframeInterpolation,
+  onBatchUpdateKeyframeInterpolation,
+  onBatchDeleteKeyframes,
   onToggleLayerVisibility,
   onToggleLayerLock,
   onToggleLayerExpanded,
@@ -107,7 +122,10 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   const { t } = useI18n();
   const rulerRef = useRef<HTMLDivElement>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
-  const [selectedKeyframe, setSelectedKeyframe] = useState<{
+  const [selectedKeyRefs, setSelectedKeyRefs] = useState<KeyframeRef[]>([]);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
     layerId: string;
     prop: string;
     kf: Keyframe;
@@ -117,6 +135,150 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   );
   const [timelineHeight, setTimelineHeight] = useState<number>(215);
   const [isResizingHeight, setIsResizingHeight] = useState(false);
+
+  // Resolve live Keyframe objects for all selected references
+  const resolvedSelectedKeyframes = useMemo(() => {
+    if (selectedKeyRefs.length === 0) return [];
+    const results: { layerId: string; prop: string; kf: Keyframe }[] = [];
+    for (const ref of selectedKeyRefs) {
+      const layer = layers.find((l) => l.id === ref.layerId);
+      const kf = layer?.keyframes?.[ref.prop]?.find((k) => k.id === ref.kfId);
+      if (kf) results.push({ layerId: ref.layerId, prop: ref.prop, kf });
+    }
+    return results;
+  }, [selectedKeyRefs, layers]);
+
+  const selectedKeyIdSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const r of selectedKeyRefs) {
+      s.add(`${r.layerId}::${r.prop}::${r.kfId}`);
+    }
+    return s;
+  }, [selectedKeyRefs]);
+
+  const primarySelectedKeyframe =
+    resolvedSelectedKeyframes[resolvedSelectedKeyframes.length - 1] || null;
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const closeMenu = () => setContextMenu(null);
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setContextMenu(null);
+    };
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [contextMenu]);
+
+  const handleSelectKeyframeDiamond = (
+    e: React.MouseEvent,
+    layerId: string,
+    prop: string,
+    kf: Keyframe
+  ) => {
+    e.stopPropagation();
+    setContextMenu(null);
+    const keyToken = `${layerId}::${prop}::${kf.id}`;
+
+    if (e.shiftKey && selectedKeyRefs.length > 0) {
+      const anchor = [...selectedKeyRefs].reverse().find((r) => r.layerId === layerId && r.prop === prop);
+      if (anchor) {
+        const layer = layers.find((l) => l.id === layerId);
+        const track = [...(layer?.keyframes?.[prop] || [])].sort((a, b) => a.frame - b.frame);
+        const anchorIdx = track.findIndex((k) => k.id === anchor.kfId);
+        const targetIdx = track.findIndex((k) => k.id === kf.id);
+        if (anchorIdx >= 0 && targetIdx >= 0) {
+          const [lo, hi] = anchorIdx <= targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx];
+          const rangeRefs = track.slice(lo, hi + 1).map((item) => ({
+            layerId,
+            prop,
+            kfId: item.id,
+          }));
+          setSelectedKeyRefs((prev) => {
+            const merged = new Map<string, KeyframeRef>();
+            for (const item of prev) merged.set(`${item.layerId}::${item.prop}::${item.kfId}`, item);
+            for (const item of rangeRefs) merged.set(`${item.layerId}::${item.prop}::${item.kfId}`, item);
+            return Array.from(merged.values());
+          });
+          return;
+        }
+      }
+    }
+
+    if (e.ctrlKey || e.metaKey) {
+      setSelectedKeyRefs((prev) => {
+        const exists = prev.some((r) => `${r.layerId}::${r.prop}::${r.kfId}` === keyToken);
+        if (exists) {
+          return prev.filter((r) => `${r.layerId}::${r.prop}::${r.kfId}` !== keyToken);
+        }
+        return [...prev, { layerId, prop, kfId: kf.id }];
+      });
+      return;
+    }
+
+    setSelectedKeyRefs([{ layerId, prop, kfId: kf.id }]);
+  };
+
+  const handleKeyframeContextMenu = (
+    e: React.MouseEvent,
+    layerId: string,
+    prop: string,
+    kf: Keyframe
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const token = `${layerId}::${prop}::${kf.id}`;
+    if (!selectedKeyIdSet.has(token)) {
+      setSelectedKeyRefs([{ layerId, prop, kfId: kf.id }]);
+    }
+    const menuW = 228;
+    const menuH = 340;
+    const clampedX = Math.max(8, Math.min(e.clientX, window.innerWidth - menuW));
+    const clampedY = Math.max(8, Math.min(e.clientY, window.innerHeight - menuH));
+    setContextMenu({ x: clampedX, y: clampedY, layerId, prop, kf });
+  };
+
+  const applyInterpolationToTargets = (
+    targets: { layerId: string; property: string; keyframeId: string }[],
+    interpolation: InterpolationType
+  ) => {
+    if (targets.length === 0) return;
+    if (targets.length > 1 && onBatchUpdateKeyframeInterpolation) {
+      onBatchUpdateKeyframeInterpolation(targets, interpolation);
+    } else if (targets.length === 1) {
+      onUpdateKeyframeInterpolation(
+        targets[0].layerId,
+        targets[0].property,
+        targets[0].keyframeId,
+        interpolation
+      );
+    } else {
+      targets.forEach((item) =>
+        onUpdateKeyframeInterpolation(item.layerId, item.property, item.keyframeId, interpolation)
+      );
+    }
+  };
+
+  const deleteTargets = (targets: { layerId: string; property: string; keyframeId: string }[]) => {
+    if (targets.length === 0) return;
+    if (targets.length > 1 && onBatchDeleteKeyframes) {
+      onBatchDeleteKeyframes(targets);
+    } else if (targets.length === 1) {
+      onDeleteKeyframe(targets[0].layerId, targets[0].property, targets[0].keyframeId);
+    } else {
+      targets.forEach((item) => onDeleteKeyframe(item.layerId, item.property, item.keyframeId));
+    }
+    setSelectedKeyRefs([]);
+  };
+
+  const selectAllOnTrack = (layerId: string, prop: string) => {
+    const layer = layers.find((l) => l.id === layerId);
+    const list = layer?.keyframes?.[prop] || [];
+    setSelectedKeyRefs(list.map((k) => ({ layerId, prop, kfId: k.id })));
+  };
 
   const handleFitZoom = () => {
     const availW = Math.max(480, (rulerRef.current?.clientWidth || 760) - 48);
@@ -768,8 +930,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                           layerId={layer.id}
                           prop={prop}
                           pixelsPerFrame={pixelsPerFrame}
-                          isSelected={selectedKeyframe?.kf.id === kf.id}
-                          onClick={() => setSelectedKeyframe({ layerId: layer.id, prop, kf })}
+                          isSelected={selectedKeyIdSet.has(`${layer.id}::${prop}::${kf.id}`)}
+                          onClick={(e) => handleSelectKeyframeDiamond(e, layer.id, prop, kf)}
+                          onContextMenu={(e) => handleKeyframeContextMenu(e, layer.id, prop, kf)}
                         />
                       ))
                     )}
@@ -787,8 +950,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             layerId={layer.id}
                             prop="x"
                             pixelsPerFrame={pixelsPerFrame}
-                            isSelected={selectedKeyframe?.kf.id === kf.id}
-                            onClick={() => setSelectedKeyframe({ layerId: layer.id, prop: 'x', kf })}
+                            isSelected={selectedKeyIdSet.has(`${layer.id}::x::${kf.id}`)}
+                            onClick={(e) => handleSelectKeyframeDiamond(e, layer.id, 'x', kf)}
+                            onContextMenu={(e) => handleKeyframeContextMenu(e, layer.id, 'x', kf)}
                           />
                         ))}
                       </div>
@@ -802,8 +966,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             layerId={layer.id}
                             prop="scaleX"
                             pixelsPerFrame={pixelsPerFrame}
-                            isSelected={selectedKeyframe?.kf.id === kf.id}
-                            onClick={() => setSelectedKeyframe({ layerId: layer.id, prop: 'scaleX', kf })}
+                            isSelected={selectedKeyIdSet.has(`${layer.id}::scaleX::${kf.id}`)}
+                            onClick={(e) => handleSelectKeyframeDiamond(e, layer.id, 'scaleX', kf)}
+                            onContextMenu={(e) => handleKeyframeContextMenu(e, layer.id, 'scaleX', kf)}
                           />
                         ))}
                       </div>
@@ -817,8 +982,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             layerId={layer.id}
                             prop="rotation"
                             pixelsPerFrame={pixelsPerFrame}
-                            isSelected={selectedKeyframe?.kf.id === kf.id}
-                            onClick={() => setSelectedKeyframe({ layerId: layer.id, prop: 'rotation', kf })}
+                            isSelected={selectedKeyIdSet.has(`${layer.id}::rotation::${kf.id}`)}
+                            onClick={(e) => handleSelectKeyframeDiamond(e, layer.id, 'rotation', kf)}
+                            onContextMenu={(e) => handleKeyframeContextMenu(e, layer.id, 'rotation', kf)}
                           />
                         ))}
                       </div>
@@ -832,8 +998,9 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                             layerId={layer.id}
                             prop="opacity"
                             pixelsPerFrame={pixelsPerFrame}
-                            isSelected={selectedKeyframe?.kf.id === kf.id}
-                            onClick={() => setSelectedKeyframe({ layerId: layer.id, prop: 'opacity', kf })}
+                            isSelected={selectedKeyIdSet.has(`${layer.id}::opacity::${kf.id}`)}
+                            onClick={(e) => handleSelectKeyframeDiamond(e, layer.id, 'opacity', kf)}
+                            onContextMenu={(e) => handleKeyframeContextMenu(e, layer.id, 'opacity', kf)}
                           />
                         ))}
                       </div>
@@ -846,60 +1013,193 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         </div>
       </div>
 
-      {/* Selected Keyframe Inspector Popover */}
-      {selectedKeyframe && (
-        <div className="absolute bottom-3 end-6 bg-[#1a1c27] border border-[#2b2e40] rounded-md shadow-2xl p-2.5 z-50 flex items-center gap-3 text-xs">
-          <div className="flex items-center gap-1.5">
-            <span className="text-zinc-400">{t('keyframePrefix', { frame: selectedKeyframe.kf.frame })}</span>
-            <span className="font-mono text-zinc-100 font-bold">{selectedKeyframe.kf.value}</span>
-          </div>
+      {/* Selected Keyframe(s) Inspector Popover */}
+      {resolvedSelectedKeyframes.length > 0 && primarySelectedKeyframe && (() => {
+        const isMulti = resolvedSelectedKeyframes.length > 1;
+        const interps = new Set(resolvedSelectedKeyframes.map((item) => item.kf.interpolation));
+        const sharedInterp = interps.size === 1 ? primarySelectedKeyframe.kf.interpolation : '';
+        const batchTargets = resolvedSelectedKeyframes.map((item) => ({
+          layerId: item.layerId,
+          property: item.prop,
+          keyframeId: item.kf.id,
+        }));
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-zinc-400">{t('easingLabel')}</span>
-            <select
-              value={selectedKeyframe.kf.interpolation}
-              onChange={(e) =>
-                onUpdateKeyframeInterpolation(
-                  selectedKeyframe.layerId,
-                  selectedKeyframe.prop,
-                  selectedKeyframe.kf.id,
-                  e.target.value as InterpolationType
-                )
-              }
-              className="bg-[#232635] text-zinc-200 border border-[#34384d] rounded px-2 py-0.5 outline-none text-[11px]"
+        return (
+          <div className="absolute bottom-3 end-6 bg-[#1a1c27] border border-[#2b2e40] rounded-md shadow-2xl p-2.5 z-50 flex flex-col gap-1.5 text-xs">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                {isMulti ? (
+                  <span className="text-[#89A2CE] font-semibold tabular-nums">
+                    {t('keyframesSelectedCount', { count: resolvedSelectedKeyframes.length })}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-zinc-400">
+                      {t('keyframePrefix', { frame: primarySelectedKeyframe.kf.frame })}
+                    </span>
+                    <span className="font-mono tabular-nums text-zinc-100 font-bold">
+                      {primarySelectedKeyframe.kf.value}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-zinc-400">
+                  {isMulti ? t('batchApplyEasing') : t('easingLabel')}
+                </span>
+                <select
+                  value={sharedInterp}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    applyInterpolationToTargets(batchTargets, e.target.value as InterpolationType);
+                  }}
+                  className="bg-[#232635] text-zinc-200 border border-[#34384d] rounded px-2 py-0.5 outline-none text-[11px]"
+                >
+                  {sharedInterp === '' && <option value="" disabled>—</option>}
+                  <option value="linear">{t('interpLinear')}</option>
+                  <option value="easeIn">{t('interpEaseIn')}</option>
+                  <option value="easeOut">{t('interpEaseOut')}</option>
+                  <option value="easeInOut">{t('interpEaseInOut')}</option>
+                  <option value="bounce">{t('interpBounce')}</option>
+                  <option value="elastic">{t('interpElastic')}</option>
+                  <option value="bezier">{t('interpBezier')}</option>
+                  <option value="hold">{t('interpHold')}</option>
+                </select>
+              </div>
+
+              <button
+                onClick={() => deleteTargets(batchTargets)}
+                className="p-1 text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 rounded transition-colors"
+                title={
+                  isMulti
+                    ? t('deleteSelectedKeyframes', { count: resolvedSelectedKeyframes.length })
+                    : t('deleteKeyframe')
+                }
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                onClick={() => setSelectedKeyRefs([])}
+                className="text-zinc-500 hover:text-zinc-300 text-xs px-1"
+                title={t('clearKeyframeSelection')}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="text-[10px] text-zinc-500">{t('keyframeMultiSelectHint')}</div>
+          </div>
+        );
+      })()}
+
+      {/* Right-Click Keyframe Context Menu */}
+      {contextMenu && (() => {
+        const targets =
+          resolvedSelectedKeyframes.length > 0
+            ? resolvedSelectedKeyframes.map((item) => ({
+                layerId: item.layerId,
+                property: item.prop,
+                keyframeId: item.kf.id,
+              }))
+            : [{ layerId: contextMenu.layerId, property: contextMenu.prop, keyframeId: contextMenu.kf.id }];
+
+        const easingItems: { id: InterpolationType; label: string; color: string }[] = [
+          { id: 'linear', label: t('interpLinear'), color: '#e4e4e7' },
+          { id: 'easeIn', label: t('interpEaseIn'), color: '#ec4899' },
+          { id: 'easeOut', label: t('interpEaseOut'), color: '#06b6d4' },
+          { id: 'easeInOut', label: t('interpEaseInOut'), color: '#8b5cf6' },
+          { id: 'bounce', label: t('interpBounce'), color: '#10b981' },
+          { id: 'elastic', label: t('interpElastic'), color: '#14b8a6' },
+          { id: 'bezier', label: t('interpBezier'), color: '#f59e0b' },
+          { id: 'hold', label: t('interpHold'), color: '#ef4444' },
+        ];
+
+        return (
+          <div
+            style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+            className="fixed z-[120] w-56 bg-[#1a1d26] border border-[#353C46] rounded-md shadow-2xl py-1.5 text-[11px] text-zinc-200"
+          >
+            <div className="px-3 py-1 border-b border-[#2c313d] flex items-center justify-between text-[10px] text-zinc-400">
+              <span className="font-mono tabular-nums">
+                {targets.length > 1
+                  ? t('keyframesSelectedCount', { count: targets.length })
+                  : `F${contextMenu.kf.frame} · ${contextMenu.prop}`}
+              </span>
+              <span className="text-zinc-500 font-mono tabular-nums">{contextMenu.kf.value}</span>
+            </div>
+
+            <button
+              onClick={() => {
+                onSetCurrentFrame(contextMenu.kf.frame);
+                setContextMenu(null);
+              }}
+              className="w-full text-start px-3 py-1.5 hover:bg-[#2a303d] transition-colors flex items-center justify-between"
             >
-              <option value="linear">{t('interpLinear')}</option>
-              <option value="easeIn">{t('interpEaseIn')}</option>
-              <option value="easeOut">{t('interpEaseOut')}</option>
-              <option value="easeInOut">{t('interpEaseInOut')}</option>
-              <option value="bezier">{t('interpBezier')}</option>
-              <option value="hold">{t('interpHold')}</option>
-            </select>
+              <span>{t('jumpToKeyframeFrame', { frame: contextMenu.kf.frame })}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                selectAllOnTrack(contextMenu.layerId, contextMenu.prop);
+                setContextMenu(null);
+              }}
+              className="w-full text-start px-3 py-1.5 hover:bg-[#2a303d] transition-colors border-b border-[#2c313d]"
+            >
+              <span>{t('selectTrackKeyframes')}</span>
+            </button>
+
+            <div className="px-3 pt-1.5 pb-1 text-[10px] text-zinc-400 font-medium">
+              {targets.length > 1 ? t('batchApplyEasing') : t('easingLabel')}
+            </div>
+
+            <div className="px-1.5 pb-1 grid grid-cols-1 gap-0.5">
+              {easingItems.map((item) => {
+                const isActive = contextMenu.kf.interpolation === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      applyInterpolationToTargets(targets, item.id);
+                      setContextMenu(null);
+                    }}
+                    className={`w-full text-start px-2 py-1 rounded flex items-center gap-2 transition-colors ${
+                      isActive
+                        ? 'bg-[#4B6B9B]/35 text-white font-medium'
+                        : 'hover:bg-[#2a303d] text-zinc-300'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="border-t border-[#2c313d] mt-1 pt-1 px-1.5">
+              <button
+                onClick={() => {
+                  deleteTargets(targets);
+                  setContextMenu(null);
+                }}
+                className="w-full text-start px-2 py-1.5 rounded text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 transition-colors flex items-center gap-2"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>
+                  {targets.length > 1
+                    ? t('deleteSelectedKeyframes', { count: targets.length })
+                    : t('deleteKeyframe')}
+                </span>
+              </button>
+            </div>
           </div>
-
-          <button
-            onClick={() => {
-              onDeleteKeyframe(
-                selectedKeyframe.layerId,
-                selectedKeyframe.prop,
-                selectedKeyframe.kf.id
-              );
-              setSelectedKeyframe(null);
-            }}
-            className="p-1 text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 rounded transition-colors"
-            title={t('deleteKeyframe')}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-
-          <button
-            onClick={() => setSelectedKeyframe(null)}
-            className="text-zinc-500 hover:text-zinc-300 text-xs px-1"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };
@@ -912,13 +1212,15 @@ function KeyframeDiamond({
   pixelsPerFrame,
   isSelected,
   onClick,
+  onContextMenu,
 }: {
   kf: Keyframe;
   layerId: string;
   prop: string;
   pixelsPerFrame: number;
   isSelected: boolean;
-  onClick: () => void;
+  onClick: (e: React.MouseEvent) => void;
+  onContextMenu: (e: React.MouseEvent) => void;
 }) {
   const getInterpolationColor = () => {
     switch (kf.interpolation) {
@@ -928,6 +1230,10 @@ function KeyframeDiamond({
         return '#06b6d4';
       case 'easeIn':
         return '#ec4899';
+      case 'bounce':
+        return '#10b981';
+      case 'elastic':
+        return '#14b8a6';
       case 'bezier':
         return '#f59e0b';
       case 'hold':
@@ -939,10 +1245,9 @@ function KeyframeDiamond({
 
   return (
     <div
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
+      data-kf-id={`${layerId}-${prop}-${kf.id}`}
+      onClick={(e) => onClick(e)}
+      onContextMenu={(e) => onContextMenu(e)}
       style={{
         left: `${kf.frame * pixelsPerFrame}px`,
       }}

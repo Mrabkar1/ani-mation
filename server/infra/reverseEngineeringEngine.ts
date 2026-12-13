@@ -7,10 +7,12 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { getServiceDb, writeAuditLog } from './dbManager.ts';
 import { emitInfraEvent } from './aiOrchestrator.ts';
 import { executeThroughGateway } from './aiGateway.ts';
+import { withTimeout } from './observability.ts';
 
 const execFileAsync = promisify(execFile);
 
 const MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
+const RE_AI_TIMEOUT_MS = Math.max(15_000, Number(process.env.AI_TIMEOUT_MS) || 60_000);
 const RE_WORKSPACE_DIR = path.resolve(process.cwd(), '.kinetix_data', 're_workspace');
 fs.mkdirSync(RE_WORKSPACE_DIR, { recursive: true });
 
@@ -840,10 +842,11 @@ Rules:
 ${langDirective}`;
 
       try {
-        const response = await ai.models.generateContent({
-          model: MODEL,
-          contents: [...frameParts, { text: 'Analyze these animation frames and output complete reverse engineering structured JSON.' }],
-          config: {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL,
+            contents: [...frameParts, { text: 'Analyze these animation frames and output complete reverse engineering structured JSON.' }],
+            config: {
             systemInstruction: instruction,
             responseMimeType: 'application/json',
             responseSchema: {
@@ -952,7 +955,7 @@ ${langDirective}`;
               required: ['visualStyle', 'animationType', 'sceneSummary', 'overallConfidence', 'characters', 'layers'],
             },
           },
-        });
+        }), RE_AI_TIMEOUT_MS, 'Reverse engineering vision analysis');
 
         if (checkPaused(params.jobId)) {
           updateJobRow(params.jobId, { status: 'paused', stage: 'cutout_masks', progress_pct: 65 });
@@ -1329,40 +1332,44 @@ export async function generateReferenceBasedAnimation(params: {
         const ai = getGeminiClient();
         if (ai) {
           try {
-            const bgRes = await ai.models.generateContent({
-              model: MODEL,
-              contents: JSON.stringify({
-                characterName: params.newCharacterName,
-                style: params.backgroundStyle || 'Clean flat studio scene',
-                primaryColor: charColor,
-                secondaryColor: params.secondaryColor || '#4B6B9B',
-              }),
-              config: {
-                systemInstruction:
-                  'Generate a stylized vector backdrop SVG composition in 960x540 space using 4-10 clean SVG <path d> elements (M/L/C/Z only) matching the requested style and colors.',
-                responseMimeType: 'application/json',
-                responseSchema: {
-                  type: Type.OBJECT,
-                  properties: {
-                    skyTop: { type: Type.STRING },
-                    skyBottom: { type: Type.STRING },
-                    shapes: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          d: { type: Type.STRING },
-                          fill: { type: Type.STRING },
-                          opacity: { type: Type.NUMBER },
+            const bgRes = await withTimeout(
+              ai.models.generateContent({
+                model: MODEL,
+                contents: JSON.stringify({
+                  characterName: params.newCharacterName,
+                  style: params.backgroundStyle || 'Clean flat studio scene',
+                  primaryColor: charColor,
+                  secondaryColor: params.secondaryColor || '#4B6B9B',
+                }),
+                config: {
+                  systemInstruction:
+                    'Generate a stylized vector backdrop SVG composition in 960x540 space using 4-10 clean SVG <path d> elements (M/L/C/Z only) matching the requested style and colors.',
+                  responseMimeType: 'application/json',
+                  responseSchema: {
+                    type: Type.OBJECT,
+                    properties: {
+                      skyTop: { type: Type.STRING },
+                      skyBottom: { type: Type.STRING },
+                      shapes: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            d: { type: Type.STRING },
+                            fill: { type: Type.STRING },
+                            opacity: { type: Type.NUMBER },
+                          },
+                          required: ['d', 'fill', 'opacity'],
                         },
-                        required: ['d', 'fill', 'opacity'],
                       },
                     },
+                    required: ['skyTop', 'skyBottom', 'shapes'],
                   },
-                  required: ['skyTop', 'skyBottom', 'shapes'],
                 },
-              },
-            });
+              }),
+              RE_AI_TIMEOUT_MS,
+              'Reverse engineering backdrop synthesis'
+            );
             const parsedBg = JSON.parse((bgRes.text ?? '{}').trim());
             if (Array.isArray(parsedBg.shapes) && parsedBg.shapes.length > 0) {
               customVectorShapes = parsedBg.shapes.slice(0, 16);

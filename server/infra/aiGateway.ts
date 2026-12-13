@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { getServiceDb, ServiceDbKey, writeAuditLog } from './dbManager.ts';
 import { emitInfraEvent } from './aiOrchestrator.ts';
+import { BoundedRateLimiter } from './observability.ts';
 import { InfraRole, redactSensitiveText } from './security.ts';
 
 export type GatewayOperationTier = 'tier1_read' | 'tier2_write' | 'tier3_sensitive';
@@ -72,18 +73,10 @@ export interface GatewayAuditEntry {
   createdAt: string;
 }
 
-const gatewayRateBuckets = new Map<string, { windowStart: number; count: number }>();
+const gatewayRateBuckets = new BoundedRateLimiter(60_000, 1000);
 
 function checkAgentGatewayRate(agentId: string, maxRpm: number): boolean {
-  const now = Date.now();
-  const entry = gatewayRateBuckets.get(agentId);
-  if (!entry || now - entry.windowStart >= 60_000) {
-    gatewayRateBuckets.set(agentId, { windowStart: now, count: 1 });
-    return true;
-  }
-  if (entry.count >= Math.max(1, maxRpm)) return false;
-  entry.count += 1;
-  return true;
+  return gatewayRateBuckets.check(agentId, Math.max(1, maxRpm)).allowed;
 }
 
 export function detectPromptInjection(raw: string): { safe: boolean; reason?: string } {

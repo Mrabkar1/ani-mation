@@ -15,7 +15,7 @@ logger = logging.getLogger("kinetix.ai")
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="kinetix-ai")
 _test_model = None  # tests inject a fake LangChain chat model here
 
-DEFAULT_MODELS = {"gemini": "gemini-3.8-flash"}
+DEFAULT_MODELS = {"gemini": "gemini-4-hydrogen"}
 
 
 class AIUnavailable(Exception):

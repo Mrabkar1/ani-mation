@@ -3,7 +3,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-Interp = Literal["linear", "easeIn", "easeOut", "easeInOut", "bezier", "hold"]
+Interp = Literal["linear", "easeIn", "easeOut", "easeInOut", "bounce", "elastic", "bezier", "hold"]
 Prop = Literal["x", "y", "scaleX", "scaleY", "rotation", "opacity"]
 ShotType = Literal["Wide", "Medium", "Close-Up", "Extreme Close-Up", "Over-the-Shoulder", "Crane"]
 Phoneme = Literal["Rest", "A", "E", "O", "M"]

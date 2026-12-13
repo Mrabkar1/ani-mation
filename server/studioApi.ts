@@ -6,6 +6,14 @@ import { promisify } from 'node:util';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createStudioProject, getStudioProject, updateStudioProject } from './infra/dbManager.ts';
+import {
+  apiTelemetryMiddleware,
+  asyncHandler,
+  getTelemetrySummary,
+  probeUpstreamService,
+  sanitizeInternalError,
+  withTimeout,
+} from './infra/observability.ts';
 import { resolveConfinedFile } from './infra/security.ts';
 import { mountInfraControlPlane } from './infraControlPlane.ts';
 
@@ -14,6 +22,7 @@ const EXPORT_TMP_DIR = path.resolve(process.cwd(), '.kinetix_data', 'export_tmp'
 fs.mkdirSync(EXPORT_TMP_DIR, { recursive: true });
 
 const MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
+const AI_TIMEOUT_MS = Math.max(5000, Math.min(120000, (parseInt(process.env.AI_TIMEOUT_SECONDS || '45', 10) || 45) * 1000));
 const PROMPT_MAX_CHARS = parseInt(process.env.AI_PROMPT_MAX_CHARS || '2000', 10) || 2000;
 const PROJECT_MAX_BYTES = parseInt(process.env.PROJECT_MAX_BYTES || String(8 * 1024 * 1024), 10) || 8 * 1024 * 1024;
 const MAX_FRAME = 100_000;
@@ -23,7 +32,7 @@ const PATH_D_RE = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+\-]+$/;
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const PRESETS = new Set(['bounceIn', 'elasticScale', 'glitch', 'cameraShake', 'smoothFade']);
-const INTERPS = new Set(['linear', 'easeIn', 'easeOut', 'easeInOut', 'bezier', 'hold']);
+const INTERPS = new Set(['linear', 'easeIn', 'easeOut', 'easeInOut', 'bounce', 'elastic', 'bezier', 'hold']);
 const PROPS = new Set(['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity']);
 const SHOT_TYPES = new Set(['Wide', 'Medium', 'Close-Up', 'Extreme Close-Up', 'Over-the-Shoulder', 'Crane']);
 const PHONEMES = new Set(['Rest', 'A', 'E', 'O', 'M']);
@@ -290,7 +299,7 @@ function convertCommand(
 const AGENT_PROMPT = `You are the Kinetix animation studio assistant. Turn the user's request into studio commands.
 Canvas coordinates are pixels, origin top-left; the canvas size and fps are given in the context.
 Only use these command types (fill only the fields the type needs):
-- ADD_KEYFRAME: layerId, property (x|y|scaleX|scaleY|rotation|opacity), frame, value, interpolation
+- ADD_KEYFRAME: layerId, property (x|y|scaleX|scaleY|rotation|opacity), frame, value, interpolation (linear|easeIn|easeOut|easeInOut|bounce|elastic|bezier|hold)
 - MOVE_LAYER: layerId, deltaX, deltaY, startFrame, durationFrames, interpolation
 - SET_TRANSFORM: layerId, frame, any of x/y/rotation/scaleX/scaleY/opacity, interpolation
 - CREATE_LAYER: name, layerType (shape|text), shapeSubtype (rect|circle|polygon), x, y, width, height, fill (#rrggbb), text
@@ -328,15 +337,19 @@ async function runStructuredGemini(systemInstruction: string, payload: unknown, 
     return { ok: false as const, status: 503, code: 'ai_not_configured', error: NOT_CONFIGURED_MSG };
   }
   try {
-    const response = await ai.models.generateContent({
-      model: MODEL,
-      contents: JSON.stringify(payload),
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema,
-      },
-    });
+    const response = await withTimeout(
+      ai.models.generateContent({
+        model: MODEL,
+        contents: JSON.stringify(payload),
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      }),
+      AI_TIMEOUT_MS,
+      'Gemini structured generation'
+    );
     const text = (response.text ?? '').trim();
     if (!text) {
       return { ok: false as const, status: 502, code: 'ai_error', error: AI_FAILED_MSG };
@@ -351,6 +364,7 @@ async function runStructuredGemini(systemInstruction: string, payload: unknown, 
 
 export function mountStudioApi(app: Express) {
   const router = express.Router();
+  router.use(apiTelemetryMiddleware);
   router.use(express.json({ limit: '10mb' }));
 
   // Handle malformed JSON bodies cleanly
@@ -365,21 +379,38 @@ export function mountStudioApi(app: Express) {
   });
 
   // ---- Health & AI Status ----
-  router.get('/health', (_req: Request, res: Response) => {
-    const configured = Boolean((process.env.GEMINI_API_KEY || '').trim());
-    res.json({
-      status: 'ok',
-      service: 'Kinetix Animation Studio API',
-      version: '1.0.0',
-      database: 'sqlite (studio_core, ai_workflows, audit_security)',
-      ai: {
-        configured,
-        provider: configured ? 'gemini' : 'none',
-        model: configured ? MODEL : null,
-      },
-      timestamp: new Date().toISOString(),
-    });
-  });
+  router.get(
+    '/health',
+    asyncHandler(async (_req: Request, res: Response) => {
+      const configured = Boolean((process.env.GEMINI_API_KEY || '').trim());
+      const [fastapiProbe, djangoProbe] = await Promise.all([
+        probeUpstreamService(process.env.FASTAPI_URL, '/api/v1/health', 1200),
+        probeUpstreamService(process.env.DJANGO_URL, '/api/health', 1200),
+      ]);
+      const telemetry = getTelemetrySummary();
+      res.json({
+        status: 'ok',
+        service: 'Kinetix Animation Studio API',
+        version: '1.0.0',
+        database: 'sqlite (studio_core, ai_workflows, audit_security)',
+        ai: {
+          configured,
+          provider: configured ? 'gemini' : 'none',
+          model: configured ? MODEL : null,
+        },
+        services: {
+          fastapi: fastapiProbe,
+          django: djangoProbe,
+        },
+        metrics: {
+          uptimeSeconds: telemetry.uptimeSeconds,
+          totalRequests: telemetry.totalRequests,
+          rssMb: telemetry.rssMb,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    })
+  );
 
   router.get('/ai/status', (_req: Request, res: Response) => {
     const configured = Boolean((process.env.GEMINI_API_KEY || '').trim());
@@ -393,7 +424,7 @@ export function mountStudioApi(app: Express) {
   });
 
   // ---- AI Agent ----
-  router.post('/ai/agent', async (req: Request, res: Response) => {
+  router.post('/ai/agent', asyncHandler(async (req: Request, res: Response) => {
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
     if (!prompt) {
       return res.status(400).json(errorBody('prompt is required.', 'validation_error', { prompt: ['This field is required.'] }));
@@ -501,10 +532,10 @@ export function mountStudioApi(app: Express) {
       commands,
       droppedCommands,
     });
-  });
+  }));
 
   // ---- AI Lip-Sync ----
-  router.post('/ai/lip-sync', async (req: Request, res: Response) => {
+  router.post('/ai/lip-sync', asyncHandler(async (req: Request, res: Response) => {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     if (!text) {
       return res.status(400).json(errorBody('text is required.', 'validation_error', { text: ['This field is required.'] }));
@@ -578,10 +609,10 @@ export function mountStudioApi(app: Express) {
       totalDurationFrames: end - startFrame,
       phonemeKeyframes: keys,
     });
-  });
+  }));
 
   // ---- AI Background Synthesizer ----
-  router.post('/ai/background', async (req: Request, res: Response) => {
+  router.post('/ai/background', asyncHandler(async (req: Request, res: Response) => {
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
     if (!prompt) {
       return res.status(400).json(errorBody('prompt is required.', 'validation_error', { prompt: ['This field is required.'] }));
@@ -668,10 +699,10 @@ export function mountStudioApi(app: Express) {
       shapes,
       droppedShapes,
     });
-  });
+  }));
 
   // ---- AI Decoupage & Storyboard ----
-  router.post('/ai/decoupage', async (req: Request, res: Response) => {
+  router.post('/ai/decoupage', asyncHandler(async (req: Request, res: Response) => {
     const scriptPrompt = typeof req.body?.scriptPrompt === 'string' ? req.body.scriptPrompt.trim() : '';
     if (!scriptPrompt) {
       return res
@@ -834,7 +865,7 @@ export function mountStudioApi(app: Express) {
       },
       shots,
     });
-  });
+  }));
 
   // ---- Projects (Transactional SQLite studio_core DB) ----
   function validateProjectBody(body: any): { ok: true; name: string; data: any; sizeBytes: number } | { ok: false; error: string } {
@@ -948,7 +979,7 @@ export function mountStudioApi(app: Express) {
       limit: '80mb',
       type: ['video/webm', 'application/octet-stream'],
     }),
-    async (req: Request, res: Response) => {
+    asyncHandler(async (req: Request, res: Response) => {
       const targetFormat = req.query?.format === 'gif' ? 'gif' : req.query?.format === 'mp4' ? 'mp4' : null;
       if (!targetFormat) {
         return res.status(400).json(errorBody('Query param format must be mp4 or gif.', 'validation_error'));
@@ -1010,8 +1041,9 @@ export function mountStudioApi(app: Express) {
         res.setHeader('Content-Length', String(outBuf.length));
         return res.send(outBuf);
       } catch (err: any) {
+        console.error('[Kinetix] FFmpeg transcode failed:', err?.message || err);
         return res.status(500).json(
-          errorBody(`FFmpeg transcoding failed: ${String(err?.message || 'encoder error').slice(0, 180)}`, 'transcode_error')
+          errorBody('FFmpeg transcoding failed. Check rendered input or codec support.', 'transcode_error')
         );
       } finally {
         await Promise.allSettled([
@@ -1019,7 +1051,7 @@ export function mountStudioApi(app: Express) {
           fs.promises.unlink(outPath).catch(() => {}),
         ]);
       }
-    }
+    })
   );
 
   // Mount Infrastructure Control Plane (/api/v1/*) before /api 404 catch-all
@@ -1028,6 +1060,11 @@ export function mountStudioApi(app: Express) {
   // Fallback 404 for unknown /api routes
   router.use((_req: Request, res: Response) => {
     res.status(404).json(errorBody('API route not found.', 'not_found'));
+  });
+
+  // Final sanitized error handler for /api routes
+  router.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+    return res.status(500).json(sanitizeInternalError(err, (req as any).requestId));
   });
 
   app.use('/api', router);

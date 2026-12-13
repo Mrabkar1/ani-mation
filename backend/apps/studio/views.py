@@ -66,6 +66,7 @@ class AgentRequestSerializer(serializers.Serializer):
     prompt = serializers.CharField(trim_whitespace=True)
     activeLayerId = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=120)
     currentFrame = serializers.IntegerField(required=False, default=0, min_value=0, max_value=100000)
+    language = serializers.ChoiceField(choices=["en", "fa"], required=False, default="en")
     projectContext = ProjectContextSerializer(required=False, allow_null=True)
 
     def validate_prompt(self, v):
@@ -87,6 +88,7 @@ class LipSyncRequestSerializer(serializers.Serializer):
 
 class BackgroundRequestSerializer(serializers.Serializer):
     prompt = serializers.CharField(trim_whitespace=True)
+    language = serializers.ChoiceField(choices=["en", "fa"], required=False, default="en")
 
     def validate_prompt(self, v):
         if len(v) > _max_chars():
@@ -98,6 +100,7 @@ class DecoupageRequestSerializer(serializers.Serializer):
     scriptPrompt = serializers.CharField(trim_whitespace=True)
     directorStyle = serializers.CharField(required=False, default="Cinematic Standard", max_length=120)
     fps = serializers.IntegerField(required=False, default=24, min_value=1, max_value=120)
+    language = serializers.ChoiceField(choices=["en", "fa"], required=False, default="en")
 
     def validate_scriptPrompt(self, v):
         if len(v) > _max_chars():
@@ -169,6 +172,7 @@ class AgentView(_AIView):
         known = {layer["id"] for layer in ctx.get("layers", [])}
         log = self._log(request, len(d["prompt"]))
         payload = {"request": d["prompt"], "activeLayerId": active, "currentFrame": d["currentFrame"],
+                   "language": d.get("language", "en"),
                    "canvas": {k: ctx.get(k) for k in ("fps", "totalFrames", "width", "height") if ctx.get(k)},
                    "layers": ctx.get("layers", [])[:200]}
         result, meta, err = self.run_model(log, AgentPlan, prompts.messages(prompts.AGENT, payload))
@@ -234,9 +238,10 @@ class BackgroundView(_AIView):
         ser = BackgroundRequestSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         prompt = ser.validated_data["prompt"]
+        lang = ser.validated_data.get("language", "en")
         log = self._log(request, len(prompt))
         result, meta, err = self.run_model(log, BackgroundResult,
-                                           prompts.messages(prompts.BACKGROUND, {"prompt": prompt}))
+                                           prompts.messages(prompts.BACKGROUND, {"prompt": prompt, "language": lang}))
         if err:
             return err
         shapes, dropped = [], 0
@@ -272,7 +277,8 @@ class DecoupageView(_AIView):
         d = ser.validated_data
         log = self._log(request, len(d["scriptPrompt"]))
         result, meta, err = self.run_model(log, DecoupageResult, prompts.messages(
-            prompts.DECOUPAGE, {"premise": d["scriptPrompt"], "directorStyle": d["directorStyle"], "fps": d["fps"]}))
+            prompts.DECOUPAGE, {"premise": d["scriptPrompt"], "directorStyle": d["directorStyle"], "fps": d["fps"],
+                                "language": d.get("language", "en")}))
         if err:
             return err
         out = result.model_dump()

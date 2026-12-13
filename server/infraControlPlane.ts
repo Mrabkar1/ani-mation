@@ -86,6 +86,16 @@ import {
   resetLearnedLensProfile,
 } from './infra/lensIntelligence.ts';
 import {
+  apiTelemetryMiddleware,
+  asyncHandler,
+  BoundedRateLimiter,
+  getActiveSseClients,
+  getTelemetrySummary,
+  incrementSseClients,
+  probeUpstreamService,
+  sanitizeInternalError,
+} from './infra/observability.ts';
+import {
   AuthPrincipal,
   getSecurityRuntimeSummary,
   hashPassword,
@@ -150,20 +160,13 @@ const API_CATALOG = [
   { method: 'DELETE', path: '/api/v1/lens/profile', version: 'v1', minRole: 'public', summary: 'Reset Smart Lens learned preference profile' },
 ];
 
-// Per-route simple rate limiter
-const v1RateBuckets = new Map<string, { start: number; count: number }>();
+// Bounded per-IP rate limiter for API v1
+const v1RateLimiter = new BoundedRateLimiter(60_000, 5000);
 function checkV1Rate(ip: string, limitPerMin = 180): boolean {
-  const now = Date.now();
-  const entry = v1RateBuckets.get(ip);
-  if (!entry || now - entry.start >= 60_000) {
-    v1RateBuckets.set(ip, { start: now, count: 1 });
-    return true;
-  }
-  if (entry.count >= limitPerMin) return false;
-  entry.count += 1;
-  return true;
+  return v1RateLimiter.check(ip, limitPerMin).allowed;
 }
 
+const MAX_SSE_CLIENTS = 64;
 const serverStartedAt = Date.now();
 let totalV1Requests = 0;
 
@@ -213,7 +216,18 @@ export function mountInfraControlPlane(app: Express) {
   bootstrapInfraStorage();
 
   const v1 = express.Router();
+  v1.use(apiTelemetryMiddleware);
   v1.use(express.json({ limit: '1mb' }));
+
+  v1.use((err: any, _req: Request, res: Response, next: NextFunction) => {
+    if (err && err.type === 'entity.parse.failed') {
+      return res.status(400).json({ success: false, error: 'Malformed JSON payload.', code: 'parse_error' });
+    }
+    if (err && err.type === 'entity.too.large') {
+      return res.status(413).json({ success: false, error: 'Payload too large.', code: 'payload_too_large' });
+    }
+    return next(err);
+  });
 
   v1.use((req: Request, res: Response, next: NextFunction) => {
     totalV1Requests += 1;
@@ -308,8 +322,12 @@ export function mountInfraControlPlane(app: Express) {
   });
 
   // ---- Aggregated Sanitized Overview ----
-  v1.get('/overview', (_req: Request, res: Response) => {
-    const mem = process.memoryUsage();
+  v1.get('/overview', asyncHandler(async (_req: Request, res: Response) => {
+    const telemetry = getTelemetrySummary();
+    const [fastapiProbe, djangoProbe] = await Promise.all([
+      probeUpstreamService(process.env.FASTAPI_URL, '/api/v1/health', 1000),
+      probeUpstreamService(process.env.DJANGO_URL, '/api/health', 1000),
+    ]);
     return res.json({
       success: true,
       databases: listDbConnections(),
@@ -330,8 +348,8 @@ export function mountInfraControlPlane(app: Express) {
       qualityEvaluations: listQualityEvaluations(25),
       apiCatalog: API_CATALOG,
       servicesTopology: [
-        { id: 'django', name: 'Django Core (Identity & Audit)', protocol: 'REST / Session', status: 'aligned', role: 'Users, RBAC, Admin, Audit' },
-        { id: 'fastapi', name: 'FastAPI AI Gateway', protocol: 'REST / SSE / WebSocket', status: process.env.FASTAPI_URL ? 'proxied' : 'embedded-control-plane', role: 'Pydantic, OpenAPI, AI APIs' },
+        { id: 'django', name: 'Django Core (Identity & Audit)', protocol: 'REST / Session', status: djangoProbe.configured ? djangoProbe.status : 'aligned', role: 'Users, RBAC, Admin, Audit' },
+        { id: 'fastapi', name: 'FastAPI AI Gateway', protocol: 'REST / SSE / WebSocket', status: fastapiProbe.configured ? fastapiProbe.status : 'embedded-control-plane', role: 'Pydantic, OpenAPI, AI APIs' },
         { id: 'gateway', name: 'AI Execution Gateway', protocol: 'Tiered Governance + ACL', status: 'enforced', role: 'Central Agent/MCP/DB Guard' },
         { id: 'databases', name: 'Separated SQLite Service DBs', protocol: 'SQLite WAL / TCP / TLS', status: 'connected', role: 'studio_core, ai_workflows, audit_security' },
         { id: 'langchain', name: 'LangChain Provider Factory', protocol: 'HTTPS / Local HTTP', status: 'ready', role: 'Gemini, OpenAI, Anthropic, Ollama' },
@@ -341,13 +359,18 @@ export function mountInfraControlPlane(app: Express) {
       performance: {
         uptimeSeconds: Math.round((Date.now() - serverStartedAt) / 1000),
         totalV1Requests,
-        rssMb: Number((mem.rss / (1024 * 1024)).toFixed(1)),
-        heapUsedMb: Number((mem.heapUsed / (1024 * 1024)).toFixed(1)),
-        nodeVersion: process.version,
-        environment: process.env.NODE_ENV || 'development',
+        totalRequests: telemetry.totalRequests,
+        totalErrors5xx: telemetry.totalErrors5xx,
+        activeSseClients: telemetry.activeSseClients,
+        cpuPercent: telemetry.cpuPercent,
+        rssMb: telemetry.rssMb,
+        heapUsedMb: telemetry.heapUsedMb,
+        nodeVersion: telemetry.nodeVersion,
+        environment: telemetry.environment,
+        topRoutes: telemetry.topRoutes,
       },
     });
-  });
+  }));
 
   // ---- OpenAPI 3.1 Spec ----
   v1.get('/openapi.json', (_req: Request, res: Response) => {
@@ -370,22 +393,44 @@ export function mountInfraControlPlane(app: Express) {
 
   // ---- Real-Time SSE Stream ----
   v1.get('/events/stream', (req: Request, res: Response) => {
+    if (getActiveSseClients() >= MAX_SSE_CLIENTS) {
+      return res.status(503).json({
+        success: false,
+        error: 'Too many active telemetry stream subscribers.',
+        code: 'stream_capacity_reached',
+      });
+    }
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
     });
-    res.write(`event: connected\ndata: ${JSON.stringify({ ts: new Date().toISOString() })}\n\n`);
+    incrementSseClients(1);
+    let closed = false;
+    const safeWrite = (chunk: string) => {
+      if (closed || res.writableEnded || res.destroyed) return;
+      try {
+        res.write(chunk);
+      } catch {
+        cleanup();
+      }
+    };
+    safeWrite(`event: connected\ndata: ${JSON.stringify({ ts: new Date().toISOString() })}\n\n`);
     const unsub = subscribeInfraEvents((evt) => {
-      res.write(`event: ${evt.type}\ndata: ${JSON.stringify(evt)}\n\n`);
+      safeWrite(`event: ${evt.type}\ndata: ${JSON.stringify(evt)}\n\n`);
     });
     const timer = setInterval(() => {
-      res.write(`event: heartbeat\ndata: ${JSON.stringify({ ts: new Date().toISOString() })}\n\n`);
+      safeWrite(`event: heartbeat\ndata: ${JSON.stringify({ ts: new Date().toISOString() })}\n\n`);
     }, 8000);
-    req.on('close', () => {
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
       clearInterval(timer);
       unsub();
-    });
+      incrementSseClients(-1);
+    };
+    req.on('close', cleanup);
+    res.on('error', cleanup);
   });
 
   // ---- Database Manager Routes ----
@@ -403,12 +448,12 @@ export function mountInfraControlPlane(app: Express) {
     return res.json({ success: true });
   });
 
-  v1.post('/databases/:id/test', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/databases/:id/test', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await testDbConnection(req.params.id);
     if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'database.test', req.params.id, 'success', out.record.lastStatus);
     return res.json({ success: true, database: out.record });
-  });
+  }));
 
   v1.post('/databases/migrate', requireRole('operator'), (req: Request, res: Response) => {
     const key = req.body?.serviceDb as ServiceDbKey | undefined;
@@ -417,7 +462,7 @@ export function mountInfraControlPlane(app: Express) {
     return res.json({ success: true, ...out });
   });
 
-  v1.post('/databases/backup', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/databases/backup', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const key = (req.body?.serviceDb || 'studio_core') as ServiceDbKey;
     if (!['studio_core', 'ai_workflows', 'audit_security'].includes(key)) {
       return res.status(400).json({ success: false, error: 'Invalid serviceDb key', code: 'validation_error' });
@@ -425,7 +470,7 @@ export function mountInfraControlPlane(app: Express) {
     const artifact = await createDatabaseBackup(key);
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'database.backup', artifact.fileName, 'success');
     return res.status(201).json({ success: true, backup: artifact });
-  });
+  }));
 
   v1.post('/databases/restore', requireRole('admin'), (req: Request, res: Response) => {
     const fileName = String(req.body?.fileName || '');
@@ -450,14 +495,14 @@ export function mountInfraControlPlane(app: Express) {
     return res.json({ success: true });
   });
 
-  v1.post('/mcp/servers/:id/probe', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/mcp/servers/:id/probe', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await probeAndSyncMcpServer(req.params.id);
     if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'mcp.probe', req.params.id, 'success', out.record.lastStatus);
     return res.json({ success: true, server: out.record });
-  });
+  }));
 
-  v1.post('/mcp/invoke', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/mcp/invoke', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await invokeMcpTool({
       serverId: String(req.body?.serverId || ''),
       toolName: String(req.body?.toolName || ''),
@@ -470,7 +515,7 @@ export function mountInfraControlPlane(app: Express) {
       return res.status(codeStatus).json({ success: false, error: out.error, code: out.code });
     }
     return res.json({ success: true, result: out.result, latencyMs: out.latencyMs });
-  });
+  }));
 
   // ---- AI Model, Agent & LangGraph Workflow Routes ----
   v1.post('/models', requireRole('operator'), (req: Request, res: Response) => {
@@ -482,12 +527,12 @@ export function mountInfraControlPlane(app: Express) {
     return res.json({ success: true, model: out.record });
   });
 
-  v1.post('/models/:id/test', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/models/:id/test', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await testAiModelConnection(req.params.id);
     if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'ai_model.test', req.params.id, 'success', out.record.lastStatus);
     return res.json({ success: true, model: out.record });
-  });
+  }));
 
   v1.post('/agents', requireRole('operator'), (req: Request, res: Response) => {
     const agent = upsertAiAgent(req.body || {});
@@ -559,7 +604,7 @@ export function mountInfraControlPlane(app: Express) {
   });
 
   // ---- Database Intelligence Routes ----
-  v1.post('/db-intel/schema', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/db-intel/schema', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const serviceDb = (['studio_core', 'ai_workflows', 'audit_security'].includes(req.body?.serviceDb)
       ? req.body.serviceDb
       : 'studio_core') as ServiceDbKey;
@@ -570,9 +615,9 @@ export function mountInfraControlPlane(app: Express) {
     );
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
     return res.json({ success: true, schema: out.data });
-  });
+  }));
 
-  v1.post('/db-intel/analyze', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/db-intel/analyze', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const serviceDb = (['studio_core', 'ai_workflows', 'audit_security'].includes(req.body?.serviceDb)
       ? req.body.serviceDb
       : 'studio_core') as ServiceDbKey;
@@ -583,9 +628,9 @@ export function mountInfraControlPlane(app: Express) {
     );
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
     return res.json({ success: true, analysis: out.data });
-  });
+  }));
 
-  v1.post('/db-intel/query', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/db-intel/query', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const serviceDb = (['studio_core', 'ai_workflows', 'audit_security'].includes(req.body?.serviceDb)
       ? req.body.serviceDb
       : 'studio_core') as ServiceDbKey;
@@ -597,10 +642,10 @@ export function mountInfraControlPlane(app: Express) {
     });
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
     return res.json({ success: true, queryResult: out.data });
-  });
+  }));
 
   // ---- Multimodal AI Pipeline Routes ----
-  v1.post('/multimodal/analyze', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/multimodal/analyze', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await runMultimodalPipeline({
       bundle: req.body?.bundle || {},
       preferredPluginId: req.body?.preferredPluginId ? String(req.body.preferredPluginId) : undefined,
@@ -609,10 +654,10 @@ export function mountInfraControlPlane(app: Express) {
     });
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
     return res.json({ success: true, result: out.data });
-  });
+  }));
 
   // ---- Quality Intelligence Engine Routes ----
-  v1.post('/quality/evaluate', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/quality/evaluate', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const domain = (['animation', 'multimodal', 'database'].includes(req.body?.domain)
       ? req.body.domain
       : 'animation') as QualityDomain;
@@ -625,14 +670,14 @@ export function mountInfraControlPlane(app: Express) {
     });
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: out.code, approvalTicketId: out.approvalTicketId });
     return res.json({ success: true, evaluation: out.data });
-  });
+  }));
 
   // ---- 10-Module Technical Acceptance Test Runner ----
-  v1.post('/qa/run', requireRole('operator'), async (req: Request, res: Response) => {
+  v1.post('/qa/run', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const report = await runTechnicalAcceptanceSuite(req.infraPrincipal!.sub);
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'qa.run_acceptance', 'all_modules', 'success', `${report.passedCount}/${report.totalCount}`);
     return res.json({ success: true, report });
-  });
+  }));
 
   // ---- AI Animation Editing Co-Pilot Routes ----
   v1.get('/copilot/tools', (_req: Request, res: Response) => {
@@ -643,7 +688,7 @@ export function mountInfraControlPlane(app: Express) {
     });
   });
 
-  v1.post('/copilot/chat', async (req: Request, res: Response) => {
+  v1.post('/copilot/chat', asyncHandler(async (req: Request, res: Response) => {
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
     if (!prompt) {
       return res.status(400).json({ success: false, error: 'prompt is required.', code: 'validation_error' });
@@ -675,9 +720,9 @@ export function mountInfraControlPlane(app: Express) {
       });
     }
     return res.json({ success: true, ...out });
-  });
+  }));
 
-  v1.post('/copilot/analyze', async (req: Request, res: Response) => {
+  v1.post('/copilot/analyze', asyncHandler(async (req: Request, res: Response) => {
     const sessionId = String(req.body?.sessionId || 'studio-default');
     const language = req.body?.language === 'fa' ? 'fa' : 'en';
     const out = await analyzeCopilotScene({
@@ -686,7 +731,7 @@ export function mountInfraControlPlane(app: Express) {
       language,
     });
     return res.json({ success: true, ...out });
-  });
+  }));
 
   v1.post('/copilot/feedback', (req: Request, res: Response) => {
     const outcome = ['accepted', 'rejected', 'undone'].includes(req.body?.outcome)
@@ -717,7 +762,7 @@ export function mountInfraControlPlane(app: Express) {
       limit: '52mb',
       type: ['video/mp4', 'video/quicktime', 'video/webm', 'application/octet-stream'],
     }),
-    async (req: Request, res: Response) => {
+    asyncHandler(async (req: Request, res: Response) => {
       const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       const rawName = String(req.headers['x-file-name'] || req.query?.fileName || 'animation.mp4');
       let fileName = rawName;
@@ -738,7 +783,7 @@ export function mountInfraControlPlane(app: Express) {
         return res.status(out.status).json({ success: false, error: out.error, code: out.code });
       }
       return res.status(201).json({ success: true, job: out.job });
-    }
+    })
   );
 
   v1.get('/reverse-engineering/jobs/:id', (req: Request, res: Response) => {
@@ -753,7 +798,7 @@ export function mountInfraControlPlane(app: Express) {
     return res.sendFile(out.filePath);
   });
 
-  v1.post('/reverse-engineering/jobs/:id/analyze', async (req: Request, res: Response) => {
+  v1.post('/reverse-engineering/jobs/:id/analyze', asyncHandler(async (req: Request, res: Response) => {
     const language = req.body?.language === 'fa' ? 'fa' : 'en';
     const out = await runReverseEngineeringAnalysis({
       jobId: req.params.id,
@@ -764,7 +809,7 @@ export function mountInfraControlPlane(app: Express) {
       return res.status(out.status || 500).json({ success: false, error: out.error, code: (out as any).code || 'analyze_error' });
     }
     return res.json({ success: true, ...out });
-  });
+  }));
 
   v1.post('/reverse-engineering/jobs/:id/pause', (req: Request, res: Response) => {
     const pause = req.body?.pause !== false;
@@ -773,7 +818,7 @@ export function mountInfraControlPlane(app: Express) {
     return res.json({ success: true, job: out.job });
   });
 
-  v1.post('/reverse-engineering/jobs/:id/refine-mask', async (req: Request, res: Response) => {
+  v1.post('/reverse-engineering/jobs/:id/refine-mask', asyncHandler(async (req: Request, res: Response) => {
     const bbox = Array.isArray(req.body?.bbox) && req.body.bbox.length === 4 ? req.body.bbox.map(Number) : null;
     if (!bbox || bbox.some((n: number) => !Number.isFinite(n))) {
       return res.status(400).json({ success: false, error: 'bbox [ymin, xmin, ymax, xmax] is required.', code: 'validation_error' });
@@ -787,9 +832,9 @@ export function mountInfraControlPlane(app: Express) {
     });
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error });
     return res.json({ success: true, job: out.job });
-  });
+  }));
 
-  v1.post('/reverse-engineering/jobs/:id/reanimate', async (req: Request, res: Response) => {
+  v1.post('/reverse-engineering/jobs/:id/reanimate', asyncHandler(async (req: Request, res: Response) => {
     const out = await generateReferenceBasedAnimation({
       jobId: req.params.id,
       sessionId: getReSession(req),
@@ -812,7 +857,7 @@ export function mountInfraControlPlane(app: Express) {
       return res.status(out.status || 500).json({ success: false, error: out.error, code: (out as any).code || 'reanimate_error' });
     }
     return res.json({ success: true, ...out });
-  });
+  }));
 
   v1.delete('/reverse-engineering/jobs/:id', (req: Request, res: Response) => {
     const out = purgeReverseEngineeringJob(req.params.id, getReSession(req));
@@ -834,7 +879,7 @@ export function mountInfraControlPlane(app: Express) {
     return res.json({ success: true });
   });
 
-  v1.post('/lens/analyze', async (req: Request, res: Response) => {
+  v1.post('/lens/analyze', asyncHandler(async (req: Request, res: Response) => {
     const language = req.body?.language === 'fa' ? 'fa' : 'en';
     const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64 : undefined;
     if (imageBase64 && imageBase64.length > 8_000_000) {
@@ -856,9 +901,9 @@ export function mountInfraControlPlane(app: Express) {
       });
     }
     return res.json({ success: true, ...out });
-  });
+  }));
 
-  v1.post('/lens/feedback', async (req: Request, res: Response) => {
+  v1.post('/lens/feedback', asyncHandler(async (req: Request, res: Response) => {
     const out = await recordLensLearningFeedback({
       sessionId: getLensSession(req),
       sceneType: String(req.body?.sceneType || 'General Scene'),
@@ -880,15 +925,11 @@ export function mountInfraControlPlane(app: Express) {
       });
     }
     return res.json({ success: true, ...out });
-  });
+  }));
 
-  // Ensure unexpected errors are scrubbed cleanly
-  v1.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    return res.status(500).json({
-      success: false,
-      error: err?.message || 'Internal infrastructure error',
-      code: 'internal_error',
-    });
+  // Ensure unexpected errors are scrubbed cleanly without leaking stack or internal paths
+  v1.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+    return res.status(500).json(sanitizeInternalError(err, (req as any).requestId));
   });
 
   app.use('/api/v1', v1);

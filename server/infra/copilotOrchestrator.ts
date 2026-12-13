@@ -3,8 +3,10 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { getServiceDb, writeAuditLog } from './dbManager.ts';
 import { emitInfraEvent } from './aiOrchestrator.ts';
 import { executeThroughGateway } from './aiGateway.ts';
+import { withTimeout } from './observability.ts';
 
 const MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
+const AI_TIMEOUT_MS = Math.max(5000, Math.min(120000, (parseInt(process.env.AI_TIMEOUT_SECONDS || '45', 10) || 45) * 1000));
 const MAX_FRAME = 100_000;
 const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
@@ -31,7 +33,7 @@ export const EDITOR_TOOLS_REGISTRY: EditorToolSpec[] = [
   { name: 'REORDER_LAYER', category: 'layers', riskLevel: 'safe', description: 'Change layer stacking order (up, down, top, bottom).', parameters: ['layerId', 'direction'] },
   { name: 'ADD_KEYFRAME', category: 'keyframes', riskLevel: 'safe', description: 'Set or insert a keyframe on x, y, scaleX, scaleY, rotation, or opacity.', parameters: ['layerId', 'property', 'frame', 'value', 'interpolation'] },
   { name: 'MOVE_KEYFRAME', category: 'keyframes', riskLevel: 'safe', description: 'Shift a keyframe from one frame to another and optionally adjust value/easing.', parameters: ['layerId', 'property', 'fromFrame', 'toFrame', 'value', 'interpolation'] },
-  { name: 'UPDATE_KEYFRAME_EASING', category: 'keyframes', riskLevel: 'safe', description: 'Upgrade keyframe interpolation (bezier, easeInOut, easeOut, easeIn, hold) for smoother natural motion.', parameters: ['layerId', 'property', 'frame', 'interpolation'] },
+  { name: 'UPDATE_KEYFRAME_EASING', category: 'keyframes', riskLevel: 'safe', description: 'Upgrade keyframe interpolation (bezier, easeInOut, easeOut, easeIn, bounce, elastic, linear, hold) for smoother or stylized motion.', parameters: ['layerId', 'property', 'frame', 'interpolation'] },
   { name: 'DELETE_KEYFRAME', category: 'keyframes', riskLevel: 'destructive', description: 'Delete a specific keyframe on a property track (requires confirmation).', parameters: ['layerId', 'property', 'frame'] },
   { name: 'CLEANUP_REDUNDANT_KEYFRAMES', category: 'keyframes', riskLevel: 'safe', description: 'Prune redundant intermediate keyframes with identical static values.', parameters: ['layerId', 'tolerance'] },
   { name: 'MOVE_LAYER', category: 'keyframes', riskLevel: 'safe', description: 'Animate relative X/Y translation across a frame duration.', parameters: ['layerId', 'deltaX', 'deltaY', 'startFrame', 'durationFrames', 'interpolation'] },
@@ -62,7 +64,7 @@ export const EDITOR_TOOLS_REGISTRY: EditorToolSpec[] = [
 const DESTRUCTIVE_TOOLS = new Set(['DELETE_LAYER', 'DELETE_KEYFRAME', 'REMOVE_EFFECT']);
 const MODERATE_TOOLS = new Set(['SCALE_TIMING', 'SYNC_LAYER_TIMING', 'UPDATE_SCENE_ATMOSPHERE', 'SET_CAMERA', 'SET_TIMELINE']);
 const PROPS = new Set(['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity']);
-const INTERPS = new Set(['linear', 'easeIn', 'easeOut', 'easeInOut', 'bezier', 'hold']);
+const INTERPS = new Set(['linear', 'easeIn', 'easeOut', 'easeInOut', 'bounce', 'elastic', 'bezier', 'hold']);
 const PRESETS = new Set(['bounceIn', 'elasticScale', 'glitch', 'cameraShake', 'smoothFade']);
 const EFFECT_TYPES = new Set(['blur', 'dropShadow', 'glow', 'glitch', 'colorAdjust']);
 const LIGHTING_MODES = new Set(['neon-cyberpunk', 'noir-contrast', 'golden-hour', 'foggy-night', 'daylight-highkey']);
@@ -689,13 +691,14 @@ export async function runCopilotRequest(params: {
       emitInfraEvent('copilot_stage', { sessionId: cleanSessionId, stage: 'planning' });
 
       try {
-        const response = await ai.models.generateContent({
-          model: MODEL,
-          contents: JSON.stringify(promptPayload),
-          config: {
-            systemInstruction: COPILOT_SYSTEM_INSTRUCTION + langDirective,
-            responseMimeType: 'application/json',
-            responseSchema: {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: MODEL,
+            contents: JSON.stringify(promptPayload),
+            config: {
+              systemInstruction: COPILOT_SYSTEM_INSTRUCTION + langDirective,
+              responseMimeType: 'application/json',
+              responseSchema: {
               type: Type.OBJECT,
               properties: {
                 intent: { type: Type.STRING },
@@ -812,7 +815,10 @@ export async function runCopilotRequest(params: {
               required: ['intent', 'needsClarification', 'summary', 'explanation', 'commands'],
             },
           },
-        });
+        }),
+        AI_TIMEOUT_MS,
+        'Co-Pilot planning'
+      );
 
         emitInfraEvent('copilot_stage', { sessionId: cleanSessionId, stage: 'validating' });
 
@@ -939,39 +945,43 @@ export async function analyzeCopilotScene(params: {
   }
 
   try {
-    const response = await ai.models.generateContent({
-      model: MODEL,
-      contents: JSON.stringify({
-        responseLanguage: language,
-        liveEditorContext: context,
-      }),
-      config: {
-        systemInstruction: `You are Kinetix Animation Quality Auditor. Analyze ONLY the real scene layers, keyframes, effects, timing, and diagnostics provided.
+    const response = await withTimeout(
+      ai.models.generateContent({
+        model: MODEL,
+        contents: JSON.stringify({
+          responseLanguage: language,
+          liveEditorContext: context,
+        }),
+        config: {
+          systemInstruction: `You are Kinetix Animation Quality Auditor. Analyze ONLY the real scene layers, keyframes, effects, timing, and diagnostics provided.
 Provide 2-4 specific, actionable optimization tips grounded in the exact layer names and frame numbers present in the payload. Never invent non-existent layers.
 ${language === 'fa' ? 'Write all titles, details, and suggestedPrompt values in natural Persian (فارسی).' : 'Write in clear English.'}`,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            summary: { type: Type.STRING },
-            recommendations: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  title: { type: Type.STRING },
-                  detail: { type: Type.STRING },
-                  targetLayerName: { type: Type.STRING },
-                  suggestedPrompt: { type: Type.STRING },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              recommendations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    detail: { type: Type.STRING },
+                    targetLayerName: { type: Type.STRING },
+                    suggestedPrompt: { type: Type.STRING },
+                  },
+                  required: ['title', 'detail', 'suggestedPrompt'],
                 },
-                required: ['title', 'detail', 'suggestedPrompt'],
               },
             },
+            required: ['summary', 'recommendations'],
           },
-          required: ['summary', 'recommendations'],
         },
-      },
-    });
+      }),
+      AI_TIMEOUT_MS,
+      'Co-Pilot scene analysis'
+    );
     const parsed = JSON.parse((response.text ?? '{}').trim());
     return {
       ok: true,

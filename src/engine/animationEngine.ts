@@ -80,6 +80,30 @@ export function interpolateValue(
           ? 4 * progress * progress * progress
           : 1 - Math.pow(-2 * progress + 2, 3) / 2;
       break;
+    case 'bounce': {
+      const n1 = 7.5625;
+      const d1 = 2.75;
+      let p = progress;
+      if (p < 1 / d1) {
+        easedProgress = n1 * p * p;
+      } else if (p < 2 / d1) {
+        easedProgress = n1 * (p -= 1.5 / d1) * p + 0.75;
+      } else if (p < 2.5 / d1) {
+        easedProgress = n1 * (p -= 2.25 / d1) * p + 0.9375;
+      } else {
+        easedProgress = n1 * (p -= 2.625 / d1) * p + 0.984375;
+      }
+      break;
+    }
+    case 'elastic': {
+      const c4 = (2 * Math.PI) / 3;
+      easedProgress = progress === 0
+        ? 0
+        : progress === 1
+        ? 1
+        : -Math.pow(2, 10 * progress - 10) * Math.sin((progress * 10 - 10.75) * c4);
+      break;
+    }
     case 'hold':
       return fromVal;
     case 'bezier':

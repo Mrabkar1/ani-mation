@@ -6,6 +6,7 @@ import {
   listAuditLogs,
 } from './dbManager.ts';
 import { executeThroughGateway, writeGatewayAuditEntry } from './aiGateway.ts';
+import { BoundedRateLimiter } from './observability.ts';
 import {
   decryptSecret,
   encryptSecret,
@@ -106,19 +107,11 @@ const INTERNAL_PROMPTS = [
   },
 ];
 
-// Simple in-memory token-bucket rate limiter per MCP server
-const mcpRateBuckets = new Map<string, { windowStart: number; count: number }>();
+// Bounded in-memory token-bucket rate limiter per MCP server
+const mcpRateBuckets = new BoundedRateLimiter(60_000, 1000);
 
 function checkMcpRateLimit(serverId: string, maxRpm: number): boolean {
-  const now = Date.now();
-  const bucket = mcpRateBuckets.get(serverId);
-  if (!bucket || now - bucket.windowStart >= 60_000) {
-    mcpRateBuckets.set(serverId, { windowStart: now, count: 1 });
-    return true;
-  }
-  if (bucket.count >= Math.max(1, maxRpm)) return false;
-  bucket.count += 1;
-  return true;
+  return mcpRateBuckets.check(serverId, Math.max(1, maxRpm)).allowed;
 }
 
 export function seedInternalMcpServer() {

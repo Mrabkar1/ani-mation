@@ -36,15 +36,18 @@ import {
   MessageSquare,
   ShieldAlert,
   HeartPulse,
+  Network,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
 import { useSystemStatus } from '../../context/SystemStatusContext';
 import { AlertsControlPanel } from '../infra/AlertsControlPanel';
 import { SystemHealthPanel } from '../infra/SystemHealthPanel';
+import { SystemArchitectureGraphPanel } from '../infra/SystemArchitectureGraphPanel';
 import { buildCssKeyframeCss, sampleSpringTrajectory } from '../../motion/advancedEngine';
 
 type ControlModuleId =
   | 'ai-control'
+  | 'arch-graph'
   | 'animation-engine'
   | 'multimodal'
   | 'db-intel'
@@ -446,6 +449,8 @@ export const InfrastructureControlPage: React.FC = () => {
     es.addEventListener('alert.created', onInfraEvent);
     es.addEventListener('alert.updated', onInfraEvent);
     es.addEventListener('health.changed', onInfraEvent);
+    es.addEventListener('registry.updated', onInfraEvent);
+    es.addEventListener('outbox.event', onInfraEvent);
     es.onerror = () => setSseConnected(false);
     return () => {
       es.close();
@@ -504,6 +509,7 @@ export const InfrastructureControlPage: React.FC = () => {
   const modules: { id: ControlModuleId; label: string; icon: React.ComponentType<{ className?: string }>; count?: number }[] = useMemo(
     () => [
       { id: 'ai-control', label: t('infraTabAiControl'), icon: Shield, count: overview?.gatewayPolicies.length },
+      { id: 'arch-graph', label: t('infraTabArchGraph'), icon: Network },
       { id: 'animation-engine', label: t('infraTabAnimEngine'), icon: Sliders },
       { id: 'multimodal', label: t('infraTabMultimodal'), icon: Layers, count: overview?.multimodalPlugins.length },
       { id: 'db-intel', label: t('infraTabDbIntel'), icon: Database, count: overview?.databases.length },
@@ -2338,6 +2344,15 @@ export const InfrastructureControlPage: React.FC = () => {
 
           {/* MODULE: 11-COMPONENT SYSTEM HEALTH */}
           {activeModule === 'health' && <SystemHealthPanel refreshSignal={sseEventsCount} />}
+
+          {/* MODULE: SYSTEM INTEGRATION & OBSERVABILITY CENTER */}
+          {activeModule === 'arch-graph' && (
+            <SystemArchitectureGraphPanel
+              authToken={authToken}
+              authPrincipal={authPrincipal}
+              refreshSignal={sseEventsCount}
+            />
+          )}
 
           {/* MODULE 10: PERFORMANCE, PROMETHEUS METRICS & SERVICE TOPOLOGY */}
           {activeModule === 'performance' && (

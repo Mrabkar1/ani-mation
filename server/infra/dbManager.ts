@@ -584,6 +584,125 @@ const MIGRATIONS: Record<ServiceDbKey, MigrationDef[]> = {
         CREATE INDEX IF NOT EXISTS idx_notif_deliv_time ON notification_deliveries(created_at DESC);
       `,
     },
+    {
+      version: '0005_system_graph_outbox',
+      description: 'Create graph edge contracts, transactional outbox events, correlation trace spans, and graph governance history',
+      sql: `
+        CREATE TABLE IF NOT EXISTS graph_edge_policies (
+          edge_id TEXT PRIMARY KEY,
+          source_node TEXT NOT NULL,
+          target_node TEXT NOT NULL,
+          connection_type TEXT NOT NULL,
+          data_contract TEXT NOT NULL,
+          contract_version TEXT NOT NULL DEFAULT '1.0.0',
+          authentication TEXT NOT NULL DEFAULT 'internal_trusted',
+          authorization TEXT NOT NULL DEFAULT 'operator',
+          dependency_level TEXT NOT NULL DEFAULT 'high',
+          enabled INTEGER NOT NULL DEFAULT 1,
+          timeout_ms INTEGER NOT NULL DEFAULT 5000,
+          max_retries INTEGER NOT NULL DEFAULT 1,
+          request_count INTEGER NOT NULL DEFAULT 0,
+          error_count INTEGER NOT NULL DEFAULT 0,
+          last_latency_ms INTEGER,
+          last_status TEXT NOT NULL DEFAULT 'online',
+          last_error TEXT,
+          last_checked_at TEXT,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS outbox_events (
+          id TEXT PRIMARY KEY,
+          event_type TEXT NOT NULL,
+          aggregate_type TEXT NOT NULL,
+          aggregate_id TEXT NOT NULL,
+          correlation_id TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT,
+          created_at TEXT NOT NULL,
+          published_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_outbox_status_time ON outbox_events(status, created_at ASC);
+        CREATE INDEX IF NOT EXISTS idx_outbox_corr ON outbox_events(correlation_id);
+
+        CREATE TABLE IF NOT EXISTS trace_spans (
+          id TEXT PRIMARY KEY,
+          correlation_id TEXT NOT NULL,
+          edge_id TEXT NOT NULL,
+          source_node TEXT NOT NULL,
+          target_node TEXT NOT NULL,
+          operation TEXT NOT NULL,
+          status TEXT NOT NULL,
+          latency_ms INTEGER NOT NULL DEFAULT 0,
+          detail_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_trace_corr_time ON trace_spans(correlation_id, created_at ASC);
+
+        CREATE TABLE IF NOT EXISTS graph_change_history (
+          id TEXT PRIMARY KEY,
+          edge_id TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          action TEXT NOT NULL,
+          previous_json TEXT NOT NULL,
+          next_json TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_graph_hist_time ON graph_change_history(created_at DESC);
+      `,
+    },
+    {
+      version: '0006_dynamic_registry',
+      description: 'Create persistent Dynamic System Registry components, version snapshots, and edge runtime observation tracking',
+      sql: `
+        CREATE TABLE IF NOT EXISTS system_registry_components (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          name_fa TEXT NOT NULL DEFAULT '',
+          component_type TEXT NOT NULL,
+          layer INTEGER NOT NULL DEFAULT 3,
+          version TEXT NOT NULL DEFAULT '1.0.0',
+          description TEXT NOT NULL DEFAULT '',
+          health_status TEXT NOT NULL DEFAULT 'online',
+          operational_status TEXT NOT NULL DEFAULT 'active',
+          source_mode TEXT NOT NULL DEFAULT 'discovered_internal',
+          protocol TEXT NOT NULL DEFAULT 'REST',
+          module_path TEXT NOT NULL DEFAULT '',
+          endpoint_url TEXT NOT NULL DEFAULT '',
+          api_endpoints_json TEXT NOT NULL DEFAULT '[]',
+          mcp_tools_json TEXT NOT NULL DEFAULT '[]',
+          agents_json TEXT NOT NULL DEFAULT '[]',
+          permissions_json TEXT NOT NULL DEFAULT '[]',
+          metadata_json TEXT NOT NULL DEFAULT '{}',
+          registered_by TEXT NOT NULL DEFAULT 'system-discovery',
+          last_heartbeat TEXT NOT NULL,
+          last_activity TEXT,
+          error_count INTEGER NOT NULL DEFAULT 0,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_reg_comp_type ON system_registry_components(component_type, operational_status);
+
+        CREATE TABLE IF NOT EXISTS system_registry_versions (
+          id TEXT PRIMARY KEY,
+          version_num INTEGER NOT NULL,
+          snapshot_hash TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '',
+          components_count INTEGER NOT NULL DEFAULT 0,
+          edges_count INTEGER NOT NULL DEFAULT 0,
+          summary_json TEXT NOT NULL DEFAULT '{}',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_reg_ver_num ON system_registry_versions(version_num DESC);
+
+        ALTER TABLE graph_edge_policies ADD COLUMN edge_origin TEXT NOT NULL DEFAULT 'declared_contract';
+        ALTER TABLE graph_edge_policies ADD COLUMN last_success_at TEXT;
+      `,
+    },
   ],
 };
 

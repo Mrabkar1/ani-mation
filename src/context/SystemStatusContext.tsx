@@ -39,8 +39,8 @@ interface SystemStatusContextValue {
   markAllNotificationsRead: () => void;
   clearReadNotifications: () => void;
   retryConnection: () => Promise<void>;
-  requestedInfraModule: 'alerts' | 'health' | null;
-  setRequestedInfraModule: (mod: 'alerts' | 'health' | null) => void;
+  requestedInfraModule: 'alerts' | 'health' | 'arch-graph' | null;
+  setRequestedInfraModule: (mod: 'alerts' | 'health' | 'arch-graph' | null) => void;
   reportClientError: (payload: {
     module?: string;
     message: string;
@@ -61,7 +61,7 @@ export const SystemStatusProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
   const [serverReachable, setServerReachable] = useState<boolean>(true);
   const [overallHealth, setOverallHealth] = useState<'healthy' | 'degraded' | 'unavailable'>('healthy');
-  const [requestedInfraModule, setRequestedInfraModule] = useState<'alerts' | 'health' | null>(null);
+  const [requestedInfraModule, setRequestedInfraModule] = useState<'alerts' | 'health' | 'arch-graph' | null>(null);
   const lastReportedWindowErrRef = useRef<number>(0);
 
   const dismissToast = useCallback((id: string) => {

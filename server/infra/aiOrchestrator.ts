@@ -3,6 +3,7 @@ import { GoogleGenAI } from '@google/genai';
 import { getServiceDb, writeAuditLog } from './dbManager.ts';
 import { invokeMcpTool } from './mcpHub.ts';
 import { decryptSecret, encryptSecret, maskSecret, validateExternalUrl } from './security.ts';
+import { dispatchThroughCommLayer, enqueueOutboxEvent } from './systemGraph.ts';
 
 export type AiProviderType = 'gemini' | 'openai' | 'anthropic' | 'ollama';
 
@@ -570,12 +571,69 @@ async function advanceWorkflowFromNode(
   agent: AiAgentRecord,
   startIndex: number,
   state: Record<string, unknown>,
-  bypassHitl: boolean
+  bypassHitl: boolean,
+  correlationId?: string
 ) {
   const db = getServiceDb('ai_workflows');
+  const corrId = correlationId || (typeof state.correlationId === 'string' ? state.correlationId : runId);
+  state.correlationId = corrId;
   let stepIndex = startIndex;
+  const hardMaxSteps = Math.max(1, Math.min(24, Number(agent.maxSteps || 8)));
 
-  for (let i = startIndex; i < workflow.nodes.length && i < agent.maxSteps; i++) {
+  // Supervisor & Planning entry checkpoint when starting from step 0
+  if (startIndex === 0) {
+    const tPlan = Date.now();
+    const plan = {
+      supervisorAgent: 'SupervisorAgent',
+      assignedAgent: agent.id,
+      plannedNodes: workflow.nodes.map((n) => ({ id: n.id, kind: n.kind })),
+      hitlEnforced: agent.requireHumanApproval && !bypassHitl,
+      maxStepsGuard: hardMaxSteps,
+    };
+    state.supervisorPlan = plan;
+    saveCheckpoint({
+      runId,
+      stepIndex: stepIndex++,
+      nodeId: 'supervisor_planner',
+      status: 'completed',
+      state,
+      latencyMs: Date.now() - tPlan,
+    });
+    enqueueOutboxEvent({
+      eventType: 'Agent Execution Started',
+      aggregateType: 'workflow_run',
+      aggregateId: runId,
+      correlationId: corrId,
+      payload: { workflowId: workflow.id, agentId: agent.id, plannedSteps: workflow.nodes.length },
+    });
+  }
+
+  let executedLoops = 0;
+  for (let i = startIndex; i < workflow.nodes.length; i++) {
+    if (executedLoops >= hardMaxSteps) {
+      const errMsg = `Loop guard triggered: exceeded maxSteps=${hardMaxSteps}`;
+      saveCheckpoint({
+        runId,
+        stepIndex: stepIndex++,
+        nodeId: 'loop_guard',
+        status: 'error',
+        state: { ...state, lastError: errMsg },
+        latencyMs: 0,
+      });
+      db.prepare(
+        'UPDATE workflow_runs SET status = ?, state_json = ?, current_node = ?, error_text = ?, updated_at = ? WHERE id = ?'
+      ).run('failed', JSON.stringify(state), 'loop_guard', errMsg, new Date().toISOString(), runId);
+      enqueueOutboxEvent({
+        eventType: 'Agent Execution Failed',
+        aggregateType: 'workflow_run',
+        aggregateId: runId,
+        correlationId: corrId,
+        payload: { workflowId: workflow.id, agentId: agent.id, reason: errMsg },
+      });
+      return;
+    }
+    executedLoops += 1;
+
     const node = workflow.nodes[i];
     const t0 = Date.now();
 
@@ -591,33 +649,53 @@ async function advanceWorkflowFromNode(
       db.prepare(
         'UPDATE workflow_runs SET status = ?, state_json = ?, current_node = ?, updated_at = ? WHERE id = ?'
       ).run('awaiting_approval', JSON.stringify(state), node.id, new Date().toISOString(), runId);
-      emitInfraEvent('workflow_hitl_paused', { runId, nodeId: node.id });
+      emitInfraEvent('workflow_hitl_paused', { runId, nodeId: node.id, correlationId: corrId });
       return;
     }
 
     if (node.kind === 'mcp_tool' && node.serverId && node.toolName) {
       const mergedArgs = { ...(node.args || {}), ...(typeof state.input === 'object' ? (state.input as any) : {}) };
-      const res = await invokeMcpTool({
-        serverId: node.serverId,
-        toolName: node.toolName,
-        argumentsObj: mergedArgs,
-        agentId: agent.id,
+      const commOut = await dispatchThroughCommLayer({
+        edgeId: 'edge-langgraph-mcp',
+        operation: `workflow_mcp:${node.toolName}`,
+        correlationId: corrId,
+        actor: agent.id,
+        fn: async () =>
+          invokeMcpTool({
+            serverId: node.serverId!,
+            toolName: node.toolName!,
+            argumentsObj: mergedArgs,
+            agentId: agent.id,
+            correlationId: corrId,
+          }),
       });
-      if (!res.ok) {
+      if (!commOut.ok || !commOut.data.ok) {
+        const errMsg = !commOut.ok
+          ? commOut.error
+          : !commOut.data.ok
+          ? commOut.data.error
+          : 'MCP invocation failed';
         saveCheckpoint({
           runId,
           stepIndex: stepIndex++,
           nodeId: node.id,
           status: 'error',
-          state: { ...state, lastError: res.error },
+          state: { ...state, lastError: errMsg },
           latencyMs: Date.now() - t0,
         });
         db.prepare(
           'UPDATE workflow_runs SET status = ?, state_json = ?, current_node = ?, error_text = ?, updated_at = ? WHERE id = ?'
-        ).run('failed', JSON.stringify(state), node.id, res.error, new Date().toISOString(), runId);
+        ).run('failed', JSON.stringify(state), node.id, errMsg, new Date().toISOString(), runId);
+        enqueueOutboxEvent({
+          eventType: 'Agent Execution Failed',
+          aggregateType: 'workflow_run',
+          aggregateId: runId,
+          correlationId: corrId,
+          payload: { workflowId: workflow.id, nodeId: node.id, error: errMsg },
+        });
         return;
       }
-      state[node.id] = res.result;
+      state[node.id] = commOut.data.result;
     } else if (node.kind === 'parallel_group' && Array.isArray(node.branches)) {
       const branchResults = await Promise.all(
         node.branches.map(async (b) => {
@@ -626,6 +704,7 @@ async function advanceWorkflowFromNode(
             toolName: b.toolName,
             argumentsObj: b.args || {},
             agentId: agent.id,
+            correlationId: corrId,
           });
           return { branch: b.id, ok: r.ok, data: r.ok ? r.result : r.error };
         })
@@ -633,18 +712,29 @@ async function advanceWorkflowFromNode(
       state[node.id] = branchResults;
     } else if (node.kind === 'ai_summarize') {
       const modelRow = db.prepare('SELECT * FROM ai_models WHERE id = ?').get(agent.modelConfigId) as any;
-      const summary = {
-        completedAt: new Date().toISOString(),
-        agent: agent.name,
-        model: modelRow ? `${modelRow.provider}:${modelRow.model_id}` : 'deterministic-summary',
-        nodesExecuted: Object.keys(state),
-      };
-      if (modelRow) {
-        db.prepare(
-          'UPDATE ai_models SET requests_count = requests_count + 1, estimated_tokens = estimated_tokens + 240 WHERE id = ?'
-        ).run(modelRow.id);
-      }
-      state[node.id] = summary;
+      const summary = await dispatchThroughCommLayer({
+        edgeId: 'edge-langgraph-langchain',
+        operation: 'validation_and_finalize_response',
+        correlationId: corrId,
+        actor: agent.id,
+        fn: () => {
+          const out = {
+            completedAt: new Date().toISOString(),
+            correlationId: corrId,
+            agent: agent.name,
+            validationPassed: true,
+            model: modelRow ? `${modelRow.provider}:${modelRow.model_id}` : 'deterministic-summary',
+            nodesExecuted: Object.keys(state),
+          };
+          if (modelRow) {
+            db.prepare(
+              'UPDATE ai_models SET requests_count = requests_count + 1, estimated_tokens = estimated_tokens + 240 WHERE id = ?'
+            ).run(modelRow.id);
+          }
+          return out;
+        },
+      });
+      state[node.id] = summary.ok ? summary.data : { validationPassed: false, error: summary.error };
     }
 
     const latencyMs = Date.now() - t0;
@@ -656,13 +746,20 @@ async function advanceWorkflowFromNode(
       state,
       latencyMs,
     });
-    emitInfraEvent('workflow_step', { runId, nodeId: node.id, latencyMs });
+    emitInfraEvent('workflow_step', { runId, nodeId: node.id, latencyMs, correlationId: corrId });
   }
 
   db.prepare(
     'UPDATE workflow_runs SET status = ?, state_json = ?, current_node = NULL, updated_at = ? WHERE id = ?'
   ).run('completed', JSON.stringify(state), new Date().toISOString(), runId);
-  emitInfraEvent('workflow_completed', { runId });
+  emitInfraEvent('workflow_completed', { runId, correlationId: corrId });
+  enqueueOutboxEvent({
+    eventType: 'Workflow Completed',
+    aggregateType: 'workflow_run',
+    aggregateId: runId,
+    correlationId: corrId,
+    payload: { workflowId: workflow.id, agentId: agent.id, status: 'completed' },
+  });
 }
 
 export async function startWorkflowRun(params: {
@@ -671,6 +768,7 @@ export async function startWorkflowRun(params: {
   inputObj?: Record<string, unknown>;
   bypassHitl?: boolean;
   requestedBy?: string;
+  correlationId?: string;
 }) {
   const db = getServiceDb('ai_workflows');
   const wf = listWorkflowDefinitions().find((w) => w.id === params.workflowId);
@@ -678,6 +776,7 @@ export async function startWorkflowRun(params: {
   if (!wf || !wf.enabled) throw new Error('Workflow definition not found or disabled');
   if (!agent || !agent.enabled) throw new Error('Agent not found or disabled');
 
+  const correlationId = params.correlationId || crypto.randomUUID();
   const { executeThroughGateway } = await import('./aiGateway.ts');
   const gwCheck = await executeThroughGateway({
     agentId: agent.id,
@@ -691,7 +790,7 @@ export async function startWorkflowRun(params: {
     executor: async () => {
       const runId = crypto.randomUUID();
       const now = new Date().toISOString();
-      const state: Record<string, unknown> = { input: params.inputObj || {} };
+      const state: Record<string, unknown> = { input: params.inputObj || {}, correlationId };
 
       db.prepare(`
         INSERT INTO workflow_runs (id, workflow_id, agent_id, status, input_json, state_json, current_node, started_at, updated_at)
@@ -707,7 +806,7 @@ export async function startWorkflowRun(params: {
         now
       );
 
-      await advanceWorkflowFromNode(runId, wf, agent, 0, state, Boolean(params.bypassHitl));
+      await advanceWorkflowFromNode(runId, wf, agent, 0, state, Boolean(params.bypassHitl), correlationId);
       return listWorkflowRuns(20).find((r) => r.id === runId);
     },
   });
@@ -736,6 +835,7 @@ export async function resolveWorkflowApproval(params: {
   if (!wf || !agent) throw new Error('Workflow or Agent missing');
 
   const state = JSON.parse(run.state_json || '{}');
+  const corrId = typeof state.correlationId === 'string' ? state.correlationId : params.runId;
   state.humanApproval = {
     approved: params.approved,
     actor: params.actor,
@@ -748,6 +848,13 @@ export async function resolveWorkflowApproval(params: {
       'UPDATE workflow_runs SET status = ?, state_json = ?, error_text = ?, updated_at = ? WHERE id = ?'
     ).run('rejected', JSON.stringify(state), 'Rejected by Human-in-the-Loop operator', new Date().toISOString(), params.runId);
     writeAuditLog(params.actor, 'operator', 'workflow.hitl_reject', params.runId, 'success', params.note || '');
+    enqueueOutboxEvent({
+      eventType: 'Agent Execution Failed',
+      aggregateType: 'workflow_run',
+      aggregateId: params.runId,
+      correlationId: corrId,
+      payload: { actor: params.actor, reason: 'HITL rejected' },
+    });
     return listWorkflowRuns(20).find((r) => r.id === params.runId);
   }
 
@@ -759,6 +866,6 @@ export async function resolveWorkflowApproval(params: {
     params.runId
   );
   writeAuditLog(params.actor, 'operator', 'workflow.hitl_approve', params.runId, 'success', params.note || '');
-  await advanceWorkflowFromNode(params.runId, wf, agent, nextIndex, state, true);
+  await advanceWorkflowFromNode(params.runId, wf, agent, nextIndex, state, true, corrId);
   return listWorkflowRuns(20).find((r) => r.id === params.runId);
 }

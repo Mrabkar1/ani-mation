@@ -219,15 +219,26 @@ def create_app(container: PlatformContainer | None = None) -> FastAPI:
         return {"success": True, "alert": updated.to_dict(include_sensitive=True)}
 
     @router.post("/workflows/run", tags=["langgraph"])
-    async def run_workflow(req: WorkflowRunRequest, _auth: str = Depends(require_operator)):
+    async def run_workflow(req: WorkflowRunRequest, request: Request, _auth: str = Depends(require_operator)):
         if not c.rate_limiter.allow("workflows:run", 60):
             raise HTTPException(status_code=429, detail="Rate limit exceeded")
-        return await c.graph_engine.start(
+        corr_id = getattr(request.state, "correlation_id", None)
+        started = time.perf_counter()
+        out = await c.graph_engine.start(
             workflow_id=req.workflow_id,
             agent_id=req.agent_id,
             input_payload=req.input_payload,
             bypass_hitl=req.bypass_hitl,
+            correlation_id=corr_id,
         )
+        c.system_graph.record_span(
+            correlation_id=out.get("correlation_id", corr_id or ""),
+            edge_id="edge-comm-langgraph",
+            operation=f"workflow:{req.workflow_id}",
+            status="ok" if out.get("status") != "failed" else "error",
+            latency_ms=(time.perf_counter() - started) * 1000,
+        )
+        return out
 
     @router.post("/workflows/runs/{run_id}/approve", tags=["langgraph"])
     @router.post("/workflows/runs/{run_id}/resolve", tags=["langgraph"])
@@ -235,9 +246,68 @@ def create_app(container: PlatformContainer | None = None) -> FastAPI:
         return await c.graph_engine.resolve_approval(run_id=run_id, approved=body.approved, actor=auth, note=body.note)
 
     @router.post("/mcp/rpc", tags=["mcp"])
-    async def mcp_rpc(payload: dict[str, Any], _auth: str = Depends(require_operator)):
+    async def mcp_rpc(payload: dict[str, Any], request: Request, _auth: str = Depends(require_operator)):
         agent_id = payload.get("agent_id")
-        return c.mcp_server.handle_jsonrpc(payload, agent_id=str(agent_id) if agent_id else None)
+        started = time.perf_counter()
+        out = c.mcp_server.handle_jsonrpc(payload, agent_id=str(agent_id) if agent_id else None)
+        c.system_graph.record_span(
+            correlation_id=getattr(request.state, "correlation_id", str(uuid.uuid4())),
+            edge_id="edge-mcp-hub-internal",
+            operation=str(payload.get("method", "rpc")),
+            status="error" if "error" in out else "ok",
+            latency_ms=(time.perf_counter() - started) * 1000,
+        )
+        return out
+
+    @router.get("/mcp/external", tags=["mcp"])
+    async def list_external_mcp(_auth: str = Depends(require_operator)):
+        return {"success": True, "targets": c.external_mcp.list_targets()}
+
+    @router.post("/mcp/external/{server_id}/discover", tags=["mcp"])
+    async def discover_external_mcp(server_id: str, auth: str = Depends(require_operator)):
+        res = await c.external_mcp.discover_server(server_id)
+        c.system_graph.discover_components(actor=auth)
+        return {"success": res.get("ok", False), **res}
+
+    @router.post("/mcp/external/{server_id}/call", tags=["mcp"])
+    async def call_external_mcp(server_id: str, body: dict[str, Any], _auth: str = Depends(require_operator)):
+        return await c.external_mcp.call_tool(
+            server_id=server_id,
+            tool_name=str(body.get("tool_name", "")),
+            arguments=body.get("arguments") or {},
+            agent_id=body.get("agent_id"),
+        )
+
+    @router.get("/architecture/graph", tags=["architecture"])
+    async def architecture_graph():
+        return {"success": True, **c.system_graph.snapshot()}
+
+    @router.get("/architecture/impact/{node_id}", tags=["architecture"])
+    async def architecture_impact(node_id: str):
+        return {"success": True, "impact": c.system_graph.analyze_impact(node_id)}
+
+    @router.get("/architecture/audit", tags=["architecture"])
+    async def architecture_audit():
+        return {"success": True, "audit": c.system_graph.run_audit()}
+
+    @router.post("/architecture/edges/{edge_id}/toggle", tags=["architecture"])
+    async def architecture_toggle_edge(edge_id: str, body: dict[str, Any], auth: str = Depends(require_operator)):
+        edge = c.system_graph.toggle_edge(edge_id, bool(body.get("enabled", True)), auth)
+        if not edge:
+            raise HTTPException(status_code=404, detail="Edge not found")
+        return {"success": True, "edge": vars(edge)}
+
+    @router.post("/registry/discover", tags=["registry"])
+    async def registry_discover(auth: str = Depends(require_operator)):
+        summary = c.system_graph.discover_components(actor=auth)
+        return {"success": True, "discovery": summary, "snapshot": c.system_graph.snapshot()}
+
+    @router.post("/registry/components", tags=["registry"])
+    async def registry_register(body: dict[str, Any], auth: str = Depends(require_operator)):
+        ok, comp, err = c.system_graph.register_component(body, actor=auth)
+        if not ok or not comp:
+            raise HTTPException(status_code=400, detail=err or "Invalid component")
+        return {"success": True, "component": vars(comp)}
 
     @router.post("/rag/documents", tags=["rag"])
     async def rag_ingest(req: RagIngestRequest, _auth: str = Depends(require_operator)):

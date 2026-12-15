@@ -148,6 +148,16 @@ export function upsertFeatureFlag(input: {
   );
   writeAuditLog(input.actor, input.role, 'platform.feature_flag_update', cleanKey, 'success', `enabled=${input.enabled}`);
   emitInfraEvent('platform.feature_flag_updated', { key: cleanKey, enabled: input.enabled, rolloutPercent: rollout });
+  import('./systemGraph.ts')
+    .then(({ enqueueOutboxEvent }) => {
+      enqueueOutboxEvent({
+        eventType: 'Integration Policy Changed',
+        aggregateType: 'feature_flag',
+        aggregateId: cleanKey,
+        payload: { enabled: input.enabled, rolloutPercent: rollout, actor: input.actor },
+      });
+    })
+    .catch(() => {});
   const row = db
     .prepare(
       'SELECT key, name, description, enabled, rollout_percent as rolloutPercent, updated_at as updatedAt FROM platform_feature_flags WHERE key = ?'
@@ -189,6 +199,16 @@ export function createScopedApiKey(input: {
   `).run(id, orgId, cleanName, keyPrefix, keyHash, targetRole, JSON.stringify(scopes), createdAt);
 
   writeAuditLog(input.actor, input.actorRole, 'platform.api_key_create', id, 'success', `role=${targetRole}`);
+  import('./systemGraph.ts')
+    .then(({ enqueueOutboxEvent }) => {
+      enqueueOutboxEvent({
+        eventType: 'Data Updated',
+        aggregateType: 'api_key',
+        aggregateId: id,
+        payload: { role: targetRole, orgId, actor: input.actor },
+      });
+    })
+    .catch(() => {});
   return {
     ok: true,
     secret: rawSecret,

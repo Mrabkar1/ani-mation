@@ -11,6 +11,7 @@ from ..ai.rag.pipeline import RagService
 from ..config.settings import Settings, get_settings
 from ..core.alerts import CentralErrorAlertService
 from ..core.observability import BoundedRateLimiter, MetricsRegistry
+from ..core.system_graph import SystemArchitectureService
 from ..events.bus import AsyncEventBus
 from ..integrations.mcp.client import ExternalMcpRegistry
 from ..repositories.base import PlatformRepository
@@ -39,6 +40,7 @@ class PlatformContainer:
     mcp_server: NativeMcpServer
     external_mcp: ExternalMcpRegistry
     alerts: CentralErrorAlertService
+    system_graph: SystemArchitectureService
 
 
 def build_container(db_path: str | None = None, reload_settings: bool = False) -> PlatformContainer:
@@ -58,6 +60,13 @@ def build_container(db_path: str | None = None, reload_settings: bool = False) -
     graph_engine = StatefulGraphEngine(repo, event_bus, metrics)
     mcp_server = NativeMcpServer(agents=agents, rag=rag, platform=platform, metrics=metrics)
     external_mcp = ExternalMcpRegistry(allowed_hosts=settings.mcp_allowed_hosts)
+    system_graph = SystemArchitectureService(
+        agents=agents,
+        external_mcp=external_mcp,
+        event_bus=event_bus,
+        allowed_hosts=settings.mcp_allowed_hosts,
+    )
+    system_graph.discover_components(actor="fastapi-boot")
 
     return PlatformContainer(
         settings=settings,
@@ -76,4 +85,5 @@ def build_container(db_path: str | None = None, reload_settings: bool = False) -
         mcp_server=mcp_server,
         external_mcp=external_mcp,
         alerts=alerts,
+        system_graph=system_graph,
     )

@@ -150,6 +150,27 @@ import {
   verifyInfraToken,
   verifyPassword,
 } from './infra/security.ts';
+import {
+  analyzeNodeImpact,
+  deregisterRegistryComponent,
+  EdgeDependencyLevel,
+  enqueueOutboxEvent,
+  executeCorrelatedE2ETrace,
+  flushOutboxEvents,
+  getSystemArchitectureSnapshot,
+  initializeSystemGraphDefaults,
+  listOutboxEvents,
+  listRegistryComponents,
+  listRegistryVersions,
+  probeArchitectureEdge,
+  recordComponentHeartbeat,
+  registerRegistryComponent,
+  runArchitectureAudit,
+  runServiceDiscovery,
+  subscribeOutboxEvents,
+  toggleArchitectureEdge,
+  updateArchitectureEdgeContract,
+} from './infra/systemGraph.ts';
 
 declare global {
   namespace Express {
@@ -228,6 +249,21 @@ const API_CATALOG = [
   { method: 'POST', path: '/api/v1/alerts/rules', version: 'v1', minRole: 'admin', summary: 'Update alert rule thresholds, cooldown & enabled state' },
   { method: 'POST', path: '/api/v1/alerts/test-notify', version: 'v1', minRole: 'operator', summary: 'Trigger controlled alert notification test' },
   { method: 'POST', path: '/api/v1/alerts/purge', version: 'v1', minRole: 'admin', summary: 'Purge resolved/expired alerts per retention policy' },
+  { method: 'GET', path: '/api/v1/architecture/graph', version: 'v1', minRole: 'public', summary: 'Full live system node-edge dependency graph, contracts, traces & outbox' },
+  { method: 'GET', path: '/api/v1/architecture/impact/:nodeId', version: 'v1', minRole: 'public', summary: 'Compute downstream/upstream blast radius impact for a node' },
+  { method: 'GET', path: '/api/v1/architecture/audit', version: 'v1', minRole: 'public', summary: 'Run 10-point architectural integrity audit (cycles, orphans, SPOFs, contracts)' },
+  { method: 'POST', path: '/api/v1/architecture/edges/:edgeId/toggle', version: 'v1', minRole: 'admin', summary: 'Enable or disable an integration edge (Admin governance)' },
+  { method: 'POST', path: '/api/v1/architecture/edges/:edgeId/contract', version: 'v1', minRole: 'admin', summary: 'Update edge contract version, timeout, retries & dependency level' },
+  { method: 'POST', path: '/api/v1/architecture/edges/:edgeId/probe', version: 'v1', minRole: 'operator', summary: 'Live connectivity probe through Intelligent Communication Layer' },
+  { method: 'POST', path: '/api/v1/architecture/trace/simulate', version: 'v1', minRole: 'operator', summary: 'Execute correlated E2E request across Gateway -> Supervisor -> MCP -> Repository' },
+  { method: 'GET', path: '/api/v1/architecture/outbox', version: 'v1', minRole: 'operator', summary: 'List transactional outbox domain events' },
+  { method: 'POST', path: '/api/v1/architecture/outbox/flush', version: 'v1', minRole: 'operator', summary: 'Deliver pending transactional outbox events to subscribers' },
+  { method: 'GET', path: '/api/v1/registry/components', version: 'v1', minRole: 'public', summary: 'List live Dynamic System Registry components & metadata' },
+  { method: 'POST', path: '/api/v1/registry/components', version: 'v1', minRole: 'operator', summary: 'Register or update an authenticated service component' },
+  { method: 'POST', path: '/api/v1/registry/components/:id/heartbeat', version: 'v1', minRole: 'operator', summary: 'Record component health heartbeat & activity' },
+  { method: 'DELETE', path: '/api/v1/registry/components/:id', version: 'v1', minRole: 'admin', summary: 'Safely deregister custom component and update graph' },
+  { method: 'POST', path: '/api/v1/registry/discover', version: 'v1', minRole: 'operator', summary: 'Run automatic discovery across APIs, Agents, MCP & DBs' },
+  { method: 'GET', path: '/api/v1/registry/versions', version: 'v1', minRole: 'public', summary: 'List historical snapshots of System Registry versions' },
 ];
 
 // Bounded per-IP rate limiter for API v1
@@ -294,6 +330,24 @@ export function bootstrapInfraStorage() {
   seedGatewayPolicies();
   seedRagKnowledgeBase();
   seedProductPlatformDefaults();
+  initializeSystemGraphDefaults();
+  subscribeOutboxEvents((evt) => {
+    emitInfraEvent('outbox.event', evt);
+    if (
+      evt.eventType.startsWith('Registry') ||
+      evt.eventType.startsWith('Component') ||
+      evt.eventType === 'Integration Policy Changed' ||
+      evt.eventType === 'Service Disconnected'
+    ) {
+      emitInfraEvent('registry.updated', evt);
+    }
+  });
+  void runServiceDiscovery({
+    actor: 'system-boot',
+    reason: 'Initial runtime service discovery',
+    probeUpstreams: false,
+    apiCatalogPaths: API_CATALOG.map((ep) => ep.path),
+  }).catch(() => {});
 }
 
 export function mountInfraControlPlane(app: Express) {
@@ -378,6 +432,13 @@ export function mountInfraControlPlane(app: Express) {
     );
     const token = signInfraToken(username, 'admin');
     writeAuditLog(username, 'admin', 'security.bootstrap_claim', 'auth_accounts', 'success', 'Initial admin claimed');
+    enqueueOutboxEvent({
+      eventType: 'User Created',
+      aggregateType: 'auth_account',
+      aggregateId: username,
+      correlationId: (req as any).correlationId,
+      payload: { username, role: 'admin' },
+    });
     return res.status(201).json({ success: true, token, role: 'admin', username });
   });
 
@@ -526,19 +587,21 @@ export function mountInfraControlPlane(app: Express) {
   });
 
   // ---- Database Manager Routes ----
-  v1.post('/databases', requireRole('operator'), (req: Request, res: Response) => {
+  v1.post('/databases', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = upsertDbConnection(req.body || {});
     if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'database.upsert', out.record.id, 'success', out.record.engine);
+    await runServiceDiscovery({ actor: req.infraPrincipal!.sub, reason: `database.upsert:${out.record.id}`, apiCatalogPaths: API_CATALOG.map((e) => e.path) });
     return res.json({ success: true, database: out.record });
-  });
+  }));
 
-  v1.delete('/databases/:id', requireRole('operator'), (req: Request, res: Response) => {
+  v1.delete('/databases/:id', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = deleteDbConnection(req.params.id);
     if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'database.delete', req.params.id, 'success');
+    await runServiceDiscovery({ actor: req.infraPrincipal!.sub, reason: `database.delete:${req.params.id}`, apiCatalogPaths: API_CATALOG.map((e) => e.path) });
     return res.json({ success: true });
-  });
+  }));
 
   v1.post('/databases/:id/test', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await testDbConnection(req.params.id);
@@ -586,19 +649,21 @@ export function mountInfraControlPlane(app: Express) {
   });
 
   // ---- MCP Manager Routes ----
-  v1.post('/mcp/servers', requireRole('operator'), (req: Request, res: Response) => {
+  v1.post('/mcp/servers', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = upsertMcpServer(req.body || {});
     if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'mcp.upsert', out.record.id, 'success');
+    await runServiceDiscovery({ actor: req.infraPrincipal!.sub, reason: `mcp.upsert:${out.record.id}`, apiCatalogPaths: API_CATALOG.map((e) => e.path) });
     return res.json({ success: true, server: out.record });
-  });
+  }));
 
-  v1.delete('/mcp/servers/:id', requireRole('operator'), (req: Request, res: Response) => {
+  v1.delete('/mcp/servers/:id', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = deleteMcpServer(req.params.id);
     if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'mcp.delete', req.params.id, 'success');
+    await runServiceDiscovery({ actor: req.infraPrincipal!.sub, reason: `mcp.delete:${req.params.id}`, apiCatalogPaths: API_CATALOG.map((e) => e.path) });
     return res.json({ success: true });
-  });
+  }));
 
   v1.post('/mcp/servers/:id/probe', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await probeAndSyncMcpServer(req.params.id);
@@ -617,6 +682,7 @@ export function mountInfraControlPlane(app: Express) {
       });
     }
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'mcp.probe', req.params.id, 'success', out.record.lastStatus);
+    await runServiceDiscovery({ actor: req.infraPrincipal!.sub, reason: `mcp.probe:${req.params.id}`, apiCatalogPaths: API_CATALOG.map((e) => e.path) });
     return res.json({ success: true, server: out.record });
   }));
 
@@ -627,6 +693,7 @@ export function mountInfraControlPlane(app: Express) {
       argumentsObj: req.body?.arguments || {},
       agentId: req.body?.agentId ? String(req.body.agentId) : undefined,
       requestedBy: req.infraPrincipal!.sub,
+      correlationId: (req as any).correlationId,
     });
     if (!out.ok) {
       captureSystemError({
@@ -676,11 +743,12 @@ export function mountInfraControlPlane(app: Express) {
     return res.json({ success: true, model: out.record });
   }));
 
-  v1.post('/agents', requireRole('operator'), (req: Request, res: Response) => {
+  v1.post('/agents', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const agent = upsertAiAgent(req.body || {});
     writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'ai_agent.upsert', agent.id, 'success');
+    await runServiceDiscovery({ actor: req.infraPrincipal!.sub, reason: `ai_agent.upsert:${agent.id}`, apiCatalogPaths: API_CATALOG.map((e) => e.path) });
     return res.json({ success: true, agent });
-  });
+  }));
 
   v1.post('/workflows/run', requireRole('operator'), async (req: Request, res: Response) => {
     try {
@@ -690,6 +758,7 @@ export function mountInfraControlPlane(app: Express) {
         inputObj: req.body?.input || {},
         bypassHitl: Boolean(req.body?.bypassHitl),
         requestedBy: req.infraPrincipal!.sub,
+        correlationId: (req as any).correlationId,
       });
       writeAuditLog(req.infraPrincipal!.sub, req.infraPrincipal!.role, 'workflow.run', run?.id || '', 'success', run?.status || '');
       return res.status(201).json({ success: true, run });
@@ -1320,6 +1389,134 @@ export function mountInfraControlPlane(app: Express) {
     });
     if (!out.ok) return res.status(out.status).json({ success: false, error: out.error, code: 'alert_update_error' });
     return res.json({ success: true, alert: out.alert });
+  });
+
+  // ---- Graph-Based System Architecture, Governance & Correlated E2E Tracing ----
+  const apiPaths = API_CATALOG.map((ep) => ep.path);
+
+  v1.get('/architecture/graph', (_req: Request, res: Response) => {
+    return res.json({ success: true, ...getSystemArchitectureSnapshot(apiPaths) });
+  });
+
+  v1.get('/architecture/impact/:nodeId', (req: Request, res: Response) => {
+    return res.json({ success: true, impact: analyzeNodeImpact(req.params.nodeId) });
+  });
+
+  v1.get('/architecture/audit', (_req: Request, res: Response) => {
+    return res.json({ success: true, audit: runArchitectureAudit(apiPaths) });
+  });
+
+  v1.post('/architecture/edges/:edgeId/toggle', requireRole('admin'), (req: Request, res: Response) => {
+    const out = toggleArchitectureEdge({
+      edgeId: req.params.edgeId,
+      enabled: Boolean(req.body?.enabled),
+      actor: req.infraPrincipal!.sub,
+      actorRole: req.infraPrincipal!.role,
+      reason: typeof req.body?.reason === 'string' ? req.body.reason : '',
+    });
+    if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
+    return res.json({ success: true, edge: out.edge });
+  });
+
+  v1.post('/architecture/edges/:edgeId/contract', requireRole('admin'), (req: Request, res: Response) => {
+    const out = updateArchitectureEdgeContract({
+      edgeId: req.params.edgeId,
+      dataContract: typeof req.body?.dataContract === 'string' ? req.body.dataContract : undefined,
+      contractVersion: typeof req.body?.contractVersion === 'string' ? req.body.contractVersion : undefined,
+      timeoutMs: typeof req.body?.timeoutMs === 'number' ? req.body.timeoutMs : undefined,
+      maxRetries: typeof req.body?.maxRetries === 'number' ? req.body.maxRetries : undefined,
+      dependencyLevel: req.body?.dependencyLevel as EdgeDependencyLevel | undefined,
+      actor: req.infraPrincipal!.sub,
+      actorRole: req.infraPrincipal!.role,
+    });
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
+    return res.json({ success: true, edge: out.edge });
+  });
+
+  v1.post('/architecture/edges/:edgeId/probe', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
+    const out = await probeArchitectureEdge(req.params.edgeId, req.infraPrincipal!.sub);
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'probe_error' });
+    return res.json({ success: true, edge: out.edge, latencyMs: out.latencyMs });
+  }));
+
+  v1.post('/architecture/trace/simulate', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
+    const trace = await executeCorrelatedE2ETrace({
+      actor: req.infraPrincipal!.sub,
+      prompt: typeof req.body?.prompt === 'string' ? req.body.prompt : undefined,
+      correlationId: (req as any).correlationId,
+    });
+    return res.status(201).json({ success: true, trace });
+  }));
+
+  v1.get('/architecture/outbox', requireRole('operator'), (_req: Request, res: Response) => {
+    return res.json({ success: true, events: listOutboxEvents(60) });
+  });
+
+  v1.post('/architecture/outbox/flush', requireRole('operator'), asyncHandler(async (_req: Request, res: Response) => {
+    const summary = await flushOutboxEvents(50);
+    return res.json({ success: true, ...summary, events: listOutboxEvents(40) });
+  }));
+
+  // ---- Dynamic System Registry & Automatic Service Discovery ----
+  v1.get('/registry/components', (req: Request, res: Response) => {
+    const includeDeregistered = req.query?.includeDeregistered === 'true';
+    return res.json({ success: true, components: listRegistryComponents(includeDeregistered) });
+  });
+
+  v1.post('/registry/components', requireRole('operator'), (req: Request, res: Response) => {
+    const out = registerRegistryComponent({
+      id: String(req.body?.id || ''),
+      name: String(req.body?.name || ''),
+      nameFa: typeof req.body?.nameFa === 'string' ? req.body.nameFa : undefined,
+      componentType: req.body?.componentType || 'external',
+      layer: typeof req.body?.layer === 'number' ? req.body.layer : 3,
+      version: typeof req.body?.version === 'string' ? req.body.version : '1.0.0',
+      description: typeof req.body?.description === 'string' ? req.body.description : undefined,
+      protocol: typeof req.body?.protocol === 'string' ? req.body.protocol : undefined,
+      endpointUrl: typeof req.body?.endpointUrl === 'string' ? req.body.endpointUrl : undefined,
+      apiEndpoints: Array.isArray(req.body?.apiEndpoints) ? req.body.apiEndpoints : [],
+      permissions: Array.isArray(req.body?.permissions) ? req.body.permissions : [],
+      dependencies: Array.isArray(req.body?.dependencies) ? req.body.dependencies : [],
+      connectionType: req.body?.connectionType,
+      actor: req.infraPrincipal!.sub,
+      actorRole: req.infraPrincipal!.role,
+    });
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'validation_error' });
+    return res.status(201).json({ success: true, component: out.component });
+  });
+
+  v1.post('/registry/components/:id/heartbeat', requireRole('operator'), (req: Request, res: Response) => {
+    const out = recordComponentHeartbeat({
+      id: req.params.id,
+      healthStatus: req.body?.healthStatus,
+      actor: req.infraPrincipal!.sub,
+    });
+    if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
+    return res.json({ success: true, component: out.component });
+  });
+
+  v1.delete('/registry/components/:id', requireRole('admin'), (req: Request, res: Response) => {
+    const out = deregisterRegistryComponent({
+      id: req.params.id,
+      actor: req.infraPrincipal!.sub,
+      actorRole: req.infraPrincipal!.role,
+    });
+    if (!out.ok) return res.status(400).json({ success: false, error: out.error, code: 'deregister_error' });
+    return res.json({ success: true });
+  });
+
+  v1.post('/registry/discover', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
+    const discovery = await runServiceDiscovery({
+      actor: req.infraPrincipal!.sub,
+      reason: 'Manual discovery triggered from Control Center',
+      probeUpstreams: req.body?.probeUpstreams !== false,
+      apiCatalogPaths: apiPaths,
+    });
+    return res.json({ success: true, discovery, snapshot: getSystemArchitectureSnapshot(apiPaths) });
+  }));
+
+  v1.get('/registry/versions', (_req: Request, res: Response) => {
+    return res.json({ success: true, versions: listRegistryVersions(30) });
   });
 
   // Ensure unexpected errors are scrubbed cleanly without leaking stack or internal paths

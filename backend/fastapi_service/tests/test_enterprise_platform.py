@@ -210,6 +210,137 @@ class EnterprisePythonPlatformTests(unittest.TestCase):
         self.assertEqual(updated.status, "resolved")  # type: ignore[union-attr]
         self.assertEqual(updated.assignee, "sre-lead")  # type: ignore[union-attr]
 
+    def test_system_registry_impact_audit_and_transactional_outbox(self) -> None:
+        async def _run() -> None:
+            # 1. Service discovery & snapshot audit
+            disc = self.container.system_graph.discover_components(actor="unittest")
+            self.assertGreaterEqual(disc["total_components"], 9)
+            snap = self.container.system_graph.snapshot()
+            self.assertTrue(snap["audit"]["healthy"])
+            orphan_anomalies = [a for a in snap["audit"]["anomalies"] if a["category"] == "orphan_node"]
+            self.assertEqual(orphan_anomalies, [])
+
+            # 2. Component registration + SSRF guard
+            ok_bad, _, err_bad = self.container.system_graph.register_component(
+                {"id": "bad-ssrf-node", "name": "SSRF Test", "endpoint_url": "http://169.254.169.254/latest/meta-data"},
+                actor="tester",
+            )
+            self.assertFalse(ok_bad)
+            self.assertIn("SSRF", err_bad)
+
+            ok_good, comp, _ = self.container.system_graph.register_component(
+                {
+                    "id": "ext-analytics-svc",
+                    "name": "External Analytics Engine",
+                    "component_type": "external",
+                    "layer": 3,
+                    "endpoint_url": "https://analytics.example.com/api",
+                },
+                actor="tester",
+            )
+            self.assertTrue(ok_good)
+            self.assertIsNotNone(comp)
+
+            # 3. Impact analysis on core repository
+            impact = self.container.system_graph.analyze_impact("db-sqlite-repo")
+            self.assertEqual(impact["severity"], "critical")
+            self.assertGreaterEqual(len(impact["direct_dependents"]), 1)
+
+            # 4. Transactional Outbox delivery
+            received: list[dict] = []
+
+            async def _subscriber(ev_type: str, ev: dict) -> None:
+                received.append({"type": ev_type, **ev})
+
+            self.container.event_bus.subscribe("Component Registered", _subscriber)
+            flush_stats = await self.container.event_bus.flush_outbox(20)
+            self.assertGreaterEqual(flush_stats["published"], 1)
+            self.assertGreaterEqual(len(received), 1)
+
+        asyncio.run(_run())
+
+    def test_external_mcp_client_jsonrpc_discovery_and_supervisor_loop_guard(self) -> None:
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from fastapi_service.app.integrations.mcp.client import ExternalMcpRegistry, ExternalMcpTarget
+
+        class _MockMcpHandler(BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                req_json = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                method = req_json.get("method")
+                if method == "initialize":
+                    result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}}}
+                elif method == "tools/list":
+                    result = {"tools": [{"name": "py.motion_probe", "description": "Inspect motion curve", "inputSchema": {"type": "object"}}]}
+                elif method == "resources/list":
+                    result = {"resources": [{"uri": "kinetix://py/spec", "name": "Spec", "mimeType": "application/json"}]}
+                elif method == "prompts/list":
+                    result = {"prompts": [{"name": "py_audit", "description": "Audit prompt"}]}
+                elif method == "tools/call":
+                    result = {
+                        "content": [{"type": "text", "text": "Python MCP call succeeded"}],
+                        "structuredContent": {"fps": 60, "args": req_json.get("params", {}).get("arguments", {})},
+                    }
+                else:
+                    result = {}
+                payload = json.dumps({"jsonrpc": "2.0", "id": req_json.get("id"), "result": result}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+        httpd = HTTPServer(("127.0.0.1", 0), _MockMcpHandler)
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+
+        try:
+            async def _run() -> None:
+                client = ExternalMcpRegistry(allowed_hosts=("127.0.0.1",))
+                ok, err = client.register(
+                    ExternalMcpTarget(id="ext-py-mcp", name="Py Test MCP", endpoint_url=f"http://127.0.0.1:{port}/rpc")
+                )
+                self.assertTrue(ok, msg=err)
+                disc = await client.discover_server("ext-py-mcp")
+                self.assertEqual(disc["status"], "connected")
+                self.assertEqual(disc["tools_count"], 1)
+
+                lc_tools = client.as_langchain_tools()
+                self.assertEqual(len(lc_tools), 1)
+                self.assertEqual(lc_tools[0]["tool_name"], "py.motion_probe")
+
+                call_res = await client.call_tool("ext-py-mcp", "py.motion_probe", {"clip": "intro"})
+                self.assertTrue(call_res["ok"])
+                self.assertEqual(call_res["normalized"], "Python MCP call succeeded")
+                self.assertEqual(call_res["raw"]["structuredContent"]["fps"], 60)
+
+                # Disable blocks runtime call
+                client.set_enabled("ext-py-mcp", False)
+                blocked = await client.call_tool("ext-py-mcp", "py.motion_probe", {})
+                self.assertFalse(blocked["ok"])
+
+                # Supervisor loop guard triggers cleanly when max_steps is exceeded
+                guarded = await self.container.graph_engine.start(
+                    workflow_id="wf-studio-audit",
+                    agent_id="agent-studio-director",
+                    input_payload={"fps": 60, "resolution": "1080p"},
+                    bypass_hitl=True,
+                    max_steps=2,
+                )
+                self.assertEqual(guarded["status"], "failed")
+                self.assertIn("Loop guard", guarded.get("error", ""))
+
+            asyncio.run(_run())
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

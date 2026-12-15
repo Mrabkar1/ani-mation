@@ -16,6 +16,7 @@ import {
 } from './security.ts';
 import { searchRagIndex } from './ragMemoryEngine.ts';
 import { incrementMcpCallsMetric, listFeatureFlags, listPlatformPlugins } from './productPlatform.ts';
+import { dispatchThroughCommLayer, enqueueOutboxEvent } from './systemGraph.ts';
 
 export interface McpToolDef {
   name: string;
@@ -734,6 +735,7 @@ export async function invokeMcpTool(params: {
   argumentsObj?: Record<string, unknown>;
   agentId?: string;
   requestedBy?: string;
+  correlationId?: string;
 }): Promise<{ ok: true; result: unknown; latencyMs: number } | { ok: false; error: string; code: string }> {
   const db = getServiceDb('ai_workflows');
   const server = db.prepare('SELECT * FROM mcp_servers WHERE id = ?').get(params.serverId) as any;
@@ -797,26 +799,51 @@ export async function invokeMcpTool(params: {
     return { ok: false, error: 'MCP server rate limit exceeded', code: 'rate_limited' };
   }
 
-  const gwOut = await executeThroughGateway({
-    agentId: params.agentId || 'direct-operator',
-    requestedBy: params.requestedBy || 'mcp-hub',
-    operationType: 'execute',
-    tier: 'tier1_read',
-    toolOrResource: `mcp:${params.serverId}/${params.toolName}`,
-    payload: params.argumentsObj || {},
-    executor: async () => {
-      return server.transport === 'internal'
-        ? executeInternalMcpRpc('tools/call', {
-            name: params.toolName,
-            arguments: params.argumentsObj || {},
-          })
-        : await sendExternalJsonRpc(server, 'tools/call', {
-            name: params.toolName,
-            arguments: params.argumentsObj || {},
-          });
-    },
+  const edgeId = server.transport === 'internal' ? 'edge-mcp-hub-internal' : `edge-mcp-ext-${params.serverId}`;
+  const commDispatch = await dispatchThroughCommLayer({
+    edgeId,
+    sourceNode: 'mcp-client-hub',
+    targetNode: server.transport === 'internal' ? 'mcp-server-internal' : `mcp-ext-${params.serverId}`,
+    operation: `mcp.tools/call:${params.toolName}`,
+    correlationId: params.correlationId,
+    actor: params.agentId || params.requestedBy || 'mcp-hub',
+    fn: async () =>
+      executeThroughGateway({
+        agentId: params.agentId || 'direct-operator',
+        requestedBy: params.requestedBy || 'mcp-hub',
+        operationType: 'execute',
+        tier: 'tier1_read',
+        toolOrResource: `mcp:${params.serverId}/${params.toolName}`,
+        payload: params.argumentsObj || {},
+        executor: async () => {
+          return server.transport === 'internal'
+            ? executeInternalMcpRpc('tools/call', {
+                name: params.toolName,
+                arguments: params.argumentsObj || {},
+              })
+            : await sendExternalJsonRpc(server, 'tools/call', {
+                name: params.toolName,
+                arguments: params.argumentsObj || {},
+              });
+        },
+      }),
   });
 
+  if (!commDispatch.ok) {
+    logMcpCall({
+      serverId: params.serverId,
+      agentId: params.agentId,
+      method: 'tools/call',
+      toolName: params.toolName,
+      status: 'error',
+      latencyMs: commDispatch.latencyMs,
+      requestPreview: params.argumentsObj,
+      responsePreview: { error: commDispatch.error, code: commDispatch.code },
+    });
+    return { ok: false, error: commDispatch.error, code: commDispatch.code };
+  }
+
+  const gwOut = commDispatch.data;
   if (!gwOut.ok) {
     logMcpCall({
       serverId: params.serverId,
@@ -841,5 +868,19 @@ export async function invokeMcpTool(params: {
     requestPreview: params.argumentsObj,
     responsePreview: gwOut.data,
   });
+
+  enqueueOutboxEvent({
+    eventType: 'MCP Tool Invoked',
+    aggregateType: 'mcp_tool',
+    aggregateId: `${params.serverId}:${params.toolName}`,
+    correlationId: commDispatch.correlationId,
+    payload: {
+      serverId: params.serverId,
+      toolName: params.toolName,
+      agentId: params.agentId || 'direct-operator',
+      latencyMs: gwOut.durationMs,
+    },
+  });
+
   return { ok: true, result: gwOut.data, latencyMs: gwOut.durationMs };
 }

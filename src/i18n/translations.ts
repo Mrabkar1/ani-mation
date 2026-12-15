@@ -1174,6 +1174,14 @@ export const TRANSLATIONS = {
     archSearchPlaceholder: 'Search services, tools, APIs...',
     archImpactBtn: 'Analyze Blast Radius',
     archRegisterBtn: 'Register Component',
+    menuFile: 'File',
+    menuEdit: 'Edit',
+    menuView: 'View',
+    menuSystem: 'System',
+    installDesktopApp: 'Install App',
+    installedDesktopMode: 'STANDALONE APP',
+    statusBarDesktopMode: 'WORKBENCH',
+    statusBarFullscreen: 'Toggle Fullscreen (F11)',
   },
   fa: {
     // Top Navigation & Status
@@ -2348,6 +2356,14 @@ export const TRANSLATIONS = {
     archSearchPlaceholder: 'جستجوی سرویس، ابزار MCP یا API...',
     archImpactBtn: 'تحلیل اثر قطع ارتباط (Blast Radius)',
     archRegisterBtn: 'ثبت سرویس جدید',
+    menuFile: 'فایل',
+    menuEdit: 'ویرایش',
+    menuView: 'نمایش',
+    menuSystem: 'سیستم',
+    installDesktopApp: 'نصب اپ سیستمی',
+    installedDesktopMode: 'اپ مستقل',
+    statusBarDesktopMode: 'میزکار سیستمی',
+    statusBarFullscreen: 'تمام‌صفحه (F11)',
   },
 } as const;
 

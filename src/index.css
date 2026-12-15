@@ -20,8 +20,12 @@
     --studio-accent-danger: #CF7A83;
   }
 
-  html {
+  html,
+  body {
     color-scheme: dark;
+    overscroll-behavior: none;
+    height: 100%;
+    overflow: hidden;
   }
 
   body {
@@ -33,6 +37,15 @@
     -webkit-user-select: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  input,
+  textarea,
+  pre,
+  code,
+  [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   /* Soft Blue focus outline matching Dark Professional studio ergonomics */

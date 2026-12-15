@@ -46,6 +46,7 @@ import { GlobalFeedbackOverlay } from './components/common/GlobalFeedbackOverlay
 
 // Core Stage Components (immediately interactive on editor view)
 import { TopNavigation } from './components/layout/TopNavigation';
+import { SystemStatusBar } from './components/layout/SystemStatusBar';
 import { StudioSidebar } from './components/layout/StudioSidebar';
 import { LeftToolPanel } from './components/layout/LeftToolPanel';
 import { CanvasViewport } from './components/viewport/CanvasViewport';
@@ -108,9 +109,10 @@ const CommandPalette = lazy(() =>
 
 export default function App() {
   const [project, setProject] = useState<Project>(INITIAL_PROJECT);
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspacePreset>('overview');
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspacePreset>('animation');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>('layer-hero');
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   // Tool states
   const [activeTool, setActiveTool] = useState<ToolType>('select');
@@ -350,12 +352,36 @@ export default function App() {
     [executeCommand]
   );
 
+  const toggleFullscreen = useCallback(() => {
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => {});
+      } else {
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen denial inside restricted iframe previews
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', syncFs);
+    return () => document.removeEventListener('fullscreenchange', syncFs);
+  }, []);
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't capture when typing in text inputs or textareas
       const tag = (e.target as HTMLElement).tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.key === 'F11') {
+        e.preventDefault();
+        toggleFullscreen();
+        return;
+      }
 
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault();
@@ -433,7 +459,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [project.currentFrame, project.totalFrames]);
+  }, [project.currentFrame, project.totalFrames, toggleFullscreen]);
 
   // Project state mutators
   const updateProjectName = (name: string) => {
@@ -2119,6 +2145,13 @@ export default function App() {
         showInspectorToggle={isProductionStagePage}
         isInspectorOpen={isMobileInspectorOpen}
         onToggleInspector={() => setIsMobileInspectorOpen((prev) => !prev)}
+        onOpenInfraModule={(mod) => {
+          setRequestedInfraModule(mod);
+          setActiveWorkspace('infra');
+        }}
+        onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
       />
 
       {/* Main Multi-Page Shell: Categorized Sidebar + Active Page Viewport */}
@@ -2460,7 +2493,7 @@ export default function App() {
                   {/* Responsive Right Inspector (Docked on lg+, slide-over drawer on mobile/tablet) */}
                   {isMobileInspectorOpen && (
                     <div
-                      className="fixed inset-0 top-12 z-30 bg-black/55 lg:hidden"
+                      className="fixed inset-0 top-11 z-30 bg-black/55 lg:hidden"
                       onClick={() => setIsMobileInspectorOpen(false)}
                       aria-hidden="true"
                     />
@@ -2468,7 +2501,7 @@ export default function App() {
                   <div
                     className={`${
                       isMobileInspectorOpen
-                        ? 'fixed inset-y-0 top-12 end-0 z-40 flex shadow-2xl'
+                        ? 'fixed inset-y-0 top-11 end-0 z-40 flex shadow-2xl'
                         : 'hidden lg:flex'
                     } lg:static lg:z-auto lg:shadow-none h-full shrink-0`}
                   >
@@ -2515,11 +2548,11 @@ export default function App() {
         {isAiPanelOpen && (
           <>
             <div
-              className="fixed inset-0 top-12 z-30 bg-black/55 xl:hidden"
+              className="fixed inset-0 top-11 z-30 bg-black/55 xl:hidden"
               onClick={() => setIsAiPanelOpen(false)}
               aria-hidden="true"
             />
-            <div className="fixed inset-y-0 top-12 end-0 z-40 xl:static xl:z-auto flex h-full shrink-0 shadow-2xl xl:shadow-none max-w-[92vw]">
+            <div className="fixed inset-y-0 top-11 end-0 z-40 xl:static xl:z-auto flex h-full shrink-0 shadow-2xl xl:shadow-none max-w-[92vw]">
               <Suspense fallback={null}>
                 <AiAssistantPanel
                   activeLayer={activeLayer}
@@ -2602,6 +2635,24 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* Native System Application Bottom Status Bar */}
+      <SystemStatusBar
+        activeWorkspace={activeWorkspace}
+        activeTool={activeTool}
+        canvasWidth={project.width}
+        canvasHeight={project.height}
+        fps={project.fps}
+        currentFrame={project.currentFrame}
+        totalFrames={project.totalFrames}
+        lastSavedText={lastSavedText}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
+        onOpenInfraModule={(mod) => {
+          setRequestedInfraModule(mod);
+          setActiveWorkspace('infra');
+        }}
+      />
 
       <GlobalFeedbackOverlay
         onOpenAlertsCenter={() => {

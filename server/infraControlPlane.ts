@@ -603,7 +603,7 @@ export function mountInfraControlPlane(app: Express) {
   v1.post('/mcp/servers/:id/probe', requireRole('operator'), asyncHandler(async (req: Request, res: Response) => {
     const out = await probeAndSyncMcpServer(req.params.id);
     if (!out.ok) return res.status(404).json({ success: false, error: out.error, code: 'not_found' });
-    if (out.record.lastStatus === 'unreachable' || out.record.lastStatus === 'error') {
+    if (out.record.lastStatus === 'unreachable' || out.record.lastStatus === 'rate_limited') {
       captureSystemError({
         conditionType: 'mcp.disconnected',
         severity: 'high',

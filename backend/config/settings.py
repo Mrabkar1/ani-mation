@@ -129,7 +129,7 @@ ADMIN_USERNAME = env_str("ADMIN_USERNAME", "admin").strip().lower() or "admin"
 # --- Image upload limits (photos arrive as base64 JSON) ---
 PROJECT_MAX_BYTES = env_int("PROJECT_MAX_BYTES", 8 * 1024 * 1024)  # saved project JSON (imported media are inlined)
 DATA_UPLOAD_MAX_MEMORY_SIZE = PROJECT_MAX_BYTES + 256 * 1024  # AI fields have their own small limits
-AI_PROMPT_MAX_CHARS = env_int("AI_PROMPT_MAX_CHARS", 2000)
+AI_PROMPT_MAX_CHARS = env_int("AI_PROMPT_MAX_CHARS", 16000)
 
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", UI_ORIGINS)
 CORS_URLS_REGEX = r"^/api/.*$"

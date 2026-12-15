@@ -25,12 +25,12 @@ import { resolveConfinedFile } from './infra/security.ts';
 import { mountInfraControlPlane } from './infraControlPlane.ts';
 
 const execFileAsync = promisify(execFile);
-const EXPORT_TMP_DIR = path.resolve(process.cwd(), '.kinetix_data', 'export_tmp');
+const EXPORT_TMP_DIR = path.resolve(process.env.KINETIX_DATA_DIR || path.join(process.cwd(), '.kinetix_data'), 'export_tmp');
 fs.mkdirSync(EXPORT_TMP_DIR, { recursive: true });
 
 const MODEL = process.env.AI_MODEL || 'gemini-4-hydrogen';
 const AI_TIMEOUT_MS = Math.max(5000, Math.min(120000, (parseInt(process.env.AI_TIMEOUT_SECONDS || '45', 10) || 45) * 1000));
-const PROMPT_MAX_CHARS = parseInt(process.env.AI_PROMPT_MAX_CHARS || '2000', 10) || 2000;
+const PROMPT_MAX_CHARS = parseInt(process.env.AI_PROMPT_MAX_CHARS || '16000', 10) || 16000;
 const PROJECT_MAX_BYTES = parseInt(process.env.PROJECT_MAX_BYTES || String(8 * 1024 * 1024), 10) || 8 * 1024 * 1024;
 const MAX_FRAME = 100_000;
 

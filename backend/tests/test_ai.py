@@ -38,7 +38,7 @@ def test_model_failure_is_502(api, fake_model, url, body):
 
 
 @pytest.mark.parametrize("url,body", [
-    ("/api/ai/agent", {}), ("/api/ai/agent", {"prompt": "x" * 2001}), ("/api/ai/lip-sync", {"text": ""}),
+    ("/api/ai/agent", {}), ("/api/ai/agent", {"prompt": "x" * 16001}), ("/api/ai/lip-sync", {"text": ""}),
     ("/api/ai/decoupage", {"scriptPrompt": "ok", "fps": 0}), ("/api/ai/agent", {"prompt": "x", "currentFrame": -1}),
 ])
 def test_validation(api, url, body):

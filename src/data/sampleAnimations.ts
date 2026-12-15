@@ -1,8 +1,10 @@
 import { Scene, Layer, Shot, AudioTrack, Bone } from '../types/animation';
+import { buildGhibliContinuousAnimeScene } from './ghibliContinuousAnime';
 
 export interface SampleAnimationPreset {
   id: string;
   titleKey:
+    | 'sampleGhibliContinuousTitle'
     | 'sampleSteamBoilerTitle'
     | 'sampleCaminandesTitle'
     | 'sampleBounceTitle'
@@ -10,6 +12,7 @@ export interface SampleAnimationPreset {
     | 'sampleDialogueTitle'
     | 'sampleSynthwaveTitle';
   descKey:
+    | 'sampleGhibliContinuousDesc'
     | 'sampleSteamBoilerDesc'
     | 'sampleCaminandesDesc'
     | 'sampleBounceDesc'
@@ -17,6 +20,7 @@ export interface SampleAnimationPreset {
     | 'sampleDialogueDesc'
     | 'sampleSynthwaveDesc';
   categoryKey:
+    | 'sampleCatAnimeContinuous'
     | 'sampleCatTestProject'
     | 'sampleCatOpenCartoon'
     | 'sampleCatPhysics'
@@ -1116,6 +1120,17 @@ function buildCaminandesOpenScenes(): Scene[] {
 }
 
 export const SAMPLE_ANIMATIONS: SampleAnimationPreset[] = [
+  {
+    id: 'sample-ghibli-continuous-run',
+    titleKey: 'sampleGhibliContinuousTitle',
+    descKey: 'sampleGhibliContinuousDesc',
+    categoryKey: 'sampleCatAnimeContinuous',
+    durationFrames: 288,
+    fps: 24,
+    accentColor: '#557D63',
+    licenseLabel: 'Studio Ghibli 2D · Continuous 1-Shot',
+    buildScene: () => buildGhibliContinuousAnimeScene(),
+  },
   {
     id: 'sample-caminandes3-open',
     titleKey: 'sampleCaminandesTitle',

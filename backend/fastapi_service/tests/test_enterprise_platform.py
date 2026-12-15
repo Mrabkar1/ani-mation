@@ -176,7 +176,7 @@ class EnterprisePythonPlatformTests(unittest.TestCase):
         self.assertNotIn("\n", rec.message_en)
         self.assertNotIn("topsecret_token", rec.message_en)
         self.assertNotIn("AIzaSy", rec.message_en)
-        self.assertNotIn("kx_live_", rec.stack_trace)
+        self.assertNotIn("kx_live_", rec.stack_trace_masked)
 
         # 2. Deduplication + spike escalation after 5 hits
         for _ in range(4):
@@ -193,18 +193,18 @@ class EnterprisePythonPlatformTests(unittest.TestCase):
         self.assertEqual(rec.severity, "high")
 
         # 3. RBAC field gating
-        public_view = self.container.alerts.get_overview(include_sensitive=False)
+        public_view = self.container.alerts.overview(include_sensitive=False)
         self.assertEqual(len(public_view["alerts"]), 1)
         self.assertNotIn("stackTrace", public_view["alerts"][0])
         self.assertNotIn("userActor", public_view["alerts"][0])
 
-        admin_view = self.container.alerts.get_overview(include_sensitive=True)
+        admin_view = self.container.alerts.overview(include_sensitive=True)
         self.assertIn("stackTrace", admin_view["alerts"][0])
         self.assertEqual(admin_view["alerts"][0]["userActor"], "op-tester")
 
         # 4. Lifecycle transitions
         updated = self.container.alerts.update_status(
-            rec.id, status="resolved", assignee="sre-lead", notes="Patched worker", actor="admin"
+            rec.id, status="resolved", assignee="sre-lead", admin_notes="Patched worker", actor="admin"
         )
         self.assertIsNotNone(updated)
         self.assertEqual(updated.status, "resolved")  # type: ignore[union-attr]

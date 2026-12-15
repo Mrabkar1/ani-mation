@@ -45,7 +45,7 @@ export interface BackupArtifact {
   createdAt: string;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.kinetix_data');
+const DATA_DIR = path.resolve(process.env.KINETIX_DATA_DIR || path.join(process.cwd(), '.kinetix_data'));
 const BACKUP_DIR = path.resolve(DATA_DIR, 'backups');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });

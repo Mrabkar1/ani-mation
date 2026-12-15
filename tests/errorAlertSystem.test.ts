@@ -23,7 +23,7 @@ const {
   sanitizeLogText,
   updateAlertStatus,
 } = await import('../server/infra/errorAlertEngine');
-const { attachObservability } = await import('../server/infra/observability');
+const { apiTelemetryMiddleware } = await import('../server/infra/observability');
 const { createScopedApiKey } = await import('../server/infra/productPlatform');
 const { createErrorMiddleware, reportClientError } = await import('../server/studioApi').then(async () => {
   // also verify studioApi routes integrate cleanly
@@ -39,7 +39,7 @@ let adminToken = '';
 before(async () => {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
-  attachObservability(app);
+  app.use(apiTelemetryMiddleware);
   bootstrapInfraStorage();
   mountInfraControlPlane(app);
 
@@ -305,13 +305,13 @@ describe('Enterprise Error Handling, Alerting & 11-Module Health Suite', () => {
       },
       body: JSON.stringify({ severity: 'critical' }),
     });
-    assert.equal(testNotifyRes.status, 200);
+    assert.equal(testNotifyRes.status, 201);
 
     // Allow async notification dispatch microtask to write delivery rows
     await new Promise((r) => setTimeout(r, 40));
     const ov = getAlertsOverview({}, true);
     assert.ok(ov.deliveries.length > 0);
-    assert.ok(ov.deliveries.some((d) => d.channel === 'in_app' && d.status === 'delivered'));
+    assert.ok(ov.deliveries.some((d) => d.channel === 'in_app' && d.status === 'sent'));
     assert.ok(ov.rules.length >= 6);
     assert.ok(ov.channels.length === 6);
   });

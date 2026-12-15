@@ -49,6 +49,24 @@ export const GlobalFeedbackOverlay: React.FC<GlobalFeedbackOverlayProps> = ({
     }
   };
 
+  const severityLabel = (sev: string) => {
+    if (lang !== 'fa') return sev;
+    switch (sev) {
+      case 'critical':
+        return 'بحرانی';
+      case 'high':
+        return 'اولویت بالا';
+      case 'medium':
+        return 'متوسط';
+      case 'warning':
+        return 'هشدار';
+      case 'low':
+        return 'کم‌اهمیت';
+      default:
+        return 'اطلاع‌رسانی';
+    }
+  };
+
   return (
     <>
       {/* Live Offline / Backend Unreachable Banner */}
@@ -56,7 +74,7 @@ export const GlobalFeedbackOverlay: React.FC<GlobalFeedbackOverlayProps> = ({
         <div
           dir={dir}
           role="status"
-          className="fixed top-12 inset-x-0 z-50 bg-[#292E36] border-b border-[#C9AD7D]/50 px-4 py-2 flex items-center justify-between gap-3 text-xs shadow-lg"
+          className="fixed top-11 inset-x-0 z-50 bg-[#292E36] border-b border-[#C9AD7D]/50 px-4 py-2 flex items-center justify-between gap-3 text-xs shadow-lg"
         >
           <div className="flex items-center gap-2 text-[#C9AD7D] min-w-0">
             <WifiOff className="w-4 h-4 shrink-0" />
@@ -80,7 +98,7 @@ export const GlobalFeedbackOverlay: React.FC<GlobalFeedbackOverlayProps> = ({
         <div
           dir={dir}
           aria-live="polite"
-          className="fixed bottom-4 end-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"
+          className="fixed bottom-8 end-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"
         >
           {toasts.map((toast) => {
             const Icon =
@@ -150,13 +168,13 @@ export const GlobalFeedbackOverlay: React.FC<GlobalFeedbackOverlayProps> = ({
       {isNotificationOpen && (
         <>
           <div
-            className="fixed inset-0 top-12 z-40 bg-black/50"
+            className="fixed inset-0 top-11 z-40 bg-black/50"
             onClick={() => setIsNotificationOpen(false)}
             aria-hidden="true"
           />
           <aside
             dir={dir}
-            className="fixed inset-y-0 top-12 end-0 z-50 w-96 max-w-[94vw] bg-[#23272F] border-s border-[#353C46] shadow-2xl flex flex-col text-xs"
+            className="fixed inset-y-0 top-11 end-0 z-50 w-96 max-w-[94vw] bg-[#23272F] border-s border-[#353C46] shadow-2xl flex flex-col text-xs"
           >
             <div className="px-4 py-3 border-b border-[#353C46] bg-[#292E36] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold text-[#D5DAE2]">
@@ -204,8 +222,8 @@ export const GlobalFeedbackOverlay: React.FC<GlobalFeedbackOverlayProps> = ({
                     className={`p-3.5 space-y-1.5 ${item.read ? 'opacity-70' : 'bg-[#292E36]/45'}`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`px-2 py-0.5 rounded border text-[10px] font-mono uppercase ${severityStyle(item.severity)}`}>
-                        {item.severity}
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-medium ${severityStyle(item.severity)}`}>
+                        {severityLabel(item.severity)}
                       </span>
                       <span className="font-mono text-[10px] text-[#9099A6]">
                         {item.module} · {item.timestamp.slice(11, 19)}

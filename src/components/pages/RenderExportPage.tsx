@@ -20,6 +20,7 @@ import {
 } from '../../data/videoProfiles';
 import { exportSceneFrameToPng, exportSceneToWebM, transcodeWebMOnServer } from '../../engine/videoExporter';
 import { useMotionSystem } from '../../motion/MotionSystemContext';
+import { errorMessage } from '../../lib/api';
 
 interface RenderExportPageProps {
   project: Project;
@@ -158,7 +159,7 @@ export const RenderExportPage: React.FC<RenderExportPageProps> = ({
         setProgress(100);
       }
     } catch (err: any) {
-      setRenderError(t('renderFailedMsg', { msg: err?.message || 'Unknown error' }));
+      setRenderError(t('renderFailedMsg', { msg: errorMessage(err, lang) }));
     } finally {
       setIsRendering(false);
     }

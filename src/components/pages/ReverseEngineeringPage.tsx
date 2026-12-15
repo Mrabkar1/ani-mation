@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Asset, CharacterRig, Layer, Scene } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
+import { localizeErrorText } from '../../lib/api';
 
 const RE_JOBS_URL = '/api/v1/reverse-engineering/jobs';
 const RE_UPLOAD_URL = '/api/v1/reverse-engineering/upload';
@@ -190,7 +191,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data?.error || 'Upload failed.');
+        throw new Error(localizeErrorText(data?.error, res.status, data?.code, lang));
       }
       onJobChange(data.job);
       setJobs((prev) => [data.job, ...prev.filter((j) => j.id !== data.job.id)]);
@@ -201,7 +202,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
           : `Ingested "${data.job.fileName}" and extracted ${data.job.metadata?.sampledFrames?.length || 0} frames.`
       );
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Video ingestion failed.');
+      setErrorMessage(localizeErrorText(err?.message, undefined, undefined, lang));
     } finally {
       setIsUploading(false);
     }
@@ -223,7 +224,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data?.error || 'Reverse engineering analysis failed.');
+        throw new Error(localizeErrorText(data?.error, res.status, data?.code, lang));
       }
       onJobChange(data.job);
       setJobs((prev) => prev.map((j) => (j.id === data.job.id ? data.job : j)));
@@ -233,7 +234,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
           : `Analysis completed: extracted ${data.job.result?.characters?.length || 0} character(s) and ${data.job.result?.layers?.length || 0} layer(s).`
       );
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Analysis failed.');
+      setErrorMessage(localizeErrorText(err?.message, undefined, undefined, lang));
     } finally {
       setIsAnalyzing(false);
     }
@@ -303,7 +304,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data?.error || 'Mask refinement failed.');
+      if (!res.ok || !data.success) throw new Error(localizeErrorText(data?.error, res.status, data?.code, lang));
       onJobChange(data.job);
       setJobs((prev) => prev.map((j) => (j.id === data.job.id ? data.job : j)));
       setStatusMessage(
@@ -312,7 +313,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
           : `Updated cutout crop and silhouette mask for "${activeCharacter.name}".`
       );
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to refine mask.');
+      setErrorMessage(localizeErrorText(err?.message, undefined, undefined, lang));
     } finally {
       setIsRefiningMask(false);
     }
@@ -430,7 +431,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data?.error || 'Re-animation generation failed.');
+        throw new Error(localizeErrorText(data?.error, res.status, data?.code, lang));
       }
       setReanimatedResult(data.reanimatedScene);
       setStatusMessage(
@@ -439,7 +440,7 @@ export const ReverseEngineeringPage: React.FC<ReverseEngineeringPageProps> = ({
           : 'New reference-based animation synthesized and ready for Before/After comparison.'
       );
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Re-animation generation failed.');
+      setErrorMessage(localizeErrorText(err?.message, undefined, undefined, lang));
     } finally {
       setIsReanimating(false);
     }

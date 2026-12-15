@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { localizeErrorText } from '../../lib/api';
 
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low' | 'warning' | 'info';
 export type AlertStatus = 'open' | 'acknowledged' | 'assigned' | 'resolved' | 'closed';
@@ -170,7 +171,10 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ kind: 'err', text: json?.error || t('errHttpForbidden') });
+        setFeedback({
+          kind: 'err',
+          text: json?.error ? localizeErrorText(json.error, res.status, json?.code, lang) : t('errHttpForbidden'),
+        });
         return;
       }
       setData(json as AlertsOverviewPayload);
@@ -180,7 +184,7 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [authToken, searchQuery, severityFilter, statusFilter, t, windowFilter]);
+  }, [authToken, lang, searchQuery, severityFilter, statusFilter, t, windowFilter]);
 
   useEffect(() => {
     void loadOverview();
@@ -231,11 +235,27 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ kind: 'err', text: json?.error || t('errHttpServer') });
+        setFeedback({
+          kind: 'err',
+          text: json?.error ? localizeErrorText(json.error, res.status, json?.code, lang) : t('errHttpServer'),
+        });
         return;
       }
       if (json?.alert) setSelectedDetail(json.alert);
-      setFeedback({ kind: 'ok', text: `${selectedDetail.errorCode} -> ${nextStatus}` });
+      const statusFaMap: Record<AlertStatus, string> = {
+        open: 'باز',
+        acknowledged: 'تأیید مشاهده‌شده',
+        assigned: 'تخصیص‌یافته',
+        resolved: 'برطرف‌شده',
+        closed: 'بسته‌شده',
+      };
+      setFeedback({
+        kind: 'ok',
+        text:
+          lang === 'fa'
+            ? `وضعیت هشدار ${selectedDetail.errorCode} به «${statusFaMap[nextStatus] || nextStatus}» تغییر یافت.`
+            : `${selectedDetail.errorCode} updated to ${nextStatus}.`,
+      });
       await loadOverview();
     } catch {
       setFeedback({ kind: 'err', text: t('errHttpNetwork') });
@@ -256,12 +276,18 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ kind: 'err', text: json?.error || t('errHttpServer') });
+        setFeedback({
+          kind: 'err',
+          text: json?.error ? localizeErrorText(json.error, res.status, json?.code, lang) : t('errHttpServer'),
+        });
         return;
       }
       setFeedback({
         kind: 'ok',
-        text: `${json?.alert?.errorCode || 'Test Alert'} dispatched cleanly.`,
+        text:
+          lang === 'fa'
+            ? `هشدار آزمایشی ${json?.alert?.errorCode || ''} با موفقیت ارسال شد.`.trim()
+            : `${json?.alert?.errorCode || 'Test Alert'} dispatched cleanly.`,
       });
       await loadOverview();
     } catch {
@@ -283,12 +309,18 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ kind: 'err', text: json?.error || t('errHttpForbidden') });
+        setFeedback({
+          kind: 'err',
+          text: json?.error ? localizeErrorText(json.error, res.status, json?.code, lang) : t('errHttpForbidden'),
+        });
         return;
       }
       setFeedback({
         kind: 'ok',
-        text: `Purged ${json?.deletedCount ?? 0} resolved records older than ${json?.retentionDays ?? 30}d.`,
+        text:
+          lang === 'fa'
+            ? `${json?.deletedCount ?? 0} رکورد برطرف‌شده قدیمی‌تر از ${json?.retentionDays ?? 30} روز پاک‌سازی شد.`
+            : `Purged ${json?.deletedCount ?? 0} resolved records older than ${json?.retentionDays ?? 30}d.`,
       });
       await loadOverview();
     } catch {
@@ -311,7 +343,10 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ kind: 'err', text: json?.error || t('errHttpForbidden') });
+        setFeedback({
+          kind: 'err',
+          text: json?.error ? localizeErrorText(json.error, res.status, json?.code, lang) : t('errHttpForbidden'),
+        });
         return;
       }
       setFeedback({ kind: 'ok', text: t('applySettingsFeedback') });
@@ -551,37 +586,37 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
           onChange={(e) => setSeverityFilter(e.target.value)}
           className="bg-[#202329] border border-[#353C46] rounded px-2.5 py-1.5 text-xs text-[#D5DAE2]"
         >
-          <option value="all">Severity: All</option>
-          <option value="critical">Critical</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="warning">Warning</option>
-          <option value="low">Low</option>
-          <option value="info">Info</option>
+          <option value="all">{lang === 'fa' ? 'شدت: همه' : 'Severity: All'}</option>
+          <option value="critical">{lang === 'fa' ? 'بحرانی (Critical)' : 'Critical'}</option>
+          <option value="high">{lang === 'fa' ? 'بالا (High)' : 'High'}</option>
+          <option value="medium">{lang === 'fa' ? 'متوسط (Medium)' : 'Medium'}</option>
+          <option value="warning">{lang === 'fa' ? 'هشدار (Warning)' : 'Warning'}</option>
+          <option value="low">{lang === 'fa' ? 'کم (Low)' : 'Low'}</option>
+          <option value="info">{lang === 'fa' ? 'اطلاعات (Info)' : 'Info'}</option>
         </select>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="bg-[#202329] border border-[#353C46] rounded px-2.5 py-1.5 text-xs text-[#D5DAE2]"
         >
-          <option value="all">Status: All</option>
-          <option value="active">Active (Open / Ack / Assigned)</option>
-          <option value="open">Open</option>
-          <option value="acknowledged">Acknowledged</option>
-          <option value="assigned">Assigned</option>
-          <option value="resolved">Resolved</option>
-          <option value="closed">Closed</option>
+          <option value="all">{lang === 'fa' ? 'وضعیت: همه' : 'Status: All'}</option>
+          <option value="active">{lang === 'fa' ? 'فعال (باز / تأیید / ارجاع)' : 'Active (Open / Ack / Assigned)'}</option>
+          <option value="open">{lang === 'fa' ? 'باز' : 'Open'}</option>
+          <option value="acknowledged">{lang === 'fa' ? 'تأیید مشاهده‌شده' : 'Acknowledged'}</option>
+          <option value="assigned">{lang === 'fa' ? 'تخصیص‌یافته' : 'Assigned'}</option>
+          <option value="resolved">{lang === 'fa' ? 'برطرف‌شده' : 'Resolved'}</option>
+          <option value="closed">{lang === 'fa' ? 'بسته‌شده' : 'Closed'}</option>
         </select>
         <select
           value={windowFilter}
           onChange={(e) => setWindowFilter(e.target.value)}
           className="bg-[#202329] border border-[#353C46] rounded px-2.5 py-1.5 text-xs text-[#D5DAE2]"
         >
-          <option value="1h">Last 1h</option>
-          <option value="24h">Last 24h</option>
-          <option value="7d">Last 7d</option>
-          <option value="30d">Last 30d</option>
-          <option value="all">All Time</option>
+          <option value="1h">{lang === 'fa' ? '۱ ساعت گذشته' : 'Last 1h'}</option>
+          <option value="24h">{lang === 'fa' ? '۲۴ ساعت گذشته' : 'Last 24h'}</option>
+          <option value="7d">{lang === 'fa' ? '۷ روز گذشته' : 'Last 7d'}</option>
+          <option value="30d">{lang === 'fa' ? '۳۰ روز گذشته' : 'Last 30d'}</option>
+          <option value="all">{lang === 'fa' ? 'همه زمان‌ها' : 'All Time'}</option>
         </select>
       </div>
 
@@ -592,11 +627,11 @@ export const AlertsControlPanel: React.FC<AlertsControlPanelProps> = ({
             <table className="w-full text-start border-collapse">
               <thead>
                 <tr className="bg-[#23272F] border-b border-[#353C46] text-[11px] text-[#9099A6]">
-                  <th className="py-2.5 px-3 text-start font-medium">ID</th>
-                  <th className="py-2.5 px-3 text-start font-medium">Severity</th>
-                  <th className="py-2.5 px-3 text-start font-medium">Module / Endpoint</th>
-                  <th className="py-2.5 px-3 text-end font-medium">Hits</th>
-                  <th className="py-2.5 px-3 text-start font-medium">Status</th>
+                  <th className="py-2.5 px-3 text-start font-medium">{lang === 'fa' ? 'شناسه' : 'ID'}</th>
+                  <th className="py-2.5 px-3 text-start font-medium">{lang === 'fa' ? 'شدت' : 'Severity'}</th>
+                  <th className="py-2.5 px-3 text-start font-medium">{lang === 'fa' ? 'ماژول / مسیر' : 'Module / Endpoint'}</th>
+                  <th className="py-2.5 px-3 text-end font-medium">{lang === 'fa' ? 'تکرار' : 'Hits'}</th>
+                  <th className="py-2.5 px-3 text-start font-medium">{lang === 'fa' ? 'وضعیت' : 'Status'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#353C46]">

@@ -9,9 +9,11 @@ interface ErrorBoundaryState {
 
 function resolveLang(): 'fa' | 'en' {
   try {
-    return window.localStorage.getItem('kinetix_lang') === 'fa' ? 'fa' : 'en';
+    const saved = window.localStorage.getItem('kinetix.lang') || window.localStorage.getItem('kinetix_lang');
+    if (saved === 'en' || saved === 'fa') return saved;
+    return document.documentElement.lang === 'en' ? 'en' : 'fa';
   } catch {
-    return 'en';
+    return 'fa';
   }
 }
 

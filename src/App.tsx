@@ -106,6 +106,11 @@ const ReverseEngineeringPage = lazy(() =>
 const CommandPalette = lazy(() =>
   import('./components/modals/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
+const QuickStartGuideModal = lazy(() =>
+  import('./components/modals/QuickStartGuideModal').then((m) => ({
+    default: m.QuickStartGuideModal,
+  }))
+);
 
 export default function App() {
   const [project, setProject] = useState<Project>(INITIAL_PROJECT);
@@ -134,6 +139,7 @@ export default function App() {
   const [isAiPanelOpen, setIsAiPanelOpen] = useState<boolean>(false);
   const [isDirectorConsoleOpen, setIsDirectorConsoleOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [isQuickGuideOpen, setIsQuickGuideOpen] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [isMobileInspectorOpen, setIsMobileInspectorOpen] = useState<boolean>(false);
   const [reSessionId] = useState<string>(() => {
@@ -2152,6 +2158,7 @@ export default function App() {
         onOpenDirectorConsole={() => setIsDirectorConsoleOpen(true)}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
+        onOpenQuickGuide={() => setIsQuickGuideOpen(true)}
       />
 
       {/* Main Multi-Page Shell: Categorized Sidebar + Active Page Viewport */}
@@ -2175,6 +2182,7 @@ export default function App() {
           totalAssets={project.assets.length}
           mobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
+          onOpenQuickGuide={() => setIsQuickGuideOpen(true)}
         />
 
         {/* Active Dedicated Page */}
@@ -2182,7 +2190,7 @@ export default function App() {
           <Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center bg-[#202329] text-xs text-[#9DA5B4]">
-                Loading workspace...
+                {t('loadingWorkspace')}
               </div>
             }
           >
@@ -2632,6 +2640,24 @@ export default function App() {
             onToggleOnionSkin={() => setOnionSkinEnabled((p) => !p)}
             onOpenRenderModal={() => setActiveWorkspace('render')}
             onToggleAiPanel={() => setIsAiPanelOpen((p) => !p)}
+          />
+        </Suspense>
+      )}
+
+      {/* Interactive 3-Step Quick Start Guide Modal */}
+      {isQuickGuideOpen && (
+        <Suspense fallback={null}>
+          <QuickStartGuideModal
+            onClose={() => setIsQuickGuideOpen(false)}
+            onLoadDemoScene={() => {
+              const targetId = SAMPLE_ANIMATIONS[1]?.id || SAMPLE_ANIMATIONS[0]?.id;
+              if (targetId) handleLoadSampleAnimation(targetId, 'animation');
+            }}
+            onOpenAiCopilot={() => {
+              setActiveWorkspace('animation');
+              setIsAiPanelOpen(true);
+            }}
+            onGoToRender={() => setActiveWorkspace('render')}
           />
         </Suspense>
       )}

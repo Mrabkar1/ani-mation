@@ -76,41 +76,57 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
   return (
     <div className="flex flex-col h-full bg-[#292E36] border-s border-[#353C46] select-none text-xs w-72 shrink-0">
       {/* Header */}
-      <div className="h-9 px-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between font-semibold text-zinc-200">
+      <div className="h-9 px-3 bg-[#23272F] border-b border-[#353C46] flex items-center justify-between font-semibold text-[#E4E8EE]">
         <div className="flex items-center gap-1.5">
           <LayersIcon className="w-3.5 h-3.5 text-[#89A2CE]" />
           <span>{t('layerInspector')}</span>
         </div>
+        <span className="text-[11px] font-mono tabular-nums text-[#8E97A6]">
+          {layers.length}
+        </span>
+      </div>
 
-        {/* Add Layer Quick Menu */}
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => onAddLayer('shape')}
-            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#232635]"
-            title={t('addShapeLayer')}
-          >
-            <Square className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => onAddLayer('text')}
-            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#232635]"
-            title={t('addTextLayer')}
-          >
-            <Type className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => onAddLayer('character')}
-            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#232635]"
-            title={t('addRigLayer')}
-          >
-            <GitBranch className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      {/* Clear Labeled Quick-Add Bar */}
+      <div className="px-2.5 py-2 bg-[#23272F]/60 border-b border-[#353C46] grid grid-cols-3 gap-1.5">
+        <button
+          type="button"
+          onClick={() => onAddLayer('shape')}
+          className="flex items-center justify-center gap-1 py-1.5 px-1.5 rounded bg-[#202329] border border-[#353C46] text-[11px] font-medium text-[#D5DAE2] hover:border-[#89A2CE]/60 hover:text-white transition-colors whitespace-nowrap"
+          title={t('addShapeLayer')}
+        >
+          <Square className="w-3 h-3 text-cyan-400 shrink-0" />
+          <span className="truncate">{t('addShapeShort')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onAddLayer('text')}
+          className="flex items-center justify-center gap-1 py-1.5 px-1.5 rounded bg-[#202329] border border-[#353C46] text-[11px] font-medium text-[#D5DAE2] hover:border-[#89A2CE]/60 hover:text-white transition-colors whitespace-nowrap"
+          title={t('addTextLayer')}
+        >
+          <Type className="w-3 h-3 text-pink-400 shrink-0" />
+          <span className="truncate">{t('addTextShort')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onAddLayer('character')}
+          className="flex items-center justify-center gap-1 py-1.5 px-1.5 rounded bg-[#202329] border border-[#353C46] text-[11px] font-medium text-[#D5DAE2] hover:border-[#89A2CE]/60 hover:text-white transition-colors whitespace-nowrap"
+          title={t('addRigLayer')}
+        >
+          <GitBranch className="w-3 h-3 text-[#89A2CE] shrink-0" />
+          <span className="truncate">{t('addRigShort')}</span>
+        </button>
       </div>
 
       {/* Layer List Stack (Top is highest z-index) */}
-      <div className="flex-1 overflow-y-auto divide-y divide-[#1b1d28]">
-        {layers.map((layer, index) => {
+      <div className="flex-1 overflow-y-auto divide-y divide-[#303640]">
+        {layers.length === 0 ? (
+          <div className="p-6 text-center space-y-2">
+            <LayersIcon className="w-7 h-7 text-[#5C6472] mx-auto" />
+            <div className="font-medium text-[#D5DAE2]">{t('layersEmptyTitle')}</div>
+            <p className="text-[11px] text-[#9099A6] leading-relaxed">{t('layersEmptyDesc')}</p>
+          </div>
+        ) : (
+          layers.map((layer, index) => {
           const isSelected = layer.id === selectedLayerId;
           return (
             <div
@@ -252,7 +268,8 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
 
       {/* Selected Layer Properties Inspector Box */}
@@ -278,52 +295,57 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
             </div>
           </div>
 
-          {/* Coordinate numerical inputs (X, Y, Rotation, Scale) */}
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono-numbers" dir="ltr">
-            <div className="flex items-center gap-1 bg-[#202329] p-1 rounded border border-[#353C46]">
-              <span className="text-zinc-500">X:</span>
+          {/* Coordinate numerical inputs (Pos X, Pos Y, Rotation, Scale) */}
+          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono-numbers">
+            <label className="flex items-center justify-between gap-1.5 bg-[#202329] px-2 py-1.5 rounded border border-[#353C46]">
+              <span className="text-[#9099A6] whitespace-nowrap">{t('propPosXShort')}</span>
               <input
                 type="number"
+                dir="ltr"
                 value={selectedLayer.transform.x}
                 onChange={(e) =>
                   onUpdateLayer(selectedLayer.id, {
                     transform: { ...selectedLayer.transform, x: Number(e.target.value) },
                   })
                 }
-                className="w-full bg-transparent text-zinc-200 outline-none"
+                className="w-16 bg-transparent text-[#D5DAE2] text-end outline-none"
               />
-            </div>
-            <div className="flex items-center gap-1 bg-[#101117] p-1 rounded border border-[#242738]">
-              <span className="text-zinc-500">Y:</span>
+            </label>
+            <label className="flex items-center justify-between gap-1.5 bg-[#202329] px-2 py-1.5 rounded border border-[#353C46]">
+              <span className="text-[#9099A6] whitespace-nowrap">{t('propPosYShort')}</span>
               <input
                 type="number"
+                dir="ltr"
                 value={selectedLayer.transform.y}
                 onChange={(e) =>
                   onUpdateLayer(selectedLayer.id, {
                     transform: { ...selectedLayer.transform, y: Number(e.target.value) },
                   })
                 }
-                className="w-full bg-transparent text-zinc-200 outline-none"
+                className="w-16 bg-transparent text-[#D5DAE2] text-end outline-none"
               />
-            </div>
-            <div className="flex items-center gap-1 bg-[#101117] p-1 rounded border border-[#242738]">
-              <span className="text-zinc-500">Rot:</span>
+            </label>
+            <label className="flex items-center justify-between gap-1.5 bg-[#202329] px-2 py-1.5 rounded border border-[#353C46]">
+              <span className="text-[#9099A6] whitespace-nowrap">{t('propRotShort')}</span>
+              <span className="flex items-center gap-0.5" dir="ltr">
+                <input
+                  type="number"
+                  value={selectedLayer.transform.rotation}
+                  onChange={(e) =>
+                    onUpdateLayer(selectedLayer.id, {
+                      transform: { ...selectedLayer.transform, rotation: Number(e.target.value) },
+                    })
+                  }
+                  className="w-14 bg-transparent text-[#D5DAE2] text-end outline-none"
+                />
+                <span className="text-[#7A8392]">°</span>
+              </span>
+            </label>
+            <label className="flex items-center justify-between gap-1.5 bg-[#202329] px-2 py-1.5 rounded border border-[#353C46]">
+              <span className="text-[#9099A6] whitespace-nowrap">{t('propScaleShort')}</span>
               <input
                 type="number"
-                value={selectedLayer.transform.rotation}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, {
-                    transform: { ...selectedLayer.transform, rotation: Number(e.target.value) },
-                  })
-                }
-                className="w-full bg-transparent text-zinc-200 outline-none"
-              />
-              <span className="text-zinc-500">°</span>
-            </div>
-            <div className="flex items-center gap-1 bg-[#101117] p-1 rounded border border-[#242738]">
-              <span className="text-zinc-500">S:</span>
-              <input
-                type="number"
+                dir="ltr"
                 step="0.1"
                 value={selectedLayer.transform.scaleX}
                 onChange={(e) =>
@@ -335,9 +357,9 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                     },
                   })
                 }
-                className="w-full bg-transparent text-zinc-200 outline-none"
+                className="w-16 bg-transparent text-[#D5DAE2] text-end outline-none"
               />
-            </div>
+            </label>
           </div>
         </div>
       )}

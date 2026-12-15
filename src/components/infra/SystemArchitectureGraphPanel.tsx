@@ -31,6 +31,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
+import { localizeErrorText } from '../../lib/api';
 
 type ArchSubTab = 'overview' | 'graph' | 'registry' | 'audit' | 'observability';
 
@@ -324,14 +325,14 @@ export const SystemArchitectureGraphPanel: React.FC<Props> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setActionMsg({ kind: 'err', text: data?.error || `Failed (${res.status})` });
+        setActionMsg({ kind: 'err', text: localizeErrorText(data?.error, res.status, data?.code, lang) });
         return null;
       }
       await fetchSnapshot();
       if (successText) setActionMsg({ kind: 'ok', text: successText });
       return data;
     } catch (err: any) {
-      setActionMsg({ kind: 'err', text: err?.message || 'Network error' });
+      setActionMsg({ kind: 'err', text: localizeErrorText(err?.message, 0, 'network_error', lang) });
       return null;
     } finally {
       setBusyKey(null);

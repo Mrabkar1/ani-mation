@@ -44,6 +44,7 @@ import { AlertsControlPanel } from '../infra/AlertsControlPanel';
 import { SystemHealthPanel } from '../infra/SystemHealthPanel';
 import { SystemArchitectureGraphPanel } from '../infra/SystemArchitectureGraphPanel';
 import { buildCssKeyframeCss, sampleSpringTrajectory } from '../../motion/advancedEngine';
+import { localizeErrorText } from '../../lib/api';
 
 type ControlModuleId =
   | 'ai-control'
@@ -469,13 +470,13 @@ export const InfrastructureControlPage: React.FC = () => {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setFeedback({ kind: 'err', text: json?.error || `Request failed (${res.status})` });
+        setFeedback({ kind: 'err', text: localizeErrorText(json?.error, res.status, json?.code, lang) });
         return null;
       }
       await refreshData();
       return json;
     } catch (err: any) {
-      setFeedback({ kind: 'err', text: err?.message || 'Network error' });
+      setFeedback({ kind: 'err', text: localizeErrorText(err?.message, 0, 'network_error', lang) });
       return null;
     } finally {
       setBusyAction(null);
@@ -494,15 +495,21 @@ export const InfrastructureControlPage: React.FC = () => {
       });
       const json = await res.json();
       if (!res.ok || !json.token) {
-        setAuthError(json?.error || 'Authentication failed');
+        setAuthError(localizeErrorText(json?.error, res.status, json?.code || 'unauthorized', lang));
         return;
       }
       setAuthToken(json.token);
       setAuthPrincipal({ username: json.username, role: json.role });
       setAuthPass('');
-      setFeedback({ kind: 'ok', text: `${json.username} (${json.role}) authenticated in memory.` });
+      setFeedback({
+        kind: 'ok',
+        text:
+          lang === 'fa'
+            ? `ورود با کاربر «${json.username}» (${json.role}) با موفقیت انجام شد.`
+            : `${json.username} (${json.role}) authenticated in memory.`,
+      });
     } catch (err: any) {
-      setAuthError(err?.message || 'Authentication error');
+      setAuthError(localizeErrorText(err?.message, 0, 'network_error', lang));
     }
   };
 

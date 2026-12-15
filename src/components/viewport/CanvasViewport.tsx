@@ -26,6 +26,8 @@ import {
   Layers,
   ZoomIn,
   ZoomOut,
+  HelpCircle,
+  X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/LanguageContext';
 
@@ -118,6 +120,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const [zoom, setZoom] = useState<number>(0.85);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [showToolHint, setShowToolHint] = useState<boolean>(true);
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -1082,6 +1085,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             allLayers={layers}
             currentFrame={currentFrame}
             onStartDrag={startDragTransform}
+            dragToRepositionLabel={t('dragToReposition')}
+            dragToRotateLabel={t('dragToRotate')}
+            anchorLabel={t('toolAnchor')}
           />
         )}
       </div>
@@ -1104,6 +1110,64 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           </>
         )}
       </div>
+
+      {/* Contextual Active Tool Usage Hint (Beginner-Friendly & Dismissible) */}
+      {(() => {
+        const toolMeta: Record<ToolType, { name: string; hint: string }> = {
+          select: { name: t('toolSelect'), hint: t('toolHintSelect') },
+          move: { name: t('toolMove'), hint: t('toolHintMove') },
+          rotate: { name: t('toolRotate'), hint: t('toolHintRotate') },
+          scale: { name: t('toolScale'), hint: t('toolHintScale') },
+          transform: { name: t('toolSelect'), hint: t('toolHintSelect') },
+          anchor: { name: t('toolAnchor'), hint: t('toolHintAnchor') },
+          pen: { name: t('toolPen'), hint: t('toolHintPen') },
+          brush: { name: t('toolBrush'), hint: t('toolHintBrush') },
+          pencil: { name: t('toolPencil'), hint: t('toolHintPencil') },
+          eraser: { name: t('toolEraser'), hint: t('toolHintEraser') },
+          shape: { name: t('toolShape'), hint: t('toolHintShape') },
+          text: { name: t('toolText'), hint: t('toolHintText') },
+          gradient: { name: t('fillColor'), hint: t('toolHintShape') },
+          fill: { name: t('fillColor'), hint: t('toolHintShape') },
+          stroke: { name: t('strokeColor'), hint: t('toolHintShape') },
+          mask: { name: t('toolMask'), hint: t('toolHintMask') },
+          crop: { name: t('toolMask'), hint: t('toolHintMask') },
+          bone: { name: t('toolBone'), hint: t('toolHintBone') },
+          puppet: { name: t('toolBone'), hint: t('toolHintBone') },
+          camera: { name: t('toolCamera'), hint: t('toolHintCamera') },
+          hand: { name: t('toolHand'), hint: t('toolHintHand') },
+          zoom: { name: t('toolZoom'), hint: t('toolHintZoom') },
+        };
+        const currentMeta = toolMeta[activeTool];
+        if (!showToolHint) {
+          return (
+            <button
+              type="button"
+              onClick={() => setShowToolHint(true)}
+              title={t('toolHintShow')}
+              className="hidden md:flex absolute bottom-2 end-3 items-center gap-1 text-[11px] text-[#9DA5B4] hover:text-[#E4E8EE] bg-[#292E36]/90 px-2 py-1 rounded border border-[#353C46] transition-colors"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-[#89A2CE]" />
+              <span>{currentMeta.name}</span>
+            </button>
+          );
+        }
+        return (
+          <div className="hidden lg:flex absolute bottom-2 end-3 max-w-md items-center gap-2 text-[11px] text-[#D5DAE2] bg-[#23272F]/95 px-2.5 py-1 rounded border border-[#353C46] shadow-lg select-none">
+            <HelpCircle className="w-3.5 h-3.5 text-[#89A2CE] shrink-0" />
+            <span className="font-semibold text-[#89A2CE] whitespace-nowrap">{currentMeta.name}:</span>
+            <span className="text-[#BAC2CE] truncate">{currentMeta.hint}</span>
+            <button
+              type="button"
+              onClick={() => setShowToolHint(false)}
+              title={t('toolHintDismiss')}
+              aria-label={t('toolHintDismiss')}
+              className="p-0.5 rounded text-[#8E97A6] hover:text-white hover:bg-[#303640] shrink-0"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        );
+      })()}
     </div>
   );
 };
@@ -1463,11 +1527,17 @@ function TransformBoundingBox({
   allLayers,
   currentFrame,
   onStartDrag,
+  dragToRepositionLabel,
+  dragToRotateLabel,
+  anchorLabel,
 }: {
   layer: Layer;
   allLayers: Layer[];
   currentFrame: number;
   onStartDrag: (handle: string, e: React.MouseEvent) => void;
+  dragToRepositionLabel: string;
+  dragToRotateLabel: string;
+  anchorLabel: string;
 }) {
   const t = getGlobalLayerTransform(layer, allLayers, currentFrame);
   const w = layer.width || (layer.type === 'text' ? (layer.text?.length || 10) * 28 : 140);
@@ -1488,14 +1558,14 @@ function TransformBoundingBox({
       <div
         onMouseDown={(e) => onStartDrag('move', e)}
         className="absolute inset-0 cursor-move pointer-events-auto"
-        title="Drag to reposition"
+        title={dragToRepositionLabel}
       />
 
       <div className="absolute -top-7 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-auto">
         <div
           onMouseDown={(e) => onStartDrag('rotate', e)}
           className="w-4 h-4 rounded-full bg-[#4B6B9B] border-2 border-[#D5DAE2] cursor-grab hover:scale-125 transition-transform shadow-md"
-          title="Drag to rotate"
+          title={dragToRotateLabel}
         />
         <div className="w-px h-3 bg-[#89A2CE]"></div>
       </div>
@@ -1524,7 +1594,7 @@ function TransformBoundingBox({
           left: `${t.anchorX * 100}%`,
           top: `${t.anchorY * 100}%`,
         }}
-        title="Drag to adjust anchor point"
+        title={anchorLabel}
         className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border border-[#C9AD7D] flex items-center justify-center pointer-events-auto cursor-crosshair hover:scale-125 transition-transform"
       >
         <div className="w-1.5 h-1.5 rounded-full bg-[#C9AD7D]"></div>

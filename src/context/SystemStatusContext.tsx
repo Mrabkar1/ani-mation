@@ -257,12 +257,14 @@ export const SystemStatusProvider: React.FC<{ children: React.ReactNode }> = ({ 
         const st = parsed?.payload?.overallStatus;
         if (st === 'healthy' || st === 'degraded' || st === 'unavailable') {
           setOverallHealth(st);
+          const faStatusLabel =
+            st === 'healthy' ? 'سالم' : st === 'degraded' ? 'کاهش کیفیت' : 'خارج از دسترس';
           addNotification({
             id: `health-${Date.now()}`,
             severity: st === 'healthy' ? 'info' : st === 'degraded' ? 'warning' : 'critical',
             module: 'health',
             messageEn: `System health transitioned to ${st}.`,
-            messageFa: `وضعیت کلی سلامت سیستم به ${st} تغییر یافت.`,
+            messageFa: `وضعیت کلی سلامت سیستم به «${faStatusLabel}» تغییر یافت.`,
             timestamp: parsed?.ts || new Date().toISOString(),
           });
         }

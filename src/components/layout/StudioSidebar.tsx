@@ -17,6 +17,7 @@ import {
   ChevronDown,
   PanelLeftClose,
   PanelLeftOpen,
+  HelpCircle,
   X,
 } from 'lucide-react';
 import { Scene, WorkspacePreset } from '../../types/animation';
@@ -33,6 +34,7 @@ interface StudioSidebarProps {
   totalAssets: number;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
+  onOpenQuickGuide?: () => void;
 }
 
 interface NavGroup {
@@ -57,6 +59,7 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
   totalAssets,
   mobileOpen = false,
   onCloseMobile,
+  onOpenQuickGuide,
 }) => {
   const { dir, t } = useI18n();
   const normalizedPage: WorkspacePreset = activePage === 'graph' ? 'motion' : activePage;
@@ -103,8 +106,9 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
     },
   ];
 
-  // Keep secondary group collapsed by default unless active, reducing visual clutter
+  // Keep secondary groups collapsed by default unless active, reducing visual clutter
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
+    'preprod-ai': true,
     'delivery-admin': true,
   });
 
@@ -245,6 +249,23 @@ export const StudioSidebar: React.FC<StudioSidebarProps> = ({
                 ))}
               </select>
             </div>
+          )}
+
+          {onOpenQuickGuide && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenQuickGuide();
+                onCloseMobile?.();
+              }}
+              title={t('quickGuideBtn')}
+              className={`w-full h-8 flex items-center ${
+                isCollapsed ? 'justify-center' : 'gap-2 px-2.5'
+              } rounded-lg text-[11px] font-medium text-[#89A2CE] hover:text-white hover:bg-[#292E36] border border-[#353C46]/70 transition-colors whitespace-nowrap`}
+            >
+              <HelpCircle className="w-4 h-4 shrink-0" />
+              {!isCollapsed && <span className="truncate">{t('quickGuideBtn')}</span>}
+            </button>
           )}
 
           {!isMobileDrawer && (

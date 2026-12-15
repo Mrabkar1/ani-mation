@@ -52,7 +52,56 @@ export const SystemStatusBar: React.FC<SystemStatusBarProps> = ({
     ? lang === 'fa'
       ? 'سرور قطع'
       : 'DISCONNECTED'
+    : lang === 'fa'
+    ? overallHealth === 'healthy'
+      ? 'سالم'
+      : overallHealth === 'degraded'
+      ? 'کاهش کیفیت'
+      : 'خارج از دسترس'
     : overallHealth.toUpperCase();
+
+  const workspaceLabelMap: Record<WorkspacePreset, string> = {
+    overview: t('wsOverview'),
+    reports: t('wsReports'),
+    decoupage: t('wsDecoupage'),
+    storyboard: t('wsStoryboard'),
+    animation: t('wsAnimation'),
+    character: t('wsCharacter'),
+    motion: t('wsMotion'),
+    graph: t('wsMotion'),
+    'ai-studio': t('wsAiStudio'),
+    'reverse-engineering': t('wsReverseEng'),
+    lens: t('wsLens'),
+    assets: t('wsAssets'),
+    render: t('wsRender'),
+    infra: t('wsInfra'),
+    settings: t('wsSettings'),
+  };
+
+  const toolLabelMap: Record<ToolType, string> = {
+    select: t('toolSelect'),
+    move: t('toolMove'),
+    rotate: t('toolRotate'),
+    scale: t('toolScale'),
+    transform: t('toolSelect'),
+    anchor: t('toolAnchor'),
+    pen: t('toolPen'),
+    brush: t('toolBrush'),
+    pencil: t('toolPencil'),
+    eraser: t('toolEraser'),
+    shape: t('toolShape'),
+    text: t('toolText'),
+    gradient: t('fillColor'),
+    fill: t('fillColor'),
+    stroke: t('strokeColor'),
+    mask: t('toolMask'),
+    crop: t('toolMask'),
+    bone: t('toolBone'),
+    puppet: t('toolBone'),
+    camera: t('toolCamera'),
+    hand: t('toolHand'),
+    zoom: t('toolZoom'),
+  };
 
   const healthTone =
     !isOnline || !serverReachable || overallHealth === 'unavailable'
@@ -72,9 +121,11 @@ export const SystemStatusBar: React.FC<SystemStatusBarProps> = ({
           title={t('infraTabArchGraph')}
         >
           <Network className="w-3 h-3" />
-          <span className="font-semibold">KINETIX ENGINE</span>
+          <span className="font-semibold">{t('engineNameLabel')}</span>
           <span className="text-[#5C6472]">·</span>
-          <span className="font-mono uppercase text-[10px] text-[#D5DAE2]">{activeWorkspace}</span>
+          <span className="text-[10.5px] font-medium text-[#D5DAE2]">
+            {workspaceLabelMap[activeWorkspace] || activeWorkspace}
+          </span>
         </button>
 
         <span className="hidden sm:inline text-[#353C46]">|</span>
@@ -85,20 +136,20 @@ export const SystemStatusBar: React.FC<SystemStatusBarProps> = ({
 
         <span className="hidden md:inline text-[#353C46]">|</span>
 
-        <span className="hidden md:inline font-mono tabular-nums text-[#D5DAE2]" dir="ltr">
-          F {String(currentFrame).padStart(4, '0')} / {String(totalFrames).padStart(4, '0')}
+        <span className="hidden md:inline font-mono tabular-nums text-[#D5DAE2]">
+          {lang === 'fa' ? `${t('frameWord')} ${currentFrame} / ${totalFrames}` : `F ${String(currentFrame).padStart(4, '0')} / ${String(totalFrames).padStart(4, '0')}`}
         </span>
 
         <span className="hidden lg:inline text-[#353C46]">|</span>
 
-        <span className="hidden lg:inline font-mono text-[10px] uppercase text-[#9099A6]">
-          TOOL: {activeTool}
+        <span className="hidden lg:inline text-[10.5px] text-[#9099A6] truncate max-w-[180px]">
+          {t('toolBadgePrefix')} {toolLabelMap[activeTool] || activeTool}
         </span>
       </div>
 
       {/* Right Runtime Sync, Health, Alerts & Fullscreen Window Toggle */}
       <div className="flex items-center gap-3 shrink-0">
-        <span className="hidden xl:inline font-mono text-[10px] text-[#8E97A6] truncate max-w-[180px]">
+        <span className="hidden xl:inline text-[10.5px] text-[#8E97A6] truncate max-w-[180px]">
           {lastSavedText}
         </span>
 

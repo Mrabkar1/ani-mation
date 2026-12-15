@@ -29,6 +29,7 @@ import {
   LayoutGrid,
   Cpu,
   BarChart3,
+  HelpCircle,
 } from 'lucide-react';
 import { WorkspacePreset } from '../../types/animation';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -58,6 +59,7 @@ interface TopNavigationProps {
   onOpenDirectorConsole?: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  onOpenQuickGuide?: () => void;
 }
 
 type DesktopMenuKey = 'file' | 'edit' | 'view' | 'system';
@@ -96,6 +98,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onOpenDirectorConsole,
   isFullscreen = false,
   onToggleFullscreen,
+  onOpenQuickGuide,
 }) => {
   const { lang, dir, setLang, t } = useI18n();
   const { unreadCount, isNotificationOpen, setIsNotificationOpen, overallHealth } = useSystemStatus();
@@ -354,6 +357,17 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           active: activeWorkspace === 'ai-studio',
           onSelect: () => onSelectWorkspace('ai-studio'),
         },
+        ...(onOpenQuickGuide
+          ? [
+              {
+                id: 'sys-quick-guide',
+                label: t('quickGuideBtn'),
+                icon: <HelpCircle className="w-3.5 h-3.5 text-[#89A2CE]" />,
+                dividerBefore: true,
+                onSelect: onOpenQuickGuide,
+              },
+            ]
+          : []),
       ],
     },
   };
@@ -638,6 +652,18 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               </span>
             )}
           </button>
+
+          {onOpenQuickGuide && (
+            <button
+              type="button"
+              onClick={onOpenQuickGuide}
+              title={t('quickGuideBtn')}
+              aria-label={t('quickGuideBtn')}
+              className="p-1 rounded text-[#89A2CE] hover:text-white hover:bg-[#303640] transition-colors"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         <button

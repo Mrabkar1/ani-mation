@@ -53,6 +53,25 @@ async function startServer() {
       },
       appType: 'spa',
     });
+    if (process.env.DISABLE_HMR === 'true') {
+      // Workaround for Vite 8.x middlewareMode + ws: false still injecting
+      // hmrPort=24678 and attempting an unconditional WebSocket connect.
+      app.get('/@vite/client', async (_req: Request, res: Response, next) => {
+        try {
+          const transformed = await vite.transformRequest('/@vite/client');
+          if (!transformed) return next();
+          const code = transformed.code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR disabled (DISABLE_HMR=true): skip WebSocket connect */'
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.send(code);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     app.use(express.static(path.join(__dirname, 'dist')));
